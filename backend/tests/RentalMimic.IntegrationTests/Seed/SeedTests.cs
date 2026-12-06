@@ -8,6 +8,7 @@ using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -21,6 +22,9 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
     private static readonly int ExpectedStatusChanges = CatalogueSeedData.Assets.Count(a => a.Status != AssetStatus.InService);
 
+    /// <summary>How a seeded order's check-in records a damaged unit's status change.</summary>
+    private const string DamagedPrefix = "Returned damaged on ";
+
     [Fact]
     public async Task Seeding_an_empty_database_adds_the_made_up_company()
     {
@@ -30,7 +34,8 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             new SeedResult(
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
-                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4, PriceRates: 60 + 60 + 60 + 58),
+                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4, PriceRates: 60 + 60 + 60 + 58,
+                Orders: 7 * OrderSeedData.Orders.Count),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 12), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -58,11 +63,18 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(("Mini excavator 1.7 t", 90, true), (mini.Name, mini.TurnaroundMinutes, mini.IsActive));
         Assert.Equal([new ProductSpec("Operating weight", "1.7 t"), new ProductSpec("Power", "Diesel")], mini.Specs);
 
-        var statuses = await Api.QueryAsync(db => db.Set<Asset>().GroupBy(a => a.Status)
+        // The seeded orders send up to one returned unit per branch for repair.
+        var damaged = await Api.QueryAsync(db => db.Set<AssetStatusChange>()
+            .Where(c => c.Reason.StartsWith(DamagedPrefix)).Select(c => c.AssetId).Distinct().ToListAsync(Ct));
+        var statuses = await Api.QueryAsync(db => db.Set<Asset>().Where(a => !damaged.Contains(a.Id)).GroupBy(a => a.Status)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, Ct));
+        Assert.InRange(damaged.Count, 1, 7);
         Assert.Equal(
-            CatalogueSeedData.Assets.CountBy(a => a.Status).OrderBy(kv => kv.Key),
-            statuses.OrderBy(kv => kv.Key));
+            CatalogueSeedData.Assets.Where(a => a.Status == AssetStatus.InService).Count() - damaged.Count,
+            statuses[AssetStatus.InService]);
+        Assert.Equal(
+            CatalogueSeedData.Assets.Where(a => a.Status != AssetStatus.InService).CountBy(a => a.Status).OrderBy(kv => kv.Key),
+            statuses.Where(kv => kv.Key != AssetStatus.InService).OrderBy(kv => kv.Key));
     }
 
     [Fact]
@@ -125,6 +137,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         var adminId = await Api.QueryAsync(db => db.Users.Where(u => u.Email == SeedData.AdminEmail).Select(u => u.Id).SingleAsync(Ct));
         var changes = await Api.QueryAsync(db => db.Set<AssetStatusChange>()
+            .Where(c => !c.Reason.StartsWith(DamagedPrefix))
             .Join(db.Set<Asset>(), c => c.AssetId, a => a.Id, (c, a) => new { c, a.Status })
             .ToListAsync(Ct));
         Assert.Equal(ExpectedStatusChanges, changes.Count);
@@ -142,6 +155,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         await SeedAsync();
 
         var blocks = await Api.QueryAsync(db => db.Set<Booking>()
+            .Where(b => b.Kind == BookingKind.Maintenance)
             .Join(db.Set<Asset>(), b => b.AssetId, a => a.Id, (b, a) => new { Booking = b, a.AssetTag, a.Status, a.BranchId })
             .Join(db.Set<Branch>(), x => x.BranchId, br => br.Id, (x, br) => new { x.Booking, x.AssetTag, x.Status, br.TimeZoneId })
             .ToListAsync(Ct));
@@ -319,6 +333,9 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 .Select(l => new { l.Id, l.Name, l.RowVersion }).ToListAsync(Ct);
             var rates = await db.Set<PriceRate>().OrderBy(r => r.PriceListId).ThenBy(r => r.ProductId)
                 .Select(r => $"{r.PriceListId}:{r.ProductId}:{r.DayRate}").ToListAsync(Ct);
+            var orders = await db.Set<Order>().OrderBy(o => o.Id)
+                .Select(o => new { o.Id, o.Number, o.Status, o.RowVersion }).ToListAsync(Ct);
+            var events = await db.Set<OrderEvent>().OrderBy(e => e.Id).Select(e => $"{e.Id}:{e.OrderId}:{e.Type}").ToListAsync(Ct);
             return string.Join("\n",
                 [
                     .. regions, .. branches.Select(b => $"{b.Id}:{b.Code}:{Convert.ToBase64String(b.RowVersion)}"), .. hours,
@@ -327,6 +344,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                     .. assets.Select(a => $"{a.Id}:{a.AssetTag}:{Convert.ToBase64String(a.RowVersion)}"), .. changes, .. bookings,
                     .. customers.Select(c => $"{c.Id}:{c.Name}:{Convert.ToBase64String(c.RowVersion)}"),
                     .. lists.Select(l => $"{l.Id}:{l.Name}:{Convert.ToBase64String(l.RowVersion)}"), .. rates,
+                    .. orders.Select(o => $"{o.Id}:{o.Number}:{o.Status}:{Convert.ToBase64String(o.RowVersion)}"), .. events,
                 ]);
         });
 }

@@ -1,0 +1,148 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Seed;
+using RentalMimic.IntegrationTests.Infrastructure;
+
+namespace RentalMimic.IntegrationTests.Seed;
+
+/// <summary>The seeded orders (M5-7). The test clock is Monday 1 March 2027, 22:00 in Auckland.</summary>
+public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
+{
+    [Fact]
+    public async Task Every_branch_gets_orders_in_every_status()
+    {
+        await SeedAsync();
+
+        var counts = await Api.QueryAsync(db => (
+            from o in db.Set<Order>()
+            join b in db.Set<Branch>() on o.BranchId equals b.Id
+            group o by new { b.Code, o.Status } into g
+            select new { g.Key.Code, g.Key.Status, Count = g.Count() }).ToListAsync(Ct));
+
+        Assert.Equal(7, counts.Select(c => c.Code).Distinct().Count());
+        Assert.All(counts.GroupBy(c => c.Code), branch => Assert.Equal(
+            [(OrderStatus.Quote, 2), (OrderStatus.Reserved, 3), (OrderStatus.OnRent, 2), (OrderStatus.Returned, 1), (OrderStatus.Closed, 2), (OrderStatus.Cancelled, 2)],
+            branch.OrderBy(c => c.Status).Select(c => (c.Status, c.Count))));
+    }
+
+    [Fact]
+    public async Task Seeded_orders_follow_the_APIs_rules()
+    {
+        await SeedAsync();
+        var now = Api.Time.GetUtcNow();
+        var orders = await Api.QueryAsync(db => db.Set<Order>().AsNoTracking()
+            .Include(o => o.Lines).ThenInclude(l => l.Assets).Include(o => o.Events).AsSplitQuery().ToListAsync(Ct));
+        var zones = await Api.QueryAsync(db => db.Set<Branch>().ToDictionaryAsync(b => b.Id, b => TimeZoneInfo.FindSystemTimeZoneById(b.TimeZoneId), Ct));
+        var bookings = await Api.QueryAsync(db => db.Set<Booking>().AsNoTracking().ToDictionaryAsync(b => b.Id, Ct));
+        var users = await Api.QueryAsync(db => db.Users.Select(u => u.Id).ToListAsync(Ct));
+        await using var scope = Api.Services.CreateAsyncScope();
+        var calendar = scope.ServiceProvider.GetRequiredService<IBranchCalendar>();
+
+        Assert.Equal(84, orders.Count);
+        foreach (var order in orders)
+        {
+            var zone = zones[order.BranchId];
+            DateTime Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, zone).DateTime;
+
+            // The planned period is in opening hours on open days.
+            foreach (var (local, isReturn) in new[] { (Local(order.PickupAt), false), (Local(order.ReturnAt), true) })
+            {
+                var day = Assert.Single((await calendar.GetAsync(order.BranchId, DateOnly.FromDateTime(local), DateOnly.FromDateTime(local), Ct))!);
+                Assert.True(day.IsOpen, $"{order.Number} on a closed day");
+                var time = TimeOnly.FromDateTime(local);
+                Assert.True(time >= day.OpensAt && (isReturn ? time <= day.ClosesAt : time < day.ClosesAt), $"{order.Number} out of hours");
+            }
+
+            Assert.Equal((DateOnly.FromDateTime(Local(order.PickupAt)), DateOnly.FromDateTime(Local(order.ReturnAt))), (order.PickupDate, order.ReturnDate));
+
+            // The amounts are what the snapshot gives for the period charged: the actual one once returned.
+            var charged = order.ActualReturnAt is { } back ? (Local(order.ActualPickupAt!.Value), Local(back)) : (Local(order.PickupAt), Local(order.ReturnAt));
+            var priced = PriceCalculator.Calculate(new PricingInput(
+                charged.Item1,
+                charged.Item2,
+                [.. order.Lines.Select(l => new PricingLine(l.ProductId, l.Quantity, JsonSerializer.Deserialize<ProductRateCard>(l.RatesSnapshot, JsonSerializerOptions.Web)!))],
+                order.DiscountPercent,
+                order.TaxRate));
+            Assert.Equal((priced.Gross, priced.Discount, priced.Subtotal, priced.Tax, priced.Total), (order.Gross, order.Discount, order.Subtotal, order.Tax, order.Total));
+
+            // The events tell the order's story in time order, by real users.
+            var events = order.Events.OrderBy(e => e.Id).ToList();
+            Assert.Equal((OrderEventType.Created, (OrderStatus?)null), (events[0].Type, events[0].FromStatus));
+            Assert.Equal(order.Status, events[^1].ToStatus);
+            Assert.Equal(order.CreatedAt, events[0].At);
+            Assert.Equal(events.Select(e => e.At).Order(), events.Select(e => e.At));
+            Assert.All(events, e => Assert.True(e.At <= now && users.Contains(e.By)));
+
+            // Units are held while the order needs them, and the bookings end at the actual return.
+            var units = order.Lines.SelectMany(l => l.Assets).ToList();
+            switch (order.Status)
+            {
+                case OrderStatus.Quote:
+                    Assert.Empty(units);
+                    Assert.True(order.QuoteValidUntil >= DateOnly.FromDateTime(Local(now)), $"{order.Number} expired");
+                    break;
+                case OrderStatus.Cancelled:
+                    Assert.All(units, u => Assert.Equal(BookingStatus.Released, bookings[u.BookingId].Status));
+                    break;
+                default:
+                    Assert.All(order.Lines, l => Assert.Equal(l.Quantity, l.Assets.Count));
+                    Assert.All(order.Lines, l => Assert.All(l.Assets, u =>
+                        Assert.Equal((BookingKind.Order, BookingStatus.Active, (int?)l.Id), (bookings[u.BookingId].Kind, bookings[u.BookingId].Status, bookings[u.BookingId].OrderLineId))));
+                    break;
+            }
+
+            if (order.Status is OrderStatus.OnRent or OrderStatus.Returned or OrderStatus.Closed)
+            {
+                Assert.True(order.ActualPickupAt < now);
+                Assert.All(units, u => Assert.Equal(order.ActualPickupAt, u.PickedUpAt));
+            }
+
+            if (order.Status is OrderStatus.Returned or OrderStatus.Closed)
+            {
+                Assert.True(order.ActualReturnAt < now);
+                Assert.All(units, u => Assert.Equal((order.ActualReturnAt, order.ActualReturnAt!.Value), (u.ReturnedAt, bookings[u.BookingId].EndAt)));
+            }
+        }
+
+        // No unit is booked twice.
+        var live = bookings.Values.Where(b => b.Status == BookingStatus.Active).ToList();
+        Assert.DoesNotContain(live, a => live.Any(b => b.Id != a.Id && b.AssetId == a.AssetId && a.StartAt < b.BlockedUntil && b.StartAt < a.BlockedUntil));
+
+        // Every order reads through the API.
+        using var admin = await SignedInClientAsync(SeedData.AdminEmail);
+        foreach (var order in orders)
+        {
+            await (await admin.GetAsync(new Uri($"/api/orders/{order.Id}", UriKind.Relative), Ct)).ReadOkJsonAsync<OrderResponse>();
+        }
+    }
+
+    [Fact]
+    public async Task The_board_has_something_to_show()
+    {
+        await SeedAsync();
+        var auckland = await Api.QueryAsync(db => db.Set<Branch>().Where(b => b.Code == "AKL01").Select(b => b.Id).SingleAsync(Ct));
+        using var staff = await SignedInClientAsync("akl.staff@example.test");
+
+        var board = await (await staff.GetAsync(new Uri($"/api/branches/{auckland}/board", UriKind.Relative), Ct)).ReadOkJsonAsync<BranchBoard>();
+
+        Assert.Equal(new DateOnly(2027, 3, 1), board.Date);
+        Assert.Single(board.Pickups);
+        Assert.Single(board.Overdue);
+        Assert.Single(board.ExpiringQuotes);
+        var conflict = Assert.Single(board.Conflicts);
+        Assert.Equal((BoardConflictKind.Overdue, board.Overdue[0].Id), (conflict.Kind, conflict.OrderId));
+        Assert.Equal(new DateOnly(2027, 3, 2), DateOnly.FromDateTime(conflict.Next!.StartAt.DateTime));
+    }
+
+    private async Task<SeedResult> SeedAsync()
+    {
+        await using var scope = Api.Services.CreateAsyncScope();
+        var seeder = ActivatorUtilities.CreateInstance<DevSeeder>(scope.ServiceProvider);
+        return await seeder.SeedAsync(TestUsers.Password, Ct);
+    }
+}

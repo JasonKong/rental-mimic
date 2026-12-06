@@ -34,7 +34,7 @@ public static class SeedCommand
               + $"{result.Closures} closures, {result.Users} users, {result.Categories} categories, "
               + $"{result.Products} products, {result.Assets} assets, {result.StatusChanges} asset status changes, "
               + $"{result.MaintenanceBlocks} maintenance blocks, {result.Customers} customers, "
-              + $"{result.PriceLists} price lists and {result.PriceRates} rates. "
+              + $"{result.PriceLists} price lists, {result.PriceRates} rates and {result.Orders} orders. "
               + $"Every user's password is {PasswordKey} in appsettings.Development.json.");
         return 0;
     }

@@ -616,6 +616,8 @@ stateDiagram-v2
   - `OutOfService`: a unit of a reserved order that is under repair or retired, which must be swapped at check-out.
 - Each order carries its customer, times, total and unit tags; each conflict names the unit, its order and, for a late unit, the booking it runs into.
 
+**Seed**: every active branch with no orders gets twelve, relative to the day the seed runs at the branch and moved to the nearest open day, with pickups an hour after opening and returns an hour before closing: two quotes (one whose last valid day is two days away), three reserved orders (one picked up today, and one tomorrow on the unit of the overdue order, which the board shows as a conflict), two orders on rent (one overdue), a returned order with a damaged unit (one with nothing else booked, sent for repair), two closed orders (one returned a day late), a cancelled quote and a cancelled reservation. The pricing and availability services price them and allocate their units, and their events are by the branch's staff member, at plausible times before the seed runs. A branch that already has orders gets none.
+
 **API**
 
 - `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`: latest pickup first. `from` and `to` are branch-local pickup dates; `q` matches part of the order number or the customer's code or name. Only orders in the user's scope are listed.
