@@ -39,7 +39,12 @@ export class ApiError extends Error {
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json, application/problem+json');
-  const response = await fetch(url, { ...init, headers, credentials: 'same-origin' });
+  // Resolve against the page, so a relative path works in the browser and in jsdom tests alike.
+  const response = await fetch(new URL(url, window.location.href), {
+    ...init,
+    headers,
+    credentials: 'same-origin',
+  });
   if (!response.ok) {
     throw new ApiError(await readProblem(response));
   }
