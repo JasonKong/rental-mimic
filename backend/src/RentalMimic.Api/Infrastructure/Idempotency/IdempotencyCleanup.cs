@@ -1,3 +1,5 @@
+using RentalMimic.Api.Infrastructure.Telemetry;
+
 namespace RentalMimic.Api.Infrastructure.Idempotency;
 
 /// <summary>Removes idempotency records older than 24 hours, once an hour.</summary>
@@ -11,6 +13,7 @@ public sealed partial class IdempotencyCleanup(IServiceScopeFactory scopes, Time
         using var timer = new PeriodicTimer(Interval, time);
         do
         {
+            using var run = TelemetrySetup.Jobs.StartActivity("Remove expired idempotency records");
             try
             {
                 await using var scope = scopes.CreateAsyncScope();

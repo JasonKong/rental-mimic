@@ -121,9 +121,9 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # The demo image, built on every push and started with SQL Server as a fresh clone starts it
-  # (docker compose --profile app up), then checked from outside: the SPA, the API and a
-  # seeded user.
+  # The demo image, built on every push and started with SQL Server and the dashboard as a fresh
+  # clone starts it (docker compose --profile app up), then checked from outside: the SPA, the
+  # API, a seeded user, and the request's trace in the dashboard.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -152,6 +152,20 @@ jobs:
             | curl --silent --fail --cookie-jar cookies.txt --header 'Content-Type: application/json' --data @- \
               --output /dev/null http://localhost:8180/api/auth/login
           curl --silent --fail --cookie cookies.txt 'http://localhost:8180/api/orders?pageSize=1' | jq --exit-status '.total > 0'
+      - name: Check the dashboard has that request's trace, with its SQL
+        run: |
+          # The app sends spans in batches every few seconds; the dashboard's API returns them as OTLP JSON.
+          for attempt in $(seq 1 15); do
+            if curl --silent --fail http://localhost:18888/api/telemetry/traces | jq --exit-status '
+                [.data.resourceSpans[].scopeSpans[].spans[]] as $spans
+                | [$spans[] | select(.kind == 2 and .name == "GET /api/orders/") | .traceId] as $requests
+                | any($spans[]; .kind == 3 and (.traceId | IN($requests[])))' > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The dashboard has no trace of GET /api/orders/ with SQL spans under it."
+          exit 1
       - name: Show the app's log
         if: always()
         run: docker compose --profile app logs app

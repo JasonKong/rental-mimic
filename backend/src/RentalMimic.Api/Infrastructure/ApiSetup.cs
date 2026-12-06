@@ -5,6 +5,7 @@ using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Idempotency;
 using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Infrastructure.Telemetry;
 
 namespace RentalMimic.Api.Infrastructure;
 
@@ -34,6 +35,7 @@ public static class ApiSetup
         services.AddSignInRateLimit(configuration);
         services.AddApiDocument();
         services.AddIdempotency();
+        services.AddTelemetry(configuration, environment);
         return services;
     }
 }

@@ -5,3 +5,5 @@ services:
     environment:
       ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicE2E;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
       Clock__Start: "2027-03-02T09:00:00+13:00"
+      # The script starts the app alone, without the dashboard: nothing to send telemetry to.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""

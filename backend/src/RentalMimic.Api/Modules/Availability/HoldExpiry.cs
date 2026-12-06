@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Telemetry;
 
 namespace RentalMimic.Api.Modules.Availability;
 
@@ -35,6 +36,7 @@ public sealed partial class HoldExpiryService(IServiceScopeFactory scopes, TimeP
         using var timer = new PeriodicTimer(Interval, time);
         do
         {
+            using var run = TelemetrySetup.Jobs.StartActivity("Release expired holds");
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
