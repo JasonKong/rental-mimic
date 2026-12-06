@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Linq.Expressions;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -5,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Http;
+using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Infrastructure.Validation;
 
@@ -110,15 +112,21 @@ public static class BranchEndpoints
         var branches = api.MapGroup("/branches").WithTags("Branches");
 
         branches.MapGet("", ListAsync).WithName("ListBranches");
-        branches.MapGet("/{id:int}", GetAsync).WithName("GetBranch");
+        branches.MapGet("/{id:int}", GetAsync).WithName("GetBranch").WritesETag().ProducesProblem(StatusCodes.Status404NotFound);
         branches.MapPost("", CreateAsync)
             .WithName("CreateBranch")
             .RequireAuthorization(Policies.Admin)
-            .WithValidation<CreateBranchRequest>();
+            .WithValidation<CreateBranchRequest>()
+            .WritesETag()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
         branches.MapPut("/{id:int}", UpdateAsync)
             .WithName("UpdateBranch")
             .RequireAuthorization(Policies.Admin)
-            .WithValidation<UpdateBranchRequest>();
+            .WithValidation<UpdateBranchRequest>()
+            .WritesETag()
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return api;
     }
@@ -128,7 +136,13 @@ public static class BranchEndpoints
 
     /// <summary>Branches by code. <c>q</c> matches part of the code, name or city.</summary>
     private static async Task<Ok<PagedResult<BranchSummary>>> ListAsync(
-        int? regionId, string? q, bool? active, int? page, int? pageSize, AppDbContext db, CancellationToken ct)
+        [Description("Only branches in this region.")] int? regionId,
+        [Description("Part of a branch code, name or city; case does not matter.")] string? q,
+        [Description("Only active (true) or inactive (false) branches.")] bool? active,
+        [Description("Page number, from 1. Values out of range are clamped.")] int? page,
+        [Description("Items per page, 1 to 100, default 20. Values out of range are clamped.")] int? pageSize,
+        AppDbContext db,
+        CancellationToken ct)
     {
         var query = db.Branches().AsNoTracking();
         if (regionId is { } region)

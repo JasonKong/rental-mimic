@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -52,23 +53,33 @@ public static class ScheduleEndpoints
     {
         var branch = api.MapGroup("/branches/{id:int}").WithTags("Branches");
 
-        branch.MapGet("/opening-hours", GetOpeningHoursAsync).WithName("GetOpeningHours");
+        branch.MapGet("/opening-hours", GetOpeningHoursAsync).WithName("GetOpeningHours").ProducesProblem(StatusCodes.Status404NotFound);
         branch.MapPut("/opening-hours", ReplaceOpeningHoursAsync)
             .WithName("ReplaceOpeningHours")
-            .WithValidation<WeekHours>();
+            .WithValidation<WeekHours>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        branch.MapGet("/closures", ListClosuresAsync).WithName("ListClosures");
+        branch.MapGet("/closures", ListClosuresAsync).WithName("ListClosures").ProducesProblem(StatusCodes.Status404NotFound);
         branch.MapPost("/closures", AddClosureAsync)
             .WithName("AddClosure")
-            .WithValidation<ClosureRequest>();
-        branch.MapDelete("/closures/{closureId:int}", DeleteClosureAsync).WithName("DeleteClosure");
+            .WithValidation<ClosureRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        branch.MapDelete("/closures/{closureId:int}", DeleteClosureAsync)
+            .WithName("DeleteClosure")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        branch.MapGet("/calendar", GetCalendarAsync).WithName("GetBranchCalendar");
+        branch.MapGet("/calendar", GetCalendarAsync).WithName("GetBranchCalendar").ProducesProblem(StatusCodes.Status404NotFound);
 
         api.MapPost("/regions/{id:int}/closures", AddRegionClosureAsync)
             .WithTags("Regions")
             .WithName("AddRegionClosure")
-            .WithValidation<ClosureRequest>();
+            .WithValidation<ClosureRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return api;
     }
@@ -125,7 +136,11 @@ public static class ScheduleEndpoints
 
     /// <summary>The branch's closures by date, optionally from and to a date (inclusive).</summary>
     private static async Task<Results<Ok<List<ClosureResponse>>, ProblemHttpResult>> ListClosuresAsync(
-        int id, DateOnly? from, DateOnly? to, AppDbContext db, CancellationToken ct)
+        int id,
+        [Description("First date, inclusive (yyyy-MM-dd).")] DateOnly? from,
+        [Description("Last date, inclusive (yyyy-MM-dd).")] DateOnly? to,
+        AppDbContext db,
+        CancellationToken ct)
     {
         if (!await db.Branches().AnyAsync(b => b.Id == id, ct))
         {
@@ -211,7 +226,11 @@ public static class ScheduleEndpoints
 
     /// <summary>Every date from <c>from</c> to <c>to</c> (inclusive, at most a year): open with hours, or closed.</summary>
     private static async Task<Results<Ok<IReadOnlyList<CalendarDay>>, ProblemHttpResult, ValidationProblem>> GetCalendarAsync(
-        int id, DateOnly from, DateOnly to, IBranchCalendar calendar, CancellationToken ct)
+        int id,
+        [Description("First date, inclusive (yyyy-MM-dd).")] DateOnly from,
+        [Description("Last date, inclusive (yyyy-MM-dd); at most 366 days from the first.")] DateOnly to,
+        IBranchCalendar calendar,
+        CancellationToken ct)
     {
         if (to < from)
         {

@@ -41,6 +41,19 @@ public sealed class ProblemDetailsTests(ApiFactory api) : ApiTest(api)
         await AssertProblem(response, HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
     }
 
+    [Theory]
+    [InlineData("/openapi/v1.json")]
+    [InlineData("/scalar")]
+    public async Task The_api_document_and_its_ui_are_served_in_development_only(string path)
+    {
+        await Api.CreateUserAsync(Email, UserRole.Admin);
+        using var client = await SignedInClientAsync(Email);
+
+        var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     internal static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

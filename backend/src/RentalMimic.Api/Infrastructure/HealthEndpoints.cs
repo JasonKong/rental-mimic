@@ -8,6 +8,7 @@ public static class HealthEndpoints
     {
         api.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok")))
             .WithName("GetHealth")
+            .WithTags("Health")
             .AllowAnonymous();
         return api;
     }

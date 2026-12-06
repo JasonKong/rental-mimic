@@ -54,15 +54,18 @@ public static class RegionEndpoints
         var regions = api.MapGroup("/regions").WithTags("Regions");
 
         regions.MapGet("", ListAsync).WithName("ListRegions");
-        regions.MapGet("/{id:int}", GetAsync).WithName("GetRegion");
+        regions.MapGet("/{id:int}", GetAsync).WithName("GetRegion").ProducesProblem(StatusCodes.Status404NotFound);
         regions.MapPost("", CreateAsync)
             .WithName("CreateRegion")
             .RequireAuthorization(Policies.Admin)
-            .WithValidation<CreateRegionRequest>();
+            .WithValidation<CreateRegionRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
         regions.MapPut("/{id:int}", UpdateAsync)
             .WithName("UpdateRegion")
             .RequireAuthorization(Policies.Admin)
-            .WithValidation<UpdateRegionRequest>();
+            .WithValidation<UpdateRegionRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return api;
     }

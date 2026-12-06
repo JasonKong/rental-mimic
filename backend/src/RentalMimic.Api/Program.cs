@@ -1,8 +1,10 @@
 using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Http;
+using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Branches;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,7 +19,13 @@ app.UseMiddleware<JsonOnlyMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-var api = app.MapGroup("/api");
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi().AllowAnonymous();
+    app.MapScalarApiReference().AllowAnonymous();
+}
+
+var api = app.MapGroup("/api").ProducesUnauthenticatedWhenSignInRequired();
 api.MapHealth();
 api.MapAuth();
 api.MapBranchesModule();
