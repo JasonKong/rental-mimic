@@ -51,9 +51,6 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
     private async Task<OrderResponse> ReservedAsync(HttpClient client, object? body = null) =>
         await ConfirmedAsync(client, await CreateOrderAsync(client, body ?? NewOrder()));
 
-    private Task<int> SetStatusAsync(Asset asset, AssetStatus status) =>
-        Api.QueryAsync(db => db.Set<Asset>().Where(a => a.Id == asset.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, status), Ct));
-
     private Task<AssetStatus> StatusOfAsync(Asset asset) =>
         Api.QueryAsync(db => db.Set<Asset>().Where(a => a.Id == asset.Id).Select(a => a.Status).SingleAsync(Ct));
 

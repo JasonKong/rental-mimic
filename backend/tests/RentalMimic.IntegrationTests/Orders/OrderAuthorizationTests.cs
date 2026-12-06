@@ -25,6 +25,7 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         ("POST /orders/akl/check-out",      [200, 200, 404, 200, 401]),
         ("POST /orders/akl/check-in",       [200, 200, 404, 200, 401]),
         ("POST /orders/akl/close",          [200, 200, 404, 200, 401]),
+        ("GET /branches/akl/board",         [200, 200, 403, 200, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -81,6 +82,7 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
             "POST /orders/akl/check-in" => await SendAsync(
                 client, HttpMethod.Post, $"/api/orders/{orderId}/check-in", AllGood(order), IfMatch(order)),
             "POST /orders/akl/close" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/close", null, IfMatch(order)),
+            "GET /branches/akl/board" => await SendAsync(client, HttpMethod.Get, $"/api/branches/{World.Auckland.Id}/board"),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

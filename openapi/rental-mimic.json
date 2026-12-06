@@ -117,6 +117,76 @@
         }
       }
     },
+    "/api/branches/{id}/board": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetBranchBoard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "A branch-local date, yyyy-MM-dd; today at the branch by default.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchBoard"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -5409,6 +5479,152 @@
           }
         }
       },
+      "BoardBooking": {
+        "required": [
+          "kind",
+          "startAt",
+          "endAt",
+          "orderId",
+          "orderNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BookingKind"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orderId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "orderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BoardConflict": {
+        "required": [
+          "kind",
+          "assetId",
+          "assetTag",
+          "assetStatus",
+          "orderId",
+          "orderNumber",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BoardConflictKind"
+          },
+          "assetId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assetTag": {
+            "type": "string"
+          },
+          "assetStatus": {
+            "$ref": "#/components/schemas/AssetStatus"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BoardBooking"
+              }
+            ]
+          }
+        }
+      },
+      "BoardConflictKind": {
+        "enum": [
+          "Overdue",
+          "LateReturn",
+          "OutOfService"
+        ]
+      },
+      "BoardOrder": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "pickupAt",
+          "returnAt",
+          "quoteValidUntil",
+          "total",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "customerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "returnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quoteValidUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "BookedAsset": {
         "required": [
           "assetId",
@@ -5459,6 +5675,62 @@
           "free": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "BranchBoard": {
+        "required": [
+          "branch",
+          "date",
+          "at",
+          "pickups",
+          "returns",
+          "overdue",
+          "expiringQuotes",
+          "conflicts"
+        ],
+        "type": "object",
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/OrderBranch"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardOrder"
+            }
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardOrder"
+            }
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardOrder"
+            }
+          },
+          "expiringQuotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardOrder"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardConflict"
+            }
           }
         }
       },
@@ -8461,6 +8733,9 @@
       "name": "Regions"
     },
     {
+      "name": "Orders"
+    },
+    {
       "name": "Auth"
     },
     {
@@ -8477,9 +8752,6 @@
     },
     {
       "name": "Pricing"
-    },
-    {
-      "name": "Orders"
     }
   ]
 }

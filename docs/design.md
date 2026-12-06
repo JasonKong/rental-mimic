@@ -599,12 +599,22 @@ stateDiagram-v2
 **Late and early returns**
 
 - An early return shortens the booking, and the unit is free again after turnaround.
-- An order still on rent after its return time is overdue. If its unit has another booking that starts in the next 24 hours, the branch board shows a conflict, and staff can move the later order to another unit.
+- An order still on rent after its return time is overdue. If its unit has another booking that starts in the next 24 hours, the branch board shows a conflict, and staff swap in another unit when they check the later order out.
 - A late return extends the booking to the actual return time even when that overlaps a later booking, because the unit really was not back. The overlap shows as a conflict on the board rather than being hidden.
 
 **Branch board**
 
-`GET /api/branches/{id}/board?date=`, for a branch-local date: pickups due, returns due, overdue orders, conflicts, and quotes about to expire.
+`GET /api/branches/{id}/board?date=`, for a branch-local date, today at the branch by default. Staff see their home branch's board, region managers their region's, admins every board; another branch's board is 403, since branches are visible to everyone.
+
+- Pickups: reserved orders whose pickup date is the date, by pickup time.
+- Returns: orders on rent whose return date is the date and that are not yet overdue, by return time.
+- Overdue: orders on rent after their return time, as of now, whatever the date.
+- Expiring quotes: quotes whose last valid day is the date or one of the next two.
+- Conflicts, as of now:
+  - `Overdue`: a unit on an overdue order, with another live booking of it that starts within 24 hours or has started.
+  - `LateReturn`: a unit returned late that is still in turnaround over another live booking of it.
+  - `OutOfService`: a unit of a reserved order that is under repair or retired, which must be swapped at check-out.
+- Each order carries its customer, times, total and unit tags; each conflict names the unit, its order and, for a late unit, the booking it runs into.
 
 **API**
 

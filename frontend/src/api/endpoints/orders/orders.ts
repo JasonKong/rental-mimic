@@ -22,6 +22,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  BranchBoard,
   CancelOrderHeaders,
   CancelOrderRequest,
   CheckInOrderHeaders,
@@ -33,6 +34,7 @@ import type {
   ConfirmOrderRequest,
   CreateOrderHeaders,
   CreateOrderRequest,
+  GetBranchBoardParams,
   HttpValidationProblemDetails,
   ListOrdersParams,
   OrderEventResponse,
@@ -97,6 +99,141 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetBranchBoardUrl = (id: number, params?: GetBranchBoardParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/branches/${id}/board?${stringifiedParams}`
+    : `/api/branches/${id}/board`;
+};
+
+export const getBranchBoard = async (
+  id: number,
+  params?: GetBranchBoardParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<BranchBoard> => {
+  return apiFetch<BranchBoard>(getGetBranchBoardUrl(id, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetBranchBoardQueryKey = (id: number, params?: GetBranchBoardParams) => {
+  return [`/api/branches/${id}/board`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetBranchBoardQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBranchBoard>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  params?: GetBranchBoardParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetBranchBoardQueryKey(id, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getBranchBoard>>> = ({ signal }) =>
+    getBranchBoard(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetBranchBoardQueryResult = NonNullable<Awaited<ReturnType<typeof getBranchBoard>>>;
+export type GetBranchBoardQueryError = ErrorType<ProblemDetails>;
+
+export function useGetBranchBoard<
+  TData = Awaited<ReturnType<typeof getBranchBoard>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  params: undefined | GetBranchBoardParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBranchBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getBranchBoard>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetBranchBoard<
+  TData = Awaited<ReturnType<typeof getBranchBoard>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  params?: GetBranchBoardParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBranchBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getBranchBoard>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetBranchBoard<
+  TData = Awaited<ReturnType<typeof getBranchBoard>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  params?: GetBranchBoardParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetBranchBoard<
+  TData = Awaited<ReturnType<typeof getBranchBoard>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  params?: GetBranchBoardParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetBranchBoardQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListOrdersUrl = (params?: ListOrdersParams) => {
   const normalizedParams = new URLSearchParams();

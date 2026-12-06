@@ -169,6 +169,10 @@ public abstract class OrderTestBase(ApiFactory api) : ApiTest(api)
     /// <summary>The order's unit tags, line by line.</summary>
     protected static string[] Tags(OrderResponse order) => [.. order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetTag)];
 
+    /// <summary>Changes an asset's status directly, as a manager could have done meanwhile.</summary>
+    protected Task<int> SetStatusAsync(Asset asset, AssetStatus status) =>
+        Api.QueryAsync(db => db.Set<Asset>().Where(a => a.Id == asset.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, status), Ct));
+
     protected Task<int> OrderCountAsync() => Api.QueryAsync(db => db.Set<Order>().CountAsync(Ct));
 
     protected Task<List<Booking>> BookingsAsync() =>
