@@ -227,7 +227,7 @@ Lists take `page` (from 1) and `pageSize` (1 to 100, default 20); values out of 
 - Unit tests cover pure logic with table-driven cases, plus property tests for pricing.
 - Integration tests run the real API (`WebApplicationFactory`) against SQL Server in Testcontainers: one container per test run, migrations applied once, Respawn clearing data between tests. Every endpoint has a success test and tests for its authorization failures.
 - Frontend component tests use MSW for API responses. A request with no handler, and any `console.error` (React and Ant Design report misuse and deprecated props there), fail the test.
-- End-to-end tests run Playwright against the whole stack (M6).
+- End-to-end tests run Playwright against the whole stack (M6): the app image on its own database, with a fixed clock.
 - A test that depends on the current time sets it.
 
 ### Seed data
@@ -662,6 +662,9 @@ stateDiagram-v2
   - Compose runs it in the `Demo` environment on `http://localhost:8180`, beside SQL Server. On start it applies the migrations to its own database, `RentalMimicDemo`, and seeds it when it is new, before serving. The session cookie is not `Secure` there, since the demo is plain HTTP on localhost.
   - CI builds the image on every push, starts it with SQL Server, and checks the SPA, a client route and a seeded user's sign-in.
 - Playwright tests for the main path (sign in, find equipment, quote, confirm, check out, check in, close) and for a staff member blocked from another branch.
+  - `scripts/e2e.sh` builds the image and starts it with `compose.e2e.yaml` on a new database, `RentalMimicE2E`, then runs the tests in Chromium and stops the app. CI runs the same script.
+  - The app's clock starts at Tuesday 2 March 2027, 9 am in Auckland (`Clock:Start`, which only the `Demo` environment reads), and the browser's starts there too. Check-out needs the pickup date to have come, so a real clock would make the tests depend on when they run.
+  - The main path uses whichever loader is free at Auckland for the period, and types the allocated tag in lower case at check-out. A test fails if the content security policy blocks anything.
 - A larger seed, about 10,000 assets and 100,000 bookings, to check query plans and indexes. The results go into this design.
 - OpenTelemetry traces and metrics for API requests and SQL, viewed locally in the standalone Aspire dashboard container.
 - A security pass: cookie flags, rate limiting on sign-in, security headers, a dependency audit. The Authorization section gives the rules. CI lists vulnerable NuGet packages, transitive ones included, and runs `pnpm audit`; moderate and higher npm advisories fail it, and low ones go in the milestone report.

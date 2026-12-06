@@ -13,7 +13,7 @@ public static class ApiSetup
     public static IServiceCollection AddApiInfrastructure(
         this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
-        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(StartedClock.For(environment, configuration));
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddApiProblemDetails();

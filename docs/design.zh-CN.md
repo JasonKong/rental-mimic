@@ -227,7 +227,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - 单元测试用表格驱动的用例覆盖纯逻辑，计价另外有基于性质的测试（property test）。
 - 集成测试把真实的 API（`WebApplicationFactory`）跑在 Testcontainers 启动的 SQL Server 上：每次测试运行一个容器，迁移只执行一次，测试之间用 Respawn 清空数据。每个端点都有一个成功用例，以及它的授权失败用例。
 - 前端组件测试用 MSW 模拟 API 响应。没有对应 handler 的请求，以及任何 `console.error`（React 和 Ant Design 会在这里报告误用和已弃用的属性），都会让测试失败。
-- 端到端测试用 Playwright 跑整套系统（M6）。
+- 端到端测试用 Playwright 跑整套系统（M6）：应用镜像使用自己的数据库和固定的时钟。
 - 依赖当前时间的测试要自己设定时间。
 
 ### 种子数据
@@ -662,6 +662,9 @@ stateDiagram-v2
   - Compose 在 `Demo` 环境下运行它，地址是 `http://localhost:8180`，旁边是 SQL Server。启动时先把迁移应用到它自己的数据库 `RentalMimicDemo`，数据库是新的就写入种子数据，然后才开始服务。这里的会话 cookie 不带 `Secure`，因为演示环境是 localhost 上的普通 HTTP。
   - CI 每次推送都构建镜像，与 SQL Server 一起启动，检查前端页面、一个前端路由和一个种子用户的登录。
 - Playwright 测试主流程（登录、找设备、报价、确认、出租、归还、结单），以及员工被禁止访问其他分店。
+  - `scripts/e2e.sh` 构建镜像，用 `compose.e2e.yaml` 在一个新数据库 `RentalMimicE2E` 上启动，在 Chromium 里运行测试，然后停止应用。CI 运行同一个脚本。
+  - 应用的时钟从奥克兰时间 2027 年 3 月 2 日（星期二）上午 9 点开始（`Clock:Start`，只有 `Demo` 环境读取它），浏览器的时钟也从这里开始。出租要求取货日期已到，用真实时钟的话，测试结果就取决于运行的时间。
+  - 主流程使用奥克兰在该租期内有空闲的任意一种装载机，出租时用小写输入分配到的编号。内容安全策略拦截了任何东西，测试就失败。
 - 更大的种子数据，约 10,000 台设备和 100,000 条占用，用来检查查询计划和索引。结果写进本设计文档。
 - 用 OpenTelemetry 采集 API 请求和 SQL 的链路追踪与指标，在本地用独立的 Aspire dashboard 容器查看。
 - 一轮安全检查：Cookie 属性、登录限流、安全响应头、依赖审计。规则见授权一节。CI 列出有漏洞的 NuGet 包（包括间接依赖），并运行 `pnpm audit`；中等及以上的 npm 安全公告会让 CI 失败，低级别的记入里程碑报告。

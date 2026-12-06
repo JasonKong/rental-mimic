@@ -1,0 +1,7 @@
+# End-to-end tests (scripts/e2e.sh): the app on its own database, RentalMimicE2E, with its clock
+# starting at Tuesday 2 March 2027, 9 am in Auckland, so every run meets the same day.
+services:
+  app:
+    environment:
+      ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicE2E;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
+      Clock__Start: "2027-03-02T09:00:00+13:00"
