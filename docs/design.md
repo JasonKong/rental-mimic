@@ -148,7 +148,7 @@ Tables use `int` identity keys. Things people read and type have their own uniqu
 - The UI shows times in the branch's zone, not the browser's: a manager in Auckland looking at the Sydney branch sees Sydney times, with the zone shown.
 - Calendar dates (closures, quote expiry) are `DateOnly` and travel as `yyyy-MM-dd`.
 - A local time that does not exist (the hour skipped when daylight saving starts) is rejected. An ambiguous one (the hour repeated when it ends) resolves to the earlier offset. Both are unit-tested.
-- Code gets the time from `TimeProvider`; tests use `FakeTimeProvider`.
+- Code gets the time from `TimeProvider`; tests use `FakeTimeProvider`. The one exception is Identity's account lockout, which reads the system clock.
 
 ### Errors
 
@@ -159,6 +159,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 400 | `BAD_REQUEST` | The request body could not be read, for example malformed JSON |
 | 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by camelCase field path |
 | 401 | `UNAUTHENTICATED` | No valid session |
+| 401 | `INVALID_CREDENTIALS` | Sign-in failed: unknown email, wrong password or a locked account, all answered alike |
 | 403 | `FORBIDDEN` | The user can see the resource but may not do this |
 | 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
@@ -191,7 +192,10 @@ Requests that create bookings or orders, or that move an order to another status
 
 - Checks are resource-based (`IAuthorizationService` with the branch the resource belongs to), made in every endpoint and covered by tests.
 - An order outside the user's scope returns 404, so its existence does not leak. Branches and the catalogue are visible to every signed-in user; changing them outside one's scope returns 403.
-- The auth cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and the API accepts only JSON bodies, so a form on another site cannot call it.
+- The auth cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and the API accepts only JSON bodies, so a form on another site cannot call it. In Development the cookie is not `Secure`, because the Vite proxy serves plain HTTP on localhost.
+- The cookie is a session cookie with a 10-hour sliding expiry. Passwords are at least 10 characters with an upper-case letter, a lower-case letter and a digit. Five wrong passwords in a row lock the account for 5 minutes.
+- Every endpoint requires a signed-in user unless it opts out (sign-in, sign-out, health). That includes paths with no endpoint, so before sign-in an unknown path answers 401, not 404.
+- The policies are `admin`, `manage-branch`, `manage-region` and `work-at-branch`. The scope rules behind them are one pure class, `BranchScopeRules`, and the user's role, home branch and region travel as cookie claims.
 
 ### Audit
 
@@ -234,7 +238,7 @@ A deterministic seed (`dotnet run -- seed`, a fixed random seed, Bogus) creates 
 | Branches | Id, RegionId, Code, Name, TimeZoneId, AddressLine, City, Postcode, Phone, IsActive, RowVersion |
 | BranchOpeningHours | BranchId, DayOfWeek, OpensAt, ClosesAt (no row means closed that day) |
 | BranchClosures | Id, BranchId, Date, Reason |
-| Identity users | Identity's own columns, plus HomeBranchId and RegionId |
+| Users, Roles, UserRoles | Identity's tables, renamed; Users adds DisplayName, HomeBranchId and RegionId. Identity's other tables (UserClaims, UserLogins, UserTokens, RoleClaims) exist but are unused |
 
 **API**
 
