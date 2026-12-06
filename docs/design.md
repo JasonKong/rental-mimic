@@ -435,6 +435,15 @@ Three views under Availability, switched at the top of each; the calendar and th
 
 All rates and amounts exclude tax.
 
+**Customers**
+
+Customers belong to the whole company, not to a branch:
+
+- Every signed-in user finds, adds and changes customers. Only admins give or change a discount: anyone else gets 403 for a new customer with a discount other than 0, or for an update that changes the stored discount.
+- `Code` is `CUS-` and the ID padded to five digits, such as `CUS-00042`, with more digits once the IDs need them. The database computes it.
+- A walk-in customer needs a phone number and has no discount. An account customer needs an email, and may have a discount of 0 to 50 percent, in hundredths of a percent. A check constraint keeps the discount rule in the database too.
+- Customers are not deleted. An inactive customer keeps its history and cannot be chosen for new orders (M5).
+
 **Choosing the price list**
 
 For a branch and a pickup date, use the region's list with the latest `ValidFrom` on or before that date. If the region has none, use the default list chosen the same way. A list's currency must match its region's currency, so the Australian region needs its own list. A product with no rate in the chosen list cannot be priced: 422 `NO_PRICE`.
@@ -476,7 +485,7 @@ Rounding happens at steps 2 and 4 only.
 
 **API**
 
-- `GET /api/customers?q&type&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT`.
+- `GET /api/customers?q&type&active&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT` with `If-Match`. `q` matches part of the code, name, email or phone; the list is ordered by name.
 - `GET /api/price-lists`, `POST`, `GET /api/price-lists/{id}`, `PUT`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`.
 - `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing.
 
