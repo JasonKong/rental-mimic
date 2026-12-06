@@ -12,10 +12,14 @@ import {
 import type { OrderAction, OrderResponse } from '../../api/model';
 import { reportError } from '../../app/errorBus';
 import type { ApiError } from '../../app/http';
-import { newIdempotencyKey, refreshOrder } from './orderCache';
+import { useIdempotencyKeys } from '../../app/idempotency';
+import { refreshOrder } from './orderCache';
 
 /** The longest cancellation reason the API keeps. */
 export const maxReasonLength = 200;
+
+/** The actions whose forms are dialogs on the order page, each at its own address. */
+export type OrderDialog = Extract<OrderAction, 'CheckOut' | 'CheckIn'>;
 
 /** The buttons' order on the page, whatever order the API lists the actions in. */
 const actionOrder: OrderAction[] = ['Edit', 'Confirm', 'CheckOut', 'CheckIn', 'Close', 'Cancel'];
@@ -23,21 +27,25 @@ const actionOrder: OrderAction[] = ['Edit', 'Confirm', 'CheckOut', 'CheckIn', 'C
 /**
  * The order's actions, one button for each the API allows now: the page does not repeat the
  * state machine. Confirm, close and cancel act here; edit, check out and check in open their
- * forms. Every action sends the version that was loaded and a fresh idempotency key.
+ * forms. Every action sends the version that was loaded and an idempotency key, the same one
+ * when the same request is sent again after the connection failed.
  */
 export function OrderActions({ order }: { order: OrderResponse }) {
   const queryClient = useQueryClient();
   const { notification } = App.useApp();
   const [cancelling, setCancelling] = useState(false);
+  const keys = useIdempotencyKeys();
 
   const handlers = (done: string) => ({
     meta: { handlesErrors: true },
     onSuccess: (saved: OrderResponse) => {
+      keys.settle();
       void refreshOrder(queryClient, saved);
       notification.success({ title: `Order ${saved.number} ${done}.` });
       setCancelling(false);
     },
     onError: (error: ApiError) => {
+      keys.settle(error);
       // Whatever went wrong, the order may have moved on: load it again for its actions.
       void queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(order.id) });
       void queryClient.invalidateQueries({ queryKey: getListOrderEventsQueryKey(order.id) });
@@ -58,9 +66,9 @@ export function OrderActions({ order }: { order: OrderResponse }) {
   const close = useCloseOrder({ mutation: handlers('closed') });
   const cancel = useCancelOrder({ mutation: handlers('cancelled') });
   const busy = confirm.isPending || close.isPending || cancel.isPending;
-  const headers = () => ({
+  const headers = (action: OrderAction, body?: unknown) => ({
     'If-Match': `"${order.version}"`,
-    'Idempotency-Key': newIdempotencyKey(),
+    'Idempotency-Key': keys.keyFor({ action, version: order.version, body }),
   });
 
   const buttons: Record<OrderAction, ReactNode> = {
@@ -74,20 +82,20 @@ export function OrderActions({ order }: { order: OrderResponse }) {
         type="primary"
         loading={confirm.isPending}
         disabled={busy}
-        onClick={() => confirm.mutate({ id: order.id, data: {}, headers: headers() })}
+        onClick={() => confirm.mutate({ id: order.id, data: {}, headers: headers('Confirm', {}) })}
       >
         Confirm
       </Button>
     ),
     CheckOut: (
-      <Link to={`/orders/${order.id}/check-out`}>
+      <Link to={`/orders/${order.id}/check-out`} state={{ fromOrder: true }}>
         <Button type="primary" disabled={busy}>
           Check out
         </Button>
       </Link>
     ),
     CheckIn: (
-      <Link to={`/orders/${order.id}/check-in`}>
+      <Link to={`/orders/${order.id}/check-in`} state={{ fromOrder: true }}>
         <Button type="primary" disabled={busy}>
           Check in
         </Button>
@@ -99,7 +107,7 @@ export function OrderActions({ order }: { order: OrderResponse }) {
         description="Its totals become final."
         okText="Close order"
         cancelText="Not now"
-        onConfirm={() => close.mutate({ id: order.id, headers: headers() })}
+        onConfirm={() => close.mutate({ id: order.id, headers: headers('Close') })}
       >
         <Button type="primary" loading={close.isPending} disabled={busy}>
           Close
@@ -129,7 +137,11 @@ export function OrderActions({ order }: { order: OrderResponse }) {
           order={order}
           saving={cancel.isPending}
           onCancel={(reason) =>
-            cancel.mutate({ id: order.id, data: { reason }, headers: headers() })
+            cancel.mutate({
+              id: order.id,
+              data: { reason },
+              headers: headers('Cancel', { reason }),
+            })
           }
           onClose={() => setCancelling(false)}
         />

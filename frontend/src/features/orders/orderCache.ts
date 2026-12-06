@@ -21,8 +21,3 @@ export function refreshOrder(queryClient: QueryClient, order: OrderResponse): Pr
     invalidateAvailability(queryClient),
   ]);
 }
-
-/** A fresh key for one attempt at an action, so a repeat of the same request is safe. */
-export function newIdempotencyKey(): string {
-  return crypto.randomUUID();
-}
