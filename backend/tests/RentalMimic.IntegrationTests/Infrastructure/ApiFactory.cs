@@ -1,3 +1,6 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -31,7 +34,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public static readonly DateTimeOffset StartTime = new(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
 
-    public FakeTimeProvider Time { get; } = new(StartTime);
+    private readonly TestClock _clock = new(StartTime);
+
+    /// <summary>The current test's clock. Each test starts at <see cref="StartTime"/>.</summary>
+    public FakeTimeProvider Time => _clock.Fake;
 
     public string ConnectionStringFor(string database) =>
         new SqlConnectionStringBuilder(_sqlServer.GetConnectionString()) { InitialCatalog = database }.ConnectionString;
@@ -45,7 +51,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Deletes every row in the application database and resets the clock.</summary>
     public async Task ResetAsync()
     {
-        Time.SetUtcNow(StartTime);
+        _clock.Reset();
 
         await using var connection = new SqlConnection(ConnectionStringFor(AppDatabase));
         await connection.OpenAsync();
@@ -75,7 +81,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:RentalMimic", ConnectionStringFor(AppDatabase));
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
-        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Time));
+        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
     }
 
     public override async ValueTask DisposeAsync()
@@ -91,6 +97,26 @@ public abstract class ApiTest(ApiFactory api) : IAsyncLifetime
     protected ApiFactory Api { get; } = api;
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>The API's JSON settings: camelCase names and enums as strings.</summary>
+    protected static JsonSerializerOptions Json { get; } =
+        new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    /// <summary>
+    /// A client that keeps cookies. It uses https because outside Development the session cookie
+    /// is <c>Secure</c>, and a cookie container does not send a secure cookie over http.
+    /// </summary>
+    protected HttpClient CreateClient() =>
+        Api.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    /// <summary>A client signed in as <paramref name="email"/>, who must exist.</summary>
+    protected async Task<HttpClient> SignedInClientAsync(string email)
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email, password = TestUsers.Password }, Ct);
+        response.EnsureSuccessStatusCode();
+        return client;
+    }
 
     public virtual async ValueTask InitializeAsync() => await Api.ResetAsync();
 

@@ -148,7 +148,7 @@ rental-mimic/
 - 界面按分店的时区显示时间，而不是浏览器的时区：奥克兰的经理查看悉尼分店时，看到的是悉尼时间，并标出时区。
 - 日历日期（停业日、报价有效期）用 `DateOnly`，传输格式为 `yyyy-MM-dd`。
 - 不存在的本地时间（夏令时开始时跳过的那一小时）直接拒绝；有歧义的本地时间（夏令时结束时重复的那一小时）取较早的偏移量。两种情况都有单元测试。
-- 代码从 `TimeProvider` 获取时间；测试使用 `FakeTimeProvider`。
+- 代码从 `TimeProvider` 获取时间；测试使用 `FakeTimeProvider`。唯一的例外是 Identity 的账户锁定，它读取系统时钟。
 
 ### 错误
 
@@ -159,6 +159,7 @@ rental-mimic/
 | 400 | `BAD_REQUEST` | 请求体无法读取，例如 JSON 格式错误 |
 | 400 | `VALIDATION_FAILED` | 字段错误放在 `errors` 里，按 camelCase 字段路径分组 |
 | 401 | `UNAUTHENTICATED` | 没有有效的登录会话 |
+| 401 | `INVALID_CREDENTIALS` | 登录失败：邮箱不存在、密码错误或账户被锁定，三者的回应完全相同 |
 | 403 | `FORBIDDEN` | 用户能看到这个资源，但无权执行这个操作 |
 | 404 | `NOT_FOUND` | 不存在，或者超出用户的权限范围（见“授权”） |
 | 405 | `METHOD_NOT_ALLOWED` | 路由存在，但不支持这个方法 |
@@ -191,7 +192,10 @@ rental-mimic/
 
 - 授权检查基于资源（用 `IAuthorizationService` 加上资源所属的分店），每个端点都要检查，并有测试覆盖。
 - 超出用户范围的订单返回 404，不暴露它是否存在。分店和设备目录对所有已登录用户可见；在自己范围之外修改它们返回 403。
-- 登录 Cookie 设为 `HttpOnly`、`Secure` 和 `SameSite=Strict`，API 只接受 JSON 请求体，所以其他网站上的表单无法调用它。
+- 登录 Cookie 设为 `HttpOnly`、`Secure` 和 `SameSite=Strict`，API 只接受 JSON 请求体，所以其他网站上的表单无法调用它。开发环境中 Cookie 不设 `Secure`，因为 Vite 代理在 localhost 上走的是普通 HTTP。
+- Cookie 是会话 Cookie，有效期 10 小时，滑动续期。密码至少 10 个字符，须含大写字母、小写字母和数字。连续 5 次密码错误，账户锁定 5 分钟。
+- 除非端点明确放开（登录、登出、健康检查），每个端点都要求已登录。没有对应端点的路径也一样，所以登录前访问未知路径得到的是 401，而不是 404。
+- 授权策略有 `admin`、`manage-branch`、`manage-region` 和 `work-at-branch`。它们背后的范围规则集中在一个纯类 `BranchScopeRules` 里，用户的角色、所属分店和区域作为 Cookie 的声明（claim）传递。
 
 ### 审计
 
@@ -234,7 +238,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 | Branches | Id, RegionId, Code, Name, TimeZoneId, AddressLine, City, Postcode, Phone, IsActive, RowVersion |
 | BranchOpeningHours | BranchId, DayOfWeek, OpensAt, ClosesAt（没有记录表示当天不营业） |
 | BranchClosures | Id, BranchId, Date, Reason |
-| Identity 用户 | Identity 自带的列，加上 HomeBranchId 和 RegionId |
+| Users, Roles, UserRoles | Identity 的表，已改名；Users 增加 DisplayName、HomeBranchId 和 RegionId。Identity 的其他表（UserClaims、UserLogins、UserTokens、RoleClaims）存在但不使用 |
 
 **API**
 

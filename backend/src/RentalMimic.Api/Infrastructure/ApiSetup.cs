@@ -8,7 +8,8 @@ namespace RentalMimic.Api.Infrastructure;
 
 public static class ApiSetup
 {
-    public static IServiceCollection AddApiInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddApiInfrastructure(
+        this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
@@ -18,6 +19,7 @@ public static class ApiSetup
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddValidatorsFromAssemblyContaining<AppDbContext>(includeInternalTypes: true);
         services.AddData(configuration);
+        services.AddAuth(environment);
         return services;
     }
 }
