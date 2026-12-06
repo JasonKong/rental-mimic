@@ -302,7 +302,8 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 **API**
 
 - `GET /api/categories` returns the tree: top-level categories with their subcategories, by sort order and then name, each with a product count. `GET /api/categories/{id}` returns one category. Admins create categories (`POST`: a name and an optional top-level parent), rename and move them (`PUT`: a name and a position among the categories with the same parent), and delete them (`DELETE`: only a category with no subcategories and no products; otherwise 409 `CONFLICT`). A category keeps its parent.
-- `GET /api/products?q&categoryId&active&sort&page&pageSize`, `GET /api/products/{id}`, `POST`, `PUT`.
+- `GET /api/products?q&categoryId&active&sort&page&pageSize`, `GET /api/products/{id}`, `POST`, `PUT`. `q` matches part of the SKU or name; a top-level `categoryId` includes its subcategories; `sort` is `name` (the default), `-name`, `sku` or `-sku`. Each product in the list carries the number of its assets that are not retired.
+- `GET /api/products/{id}/stock`: for each branch that holds the product's assets, the count per status.
 - `GET /api/assets?productId&branchId&status&q&page&pageSize`, `GET /api/assets/{id}`, `POST`, `PUT`.
 - `POST /api/assets/{id}/status` with a reason; `GET /api/assets/{id}/status-changes`.
 
@@ -310,6 +311,7 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 
 - Categories are two levels deep, and products belong to a second-level category. A category's name is unique among the categories with the same parent, ignoring case.
 - `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
+- A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week).
 - `Retired` is final.
 - An asset's branch is set when it is created. Moving assets between branches is a later idea.
 - From M5 on, an asset that is out on rent cannot change status.

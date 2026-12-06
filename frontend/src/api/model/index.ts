@@ -7,6 +7,7 @@
  */
 
 export * from './branchResponse';
+export * from './branchStock';
 export * from './branchSummary';
 export * from './calendarDay';
 export * from './categoryResponse';
@@ -15,6 +16,7 @@ export * from './closureRequest';
 export * from './closureResponse';
 export * from './createBranchRequest';
 export * from './createCategoryRequest';
+export * from './createProductRequest';
 export * from './createRegionRequest';
 export * from './currency';
 export * from './dayHours';
@@ -25,15 +27,22 @@ export * from './httpValidationProblemDetails';
 export * from './httpValidationProblemDetailsErrors';
 export * from './listBranchesParams';
 export * from './listClosuresParams';
+export * from './listProductsParams';
 export * from './loginRequest';
 export * from './meResponse';
 export * from './pagedResultOfBranchSummary';
+export * from './pagedResultOfProductSummary';
 export * from './problemDetails';
+export * from './productResponse';
+export * from './productSpec';
+export * from './productSummary';
 export * from './regionClosureResponse';
 export * from './regionResponse';
 export * from './updateBranchHeaders';
 export * from './updateBranchRequest';
 export * from './updateCategoryRequest';
+export * from './updateProductHeaders';
+export * from './updateProductRequest';
 export * from './updateRegionRequest';
 export * from './userRole';
 export * from './weekHours';

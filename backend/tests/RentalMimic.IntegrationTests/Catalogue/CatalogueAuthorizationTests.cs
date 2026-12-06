@@ -16,12 +16,17 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("POST /categories",               [201, 403, 403, 403, 401]),
         ("PUT /categories/earthmoving",    [200, 403, 403, 403, 401]),
         ("DELETE /categories/empty",       [204, 403, 403, 403, 401]),
+        ("POST /products",                 [201, 403, 403, 403, 401]),
+        ("PUT /products/mini",             [200, 403, 403, 403, 401]),
     ];
 
     private static readonly string[] Reads =
     [
         "/api/categories",
         "/api/categories/{excavators}",
+        "/api/products",
+        "/api/products/{mini}",
+        "/api/products/{mini}/stock",
     ];
 
     public static TheoryData<string, Actor, int> WriteCases() => MatrixAssert.Cases(Writes);
@@ -52,6 +57,13 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
             "PUT /categories/earthmoving" => await client.SendJsonAsync(
                 HttpMethod.Put, $"/api/categories/{stock.Earthmoving.Id}", new { name = "Earthworks", sortOrder = 0 }),
             "DELETE /categories/empty" => await client.SendJsonAsync(HttpMethod.Delete, $"/api/categories/{stock.Empty.Id}"),
+            "POST /products" => await client.SendJsonAsync(
+                HttpMethod.Post, "/api/products", ProductTests.NewProduct(stock.Excavators.Id) with { Sku = "EXC-99" }),
+            "PUT /products/mini" => await client.SendJsonAsync(
+                HttpMethod.Put,
+                $"/api/products/{stock.Mini.Id}",
+                ProductTests.Update(stock.Excavators.Id, "EXC-18"),
+                HttpTestExtensions.ETagOf(stock.Mini.RowVersion)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 
@@ -65,20 +77,25 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
         await Api.CreateWorldAsync();
         var stock = await CreateStockAsync();
         using var client = await ClientForAsync(actor);
-        var url = path.Replace("{excavators}", stock.Excavators.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        var url = path
+            .Replace("{excavators}", Id(stock.Excavators.Id), StringComparison.Ordinal)
+            .Replace("{mini}", Id(stock.Mini.Id), StringComparison.Ordinal);
 
         var response = await client.SendJsonAsync(HttpMethod.Get, url);
 
         await MatrixAssert.StatusAsync(response, expected);
     }
 
-    private sealed record Stock(Category Earthmoving, Category Excavators, Category Empty);
+    private static string Id(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private sealed record Stock(Category Earthmoving, Category Excavators, Category Empty, Product Mini);
 
     private async Task<Stock> CreateStockAsync()
     {
         var earthmoving = await Api.CreateCategoryAsync("Earthmoving");
         var excavators = await Api.CreateCategoryAsync("Excavators", earthmoving);
         var empty = await Api.CreateCategoryAsync("Empty", earthmoving, sortOrder: 1);
-        return new Stock(earthmoving, excavators, empty);
+        var mini = await Api.CreateProductAsync(excavators, "EXC-17", "Mini excavator");
+        return new Stock(earthmoving, excavators, empty, mini);
     }
 }
