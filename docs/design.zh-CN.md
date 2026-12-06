@@ -1,8 +1,8 @@
 # rental-mimic 设计方案
 
-更新于 2026-12-06 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
+更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）和 M4（客户与定价）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md) 和 [M4](reports/M4.zh-CN.md) 的交付报告。下一步是 M5（订单）。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）和 M5（订单）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md) 和 [M5](reports/M5.zh-CN.md) 的交付报告。下一步是 M6（加固与演示）。
 
 ## 概述
 
