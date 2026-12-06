@@ -156,7 +156,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `BAD_REQUEST` | The request could not be read: malformed JSON, a missing field, `null` where the contract has none, an unknown enum name, or a query value of the wrong type |
+| 400 | `BAD_REQUEST` | The request could not be read: malformed JSON, a missing field, `null` where the contract has none, an unknown enum name, a query value of the wrong type, or an `Idempotency-Key` that is not 1 to 100 visible ASCII characters |
 | 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by camelCase field path |
 | 401 | `UNAUTHENTICATED` | No valid session |
 | 401 | `INVALID_CREDENTIALS` | Sign-in failed: unknown email, wrong password or a locked account, all answered alike |
@@ -165,11 +165,11 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
 | 409 | `NOT_AVAILABLE` | Not enough free units for the requested period |
 | 409 | `INVALID_TRANSITION` | The status of the order, or of the asset, does not allow this action |
-| 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, or two changes racing over the same rows |
+| 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A request body that is not JSON |
 | 422 | `NO_PRICE` | The product has no rate in the price list that applies |
-| 422 | `IDEMPOTENCY_KEY_REUSED` | The same key was sent with a different request body |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | The same `Idempotency-Key` was sent with a different request: another method, path, query or body |
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
 | 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
 
@@ -181,7 +181,14 @@ Mutable records (branch, product, asset, customer, price list, order) carry a `r
 
 ### Idempotency
 
-Requests that create bookings or orders, or that move an order to another status, accept an `Idempotency-Key` header. The key, a hash of the request and the response are stored in `IdempotencyRecords`, with a unique index on (user, key). A repeat returns the stored response; the same key with a different body returns 422. Records are kept for 24 hours. This is built once in M3, as an endpoint filter, and reused in M5.
+Requests that create bookings or orders, or that move an order to another status, accept an optional `Idempotency-Key` header: 1 to 100 visible ASCII characters, compared exactly. This is built once in M3, as an endpoint filter (`WithIdempotency<TRequest>()`), and reused in M5.
+
+- The filter runs after validation, so a request that fails validation does not use up its key. A request without the header runs as usual.
+- A SHA-256 hash of the method, path, query and request body identifies the request. The body is hashed as the endpoint read it, so its JSON layout does not matter.
+- The first request claims the key by inserting its record before it runs; the unique index on (user, key) decides between two that arrive together. Keys belong to the user who sent them.
+- A repeat of the same request gets the stored status, content type and body again, with an `Idempotent-Replayed: true` header, without running. Other response headers are not stored. The same key with a different request returns 422 `IDEMPOTENCY_KEY_REUSED`; a repeat while the first is still running returns 409 `CONFLICT`.
+- Answers below 500, client errors included, are kept. A 5xx or an exception deletes the record, so the request can be sent again with the same key. A key whose request has been running for more than a minute is taken to be abandoned (the server stopped mid-request) and can be claimed again.
+- Records are kept for 24 hours. A background service removes expired ones every hour.
 
 ### Authorization
 
@@ -340,7 +347,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 | Table | Columns |
 | --- | --- |
 | Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking is its only update) |
-| IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode, ResponseBody, CreatedAt |
+| IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode (0 while the request runs), ContentType, ResponseBody, CreatedAt |
 
 Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`; queries name the status as a literal, because a parameter cannot match a filtered index. A second filtered index on `ExpiresAt` finds the active holds that have expired. Check constraints keep `EndAt > StartAt` and `BlockedUntil >= EndAt`, and `ExpiresAt` set for holds and only for holds.
 

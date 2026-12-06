@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 using RentalMimic.Api.Infrastructure.Errors;
+using RentalMimic.Api.Infrastructure.Idempotency;
 
 namespace RentalMimic.Api.Infrastructure.OpenApi;
 
@@ -67,6 +68,21 @@ public static class OpenApiSetup
                         Required = true,
                         Description = "The version that was loaded, as a strong ETag: the version field in double quotes.",
                         Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                    });
+                }
+
+                if (metadata.OfType<IdempotentMetadata>().Any())
+                {
+                    operation.Parameters ??= [];
+                    operation.Parameters.Add(new OpenApiParameter
+                    {
+                        Name = IdempotencyKeys.HeaderName,
+                        In = ParameterLocation.Header,
+                        Required = false,
+                        Description = "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. "
+                            + "A repeat with the same key and request gets the first response again; the same key with a "
+                            + "different request answers 422. Keys are kept for 24 hours.",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String, MaxLength = 100 },
                     });
                 }
 

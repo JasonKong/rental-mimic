@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using Respawn;
 using Respawn.Graph;
@@ -86,6 +87,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<TimeProvider>(_clock);
             // Every test creates users; the production work factor would make hashing most of the run time.
             services.Configure<PasswordHasherOptions>(options => options.IterationCount = 1_000);
+
+            // The application's background jobs would race Respawn between tests; tests run them by hand.
+            foreach (var job in services
+                .Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Assembly == typeof(Program).Assembly)
+                .ToList())
+            {
+                services.Remove(job);
+            }
         });
     }
 
