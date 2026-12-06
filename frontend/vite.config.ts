@@ -5,6 +5,22 @@ import { defineConfig } from 'vitest/config';
 // Proxying /api keeps the browser on one origin, so the auth cookie stays first-party.
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // Pages are lazy routes, each its own chunk (src/app/routes.tsx). The framework goes into a
+    // chunk of its own too, which stays cached until these packages change.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,

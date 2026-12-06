@@ -671,6 +671,7 @@ stateDiagram-v2
   - They leave the process over OTLP, with the logs, only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Compose sets it for the app, pointing at the dashboard beside it on `http://localhost:18888`, which also listens on `127.0.0.1:4317` for an API started with `dotnet run`. The dashboard keeps everything in memory and asks for no sign-in, so it listens on this machine only. The end-to-end tests turn the export off.
   - A test catches the spans and metrics with in-memory exporters: a request has its server span with its SQL commands under it, and the health check and the SPA's files have none. In CI, the image job reads the dashboard's API and checks that its signed-in request arrived with its SQL.
 - A security pass: cookie flags, rate limiting on sign-in, security headers, a dependency audit. The Authorization section gives the rules. CI lists vulnerable NuGet packages, transitive ones included, and runs `pnpm audit`; moderate and higher npm advisories fail it, and low ones go in the milestone report.
+- The SPA loads each page's code the first time its route is visited. The first load holds the app shell, sign-in and the home page; React, React Router and TanStack Query are in a chunk of their own, which changes only when they do. The first load went from 1,465 kB (451 kB gzipped) to 966 kB (314 kB gzipped), and no chunk is over 500 kB.
 - A README with screenshots and a short demo script.
 
 ## Roadmap

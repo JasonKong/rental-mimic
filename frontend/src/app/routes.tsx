@@ -1,29 +1,5 @@
+import { Spin } from 'antd';
 import type { RouteObject } from 'react-router';
-import { AssetListPage } from '../features/assets/AssetListPage';
-import { AssetPage } from '../features/assets/AssetPage';
-import { NewAssetPage } from '../features/assets/NewAssetPage';
-import { BranchBoardPage } from '../features/board/BranchBoardPage';
-import { AvailabilityCalendarPage } from '../features/availability/AvailabilityCalendarPage';
-import { AvailabilitySearchPage } from '../features/availability/AvailabilitySearchPage';
-import { TimelinePage } from '../features/availability/TimelinePage';
-import { BranchListPage } from '../features/branches/BranchListPage';
-import { BranchPage } from '../features/branches/BranchPage';
-import { CatalogueBrowserPage } from '../features/catalogue/CatalogueBrowserPage';
-import { CategoriesPage } from '../features/catalogue/CategoriesPage';
-import { NewProductPage } from '../features/catalogue/NewProductPage';
-import { ProductPage } from '../features/catalogue/ProductPage';
-import { NewBranchPage } from '../features/branches/NewBranchPage';
-import { CustomerListPage } from '../features/customers/CustomerListPage';
-import { CustomerPage } from '../features/customers/CustomerPage';
-import { NewCustomerPage } from '../features/customers/NewCustomerPage';
-import { EditOrderPage } from '../features/orders/EditOrderPage';
-import { NewOrderPage } from '../features/orders/NewOrderPage';
-import { OrderListPage } from '../features/orders/OrderListPage';
-import { OrderPage } from '../features/orders/OrderPage';
-import { PriceListPage } from '../features/pricing/PriceListPage';
-import { PriceListsPage } from '../features/pricing/PriceListsPage';
-import { QuotePage } from '../features/quotes/QuotePage';
-import { RegionListPage } from '../features/regions/RegionListPage';
 import { AppShell } from './AppShell';
 import { ForbiddenPage, NotFoundPage } from './ErrorPages';
 import { HomePage } from './HomePage';
@@ -34,6 +10,9 @@ import { SignInPage } from './SignInPage';
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
+    // Each page's code loads the first time its route is visited (lazy); this shows meanwhile on
+    // the first load. Later, the current page stays until the next one has loaded.
+    hydrateFallbackElement: <Spin fullscreen description="Loading" />,
     children: [
       { path: 'sign-in', element: <SignInPage /> },
       {
@@ -43,33 +22,189 @@ export const routes: RouteObject[] = [
             element: <AppShell />,
             children: [
               { index: true, element: <HomePage /> },
-              { path: 'orders', element: <OrderListPage /> },
-              { path: 'orders/new', element: <NewOrderPage /> },
-              { path: 'orders/:id', element: <OrderPage /> },
-              { path: 'orders/:id/edit', element: <EditOrderPage /> },
-              { path: 'orders/:id/check-out', element: <OrderPage dialog="CheckOut" /> },
-              { path: 'orders/:id/check-in', element: <OrderPage dialog="CheckIn" /> },
-              { path: 'board', element: <BranchBoardPage /> },
-              { path: 'branches', element: <BranchListPage /> },
-              { path: 'branches/new', element: <NewBranchPage /> },
-              { path: 'branches/:id', element: <BranchPage /> },
-              { path: 'regions', element: <RegionListPage /> },
-              { path: 'catalogue', element: <CatalogueBrowserPage /> },
-              { path: 'catalogue/categories', element: <CategoriesPage /> },
-              { path: 'catalogue/products/new', element: <NewProductPage /> },
-              { path: 'catalogue/products/:id', element: <ProductPage /> },
-              { path: 'assets', element: <AssetListPage /> },
-              { path: 'assets/new', element: <NewAssetPage /> },
-              { path: 'assets/:id', element: <AssetPage /> },
-              { path: 'availability', element: <AvailabilitySearchPage /> },
-              { path: 'availability/calendar', element: <AvailabilityCalendarPage /> },
-              { path: 'availability/timeline', element: <TimelinePage /> },
-              { path: 'customers', element: <CustomerListPage /> },
-              { path: 'customers/new', element: <NewCustomerPage /> },
-              { path: 'customers/:id', element: <CustomerPage /> },
-              { path: 'price-lists', element: <PriceListsPage /> },
-              { path: 'price-lists/:id', element: <PriceListPage /> },
-              { path: 'quote', element: <QuotePage /> },
+              {
+                path: 'orders',
+                lazy: () =>
+                  import('../features/orders/OrderListPage').then((m) => ({
+                    Component: m.OrderListPage,
+                  })),
+              },
+              {
+                path: 'orders/new',
+                lazy: () =>
+                  import('../features/orders/NewOrderPage').then((m) => ({
+                    Component: m.NewOrderPage,
+                  })),
+              },
+              {
+                path: 'orders/:id',
+                lazy: () =>
+                  import('../features/orders/OrderPage').then((m) => ({ Component: m.OrderPage })),
+              },
+              {
+                path: 'orders/:id/edit',
+                lazy: () =>
+                  import('../features/orders/EditOrderPage').then((m) => ({
+                    Component: m.EditOrderPage,
+                  })),
+              },
+              {
+                path: 'orders/:id/check-out',
+                lazy: () =>
+                  import('../features/orders/OrderPage').then((m) => ({
+                    element: <m.OrderPage dialog="CheckOut" />,
+                  })),
+              },
+              {
+                path: 'orders/:id/check-in',
+                lazy: () =>
+                  import('../features/orders/OrderPage').then((m) => ({
+                    element: <m.OrderPage dialog="CheckIn" />,
+                  })),
+              },
+              {
+                path: 'board',
+                lazy: () =>
+                  import('../features/board/BranchBoardPage').then((m) => ({
+                    Component: m.BranchBoardPage,
+                  })),
+              },
+              {
+                path: 'branches',
+                lazy: () =>
+                  import('../features/branches/BranchListPage').then((m) => ({
+                    Component: m.BranchListPage,
+                  })),
+              },
+              {
+                path: 'branches/new',
+                lazy: () =>
+                  import('../features/branches/NewBranchPage').then((m) => ({
+                    Component: m.NewBranchPage,
+                  })),
+              },
+              {
+                path: 'branches/:id',
+                lazy: () =>
+                  import('../features/branches/BranchPage').then((m) => ({
+                    Component: m.BranchPage,
+                  })),
+              },
+              {
+                path: 'regions',
+                lazy: () =>
+                  import('../features/regions/RegionListPage').then((m) => ({
+                    Component: m.RegionListPage,
+                  })),
+              },
+              {
+                path: 'catalogue',
+                lazy: () =>
+                  import('../features/catalogue/CatalogueBrowserPage').then((m) => ({
+                    Component: m.CatalogueBrowserPage,
+                  })),
+              },
+              {
+                path: 'catalogue/categories',
+                lazy: () =>
+                  import('../features/catalogue/CategoriesPage').then((m) => ({
+                    Component: m.CategoriesPage,
+                  })),
+              },
+              {
+                path: 'catalogue/products/new',
+                lazy: () =>
+                  import('../features/catalogue/NewProductPage').then((m) => ({
+                    Component: m.NewProductPage,
+                  })),
+              },
+              {
+                path: 'catalogue/products/:id',
+                lazy: () =>
+                  import('../features/catalogue/ProductPage').then((m) => ({
+                    Component: m.ProductPage,
+                  })),
+              },
+              {
+                path: 'assets',
+                lazy: () =>
+                  import('../features/assets/AssetListPage').then((m) => ({
+                    Component: m.AssetListPage,
+                  })),
+              },
+              {
+                path: 'assets/new',
+                lazy: () =>
+                  import('../features/assets/NewAssetPage').then((m) => ({
+                    Component: m.NewAssetPage,
+                  })),
+              },
+              {
+                path: 'assets/:id',
+                lazy: () =>
+                  import('../features/assets/AssetPage').then((m) => ({ Component: m.AssetPage })),
+              },
+              {
+                path: 'availability',
+                lazy: () =>
+                  import('../features/availability/AvailabilitySearchPage').then((m) => ({
+                    Component: m.AvailabilitySearchPage,
+                  })),
+              },
+              {
+                path: 'availability/calendar',
+                lazy: () =>
+                  import('../features/availability/AvailabilityCalendarPage').then((m) => ({
+                    Component: m.AvailabilityCalendarPage,
+                  })),
+              },
+              {
+                path: 'availability/timeline',
+                lazy: () =>
+                  import('../features/availability/TimelinePage').then((m) => ({
+                    Component: m.TimelinePage,
+                  })),
+              },
+              {
+                path: 'customers',
+                lazy: () =>
+                  import('../features/customers/CustomerListPage').then((m) => ({
+                    Component: m.CustomerListPage,
+                  })),
+              },
+              {
+                path: 'customers/new',
+                lazy: () =>
+                  import('../features/customers/NewCustomerPage').then((m) => ({
+                    Component: m.NewCustomerPage,
+                  })),
+              },
+              {
+                path: 'customers/:id',
+                lazy: () =>
+                  import('../features/customers/CustomerPage').then((m) => ({
+                    Component: m.CustomerPage,
+                  })),
+              },
+              {
+                path: 'price-lists',
+                lazy: () =>
+                  import('../features/pricing/PriceListsPage').then((m) => ({
+                    Component: m.PriceListsPage,
+                  })),
+              },
+              {
+                path: 'price-lists/:id',
+                lazy: () =>
+                  import('../features/pricing/PriceListPage').then((m) => ({
+                    Component: m.PriceListPage,
+                  })),
+              },
+              {
+                path: 'quote',
+                lazy: () =>
+                  import('../features/quotes/QuotePage').then((m) => ({ Component: m.QuotePage })),
+              },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
