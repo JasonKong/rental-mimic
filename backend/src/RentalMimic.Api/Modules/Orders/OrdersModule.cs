@@ -2,7 +2,8 @@ namespace RentalMimic.Api.Modules.Orders;
 
 public static class OrdersModule
 {
-    public static IServiceCollection AddOrdersModule(this IServiceCollection services) => services;
+    public static IServiceCollection AddOrdersModule(this IServiceCollection services) =>
+        services.AddScoped<OrderActionContext>();
 
-    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders();
+    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders().MapOrderActions();
 }

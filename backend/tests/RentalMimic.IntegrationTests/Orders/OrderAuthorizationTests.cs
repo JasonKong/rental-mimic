@@ -19,6 +19,9 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         ("POST /orders",                    [201, 201, 403, 201, 401]),
         ("GET /orders/akl",                 [200, 200, 404, 200, 401]),
         ("GET /orders/akl/events",          [200, 200, 404, 200, 401]),
+        ("PUT /orders/akl",                 [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/confirm",        [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/cancel",         [200, 200, 404, 200, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -27,11 +30,13 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
     [MemberData(nameof(Cases))]
     public async Task Each_role_may_do_exactly_what_the_design_allows(string endpoint, Actor actor, int expected)
     {
-        int orderId;
+        OrderResponse order;
         using (var admin = await SignedInClientAsync(TestData.AdminEmail))
         {
-            orderId = (await CreateOrderAsync(admin, NewOrder())).Id;
+            order = await CreateOrderAsync(admin, NewOrder());
         }
+
+        var orderId = order.Id;
 
         using var client = await ClientForAsync(actor);
 
@@ -41,6 +46,9 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
             "POST /orders" => await SendAsync(client, HttpMethod.Post, "/api/orders", NewOrder()),
             "GET /orders/akl" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{orderId}"),
             "GET /orders/akl/events" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{orderId}/events"),
+            "PUT /orders/akl" => await SendAsync(client, HttpMethod.Put, $"/api/orders/{orderId}", EditMini(2), IfMatch(order)),
+            "POST /orders/akl/confirm" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/confirm", new { }, IfMatch(order)),
+            "POST /orders/akl/cancel" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/cancel", new { }, IfMatch(order)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

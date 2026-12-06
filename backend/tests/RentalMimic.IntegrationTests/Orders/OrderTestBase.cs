@@ -90,6 +90,19 @@ public abstract class OrderTestBase(ApiFactory api) : ApiTest(api)
         notes,
     };
 
+    /// <summary>An update request with one line.</summary>
+    protected static object Edit(int customerId, int quantity, string pickupAt = Tomorrow8, string returnAt = Thursday17, int productId = 0) => new
+    {
+        customerId,
+        pickupAt,
+        returnAt,
+        lines = new[] { new { productId, quantity } },
+    };
+
+    /// <summary>An update request for <paramref name="quantity"/> mini excavators; by default for the walk-in customer, Tuesday 08:00 to Thursday 17:00.</summary>
+    protected object EditMini(int quantity, string pickupAt = Tomorrow8, string returnAt = Thursday17, int? customerId = null) =>
+        Edit(customerId ?? WalkIn.Id, quantity, pickupAt, returnAt, Mini.Id);
+
     /// <summary>Sends a request with optional <c>If-Match</c> and <c>Idempotency-Key</c> headers.</summary>
     protected static async Task<HttpResponseMessage> SendAsync(
         HttpClient client, HttpMethod method, string url, object? body = null, string? ifMatch = null, string? key = null)
