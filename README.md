@@ -30,7 +30,17 @@ A simplified back office for an equipment rental company: branches, an equipment
 - Node.js 24 and pnpm 12
 - Docker. On Apple Silicon, turn on Rosetta for x86_64/amd64 emulation in Docker Desktop: SQL Server images are amd64 only.
 
-## Run it locally
+## Try it
+
+Only Docker is needed. From the repository root:
+
+```bash
+docker compose --profile app up --build
+```
+
+This builds one image holding the API and the UI, starts it with SQL Server, applies the migrations and seeds the made-up company. Once the log says the app is listening, open http://localhost:8180 (set `APP_PORT` to use another port). Every seeded user's password is `Seed__Password` in [`compose.yaml`](compose.yaml). The data lives in its own database, `RentalMimicDemo`, beside the development one; `docker compose --profile app down -v` deletes both.
+
+## Run it for development
 
 From the repository root, each long-running command in its own terminal:
 
@@ -41,7 +51,7 @@ docker compose up -d --wait                                      # SQL Server on
 (cd frontend && pnpm install && pnpm dev)                         # UI on http://localhost:5173
 ```
 
-Sign in with any of the seeded users. They all share the development password, `Seed:Password` in [`appsettings.Development.json`](backend/src/RentalMimic.Api/appsettings.Development.json).
+Sign in with any of the seeded users. In development they all share the password `Seed:Password` in [`appsettings.Development.json`](backend/src/RentalMimic.Api/appsettings.Development.json).
 
 | Role | Email | Can |
 | --- | --- | --- |

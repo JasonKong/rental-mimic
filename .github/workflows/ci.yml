@@ -108,3 +108,41 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # The demo image, built on every push and started with SQL Server as a fresh clone starts it
+  # (docker compose --profile app up), then checked from outside: the SPA, the API and a
+  # seeded user.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker compose --profile app build
+      - name: Start the app with SQL Server
+        run: docker compose --profile app up --detach
+      - name: Wait for the app, which migrates and seeds before it serves
+        run: |
+          for attempt in $(seq 1 120); do
+            if curl --silent --fail --output /dev/null http://localhost:8180/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The app did not answer on http://localhost:8180 within 4 minutes."
+          exit 1
+      - name: Check the SPA, a client route and a seeded user
+        run: |
+          curl --silent --fail http://localhost:8180/ | grep --quiet '<div id="root">'
+          curl --silent --fail http://localhost:8180/orders/1 | grep --quiet '<div id="root">'
+          password=$(docker compose --profile app config --format json | jq --raw-output '.services.app.environment.Seed__Password')
+          jq --null-input --arg password "$password" '{email: "admin@example.test", password: $password}' \
+            | curl --silent --fail --cookie-jar cookies.txt --header 'Content-Type: application/json' --data @- \
+              --output /dev/null http://localhost:8180/api/auth/login
+          curl --silent --fail --cookie cookies.txt 'http://localhost:8180/api/orders?pageSize=1' | jq --exit-status '.total > 0'
+      - name: Show the app's log
+        if: always()
+        run: docker compose --profile app logs app
+      - name: Stop the app
+        if: always()
+        run: docker compose --profile app down --volumes

@@ -275,14 +275,14 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task The_seed_command_runs_only_in_Development()
+    public async Task The_seed_command_runs_only_in_Development_and_Demo()
     {
         var output = new StringWriter();
 
         var exitCode = await SeedCommand.RunAsync(Api.Services, output, Ct);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("only in the Development environment", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("only in the Development and Demo environments", output.ToString(), StringComparison.Ordinal);
         Assert.Equal(0, await Api.QueryAsync(db => db.Set<Region>().CountAsync(Ct)));
     }
 

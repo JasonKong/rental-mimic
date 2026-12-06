@@ -280,7 +280,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - 每家分店的停业日：列表、添加一条、或给整个区域添加。
 - 403 和 404 页面，以及全局错误提示。
 
-**种子数据**：四个区域（North、Central、South 用 NZD、税率 15 %；Australia 用 AUD、税率 10 %），七家分店（Auckland、Hamilton、Wellington、Palmerston North、Christchurch、Dunedin、Sydney），工作日和周六的营业时间，每个区域几个停业日；用户包括一名管理员、每个区域一名区域经理、每家分店一名员工。开发环境的密码放在 `appsettings.Development.json` 里。
+**种子数据**：四个区域（North、Central、South 用 NZD、税率 15 %；Australia 用 AUD、税率 10 %），七家分店（Auckland、Hamilton、Wellington、Palmerston North、Christchurch、Dunedin、Sydney），工作日和周六的营业时间，每个区域几个停业日；用户包括一名管理员、每个区域一名区域经理、每家分店一名员工。开发环境的密码放在 `appsettings.Development.json` 里，演示容器的密码放在 `compose.yaml` 里。
 
 **测试**
 
@@ -655,6 +655,9 @@ stateDiagram-v2
 **目标**：任何人都能跑起来、看得到，并且信得过。
 
 - 一条命令运行整套系统：`docker compose --profile app up` 会构建一个同时提供前端页面的 API 镜像。
+  - `Dockerfile` 用 Node 构建前端，用 .NET SDK 构建 API。运行时镜像提供前端的文件，`/api` 以外的其他路径都返回 `index.html`，这样前端路由能加载应用；`/api` 的响应与没有前端时相同。`assets/` 下按内容命名的文件可以缓存一年；`index.html` 每次都重新验证。
+  - Compose 在 `Demo` 环境下运行它，地址是 `http://localhost:8180`，旁边是 SQL Server。启动时先把迁移应用到它自己的数据库 `RentalMimicDemo`，数据库是新的就写入种子数据，然后才开始服务。这里的会话 cookie 不带 `Secure`，因为演示环境是 localhost 上的普通 HTTP。
+  - CI 每次推送都构建镜像，与 SQL Server 一起启动，检查前端页面、一个前端路由和一个种子用户的登录。
 - Playwright 测试主流程（登录、找设备、报价、确认、出租、归还、结单），以及员工被禁止访问其他分店。
 - 更大的种子数据，约 10,000 台设备和 100,000 条占用，用来检查查询计划和索引。结果写进本设计文档。
 - 用 OpenTelemetry 采集 API 请求和 SQL 的链路追踪与指标，在本地用独立的 Aspire dashboard 容器查看。

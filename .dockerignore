@@ -1,0 +1,13 @@
+# Only the sources the Dockerfile copies; never local builds, dependencies or secrets.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+**/*.local.json
+**/.env
+**/.env.*
+.git/
+.github/
+docs/
+backend/tests/

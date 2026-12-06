@@ -1,5 +1,8 @@
 # Local development only: SQL Server on 127.0.0.1:51433.
-# The SA password below is a throwaway development value, never used anywhere else.
+# The passwords below are throwaway development values, never used anywhere else.
+#
+# docker compose up -d --wait            SQL Server alone, for development
+# docker compose --profile app up --build  the whole app on http://localhost:8180 (APP_PORT to change)
 name: rental-mimic
 
 services:
@@ -22,6 +25,24 @@ services:
       timeout: 5s
       retries: 30
       start_period: 10s
+
+  # The API serving the SPA, as one image. On start it applies the migrations to its own
+  # database, RentalMimicDemo, and seeds the made-up company when the database is new;
+  # the development database, RentalMimic, is not touched.
+  app:
+    profiles: [app]
+    build: .
+    image: rental-mimic:local
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+      ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicDemo;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
+      # Every seeded user's password.
+      Seed__Password: "Demo-Rental-2026"
+    ports:
+      - "127.0.0.1:${APP_PORT:-8180}:8080"
 
 volumes:
   sqlserver-data:

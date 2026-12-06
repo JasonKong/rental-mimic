@@ -26,6 +26,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseSpaFiles();
 app.UseMiddleware<JsonOnlyMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -45,12 +46,21 @@ api.MapAvailabilityModule();
 api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
+app.MapSpaFallback();
 
 await app.MigrateDatabaseIfConfiguredAsync();
 
 if (args is [SeedCommand.Name, ..])
 {
     Environment.ExitCode = await SeedCommand.RunAsync(app.Services, Console.Out);
+    return;
+}
+
+// The demo container seeds on start; a database that is already seeded gets nothing.
+if (app.Configuration.GetValue<bool>(SeedCommand.OnStartupKey)
+    && await SeedCommand.RunAsync(app.Services, Console.Out) is not 0 and var failed)
+{
+    Environment.ExitCode = failed;
     return;
 }
 
