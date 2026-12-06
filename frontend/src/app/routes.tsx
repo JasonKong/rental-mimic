@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { AssetListPage } from '../features/assets/AssetListPage';
 import { AssetPage } from '../features/assets/AssetPage';
 import { NewAssetPage } from '../features/assets/NewAssetPage';
+import { BranchBoardPage } from '../features/board/BranchBoardPage';
 import { AvailabilityCalendarPage } from '../features/availability/AvailabilityCalendarPage';
 import { AvailabilitySearchPage } from '../features/availability/AvailabilitySearchPage';
 import { TimelinePage } from '../features/availability/TimelinePage';
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
               { path: 'orders/:id/edit', element: <EditOrderPage /> },
               { path: 'orders/:id/check-out', element: <OrderPage dialog="CheckOut" /> },
               { path: 'orders/:id/check-in', element: <OrderPage dialog="CheckIn" /> },
+              { path: 'board', element: <BranchBoardPage /> },
               { path: 'branches', element: <BranchListPage /> },
               { path: 'branches/new', element: <NewBranchPage /> },
               { path: 'branches/:id', element: <BranchPage /> },
