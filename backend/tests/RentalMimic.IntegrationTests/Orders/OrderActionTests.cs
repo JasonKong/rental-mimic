@@ -12,12 +12,6 @@ namespace RentalMimic.IntegrationTests.Orders;
 /// <summary>Confirming, editing and cancelling orders (M5-4).</summary>
 public sealed class OrderActionTests(ApiFactory api) : OrderTestBase(api)
 {
-    private static Task<HttpResponseMessage> ConfirmAsync(HttpClient client, OrderResponse order, Guid[]? holds = null, string? key = null) =>
-        SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/confirm", new { holdGroupIds = holds }, IfMatch(order), key);
-
-    private static async Task<OrderResponse> ConfirmedAsync(HttpClient client, OrderResponse order, Guid[]? holds = null) =>
-        await (await ConfirmAsync(client, order, holds)).ReadOkJsonAsync<OrderResponse>();
-
     private async Task<HoldResponse> HoldAsync(HttpClient client, int quantity) =>
         await (await client.SendJsonAsync(
                 HttpMethod.Post,
@@ -25,10 +19,6 @@ public sealed class OrderActionTests(ApiFactory api) : OrderTestBase(api)
                 new { branchId = World.Auckland.Id, productId = Mini.Id, quantity, startAt = Tomorrow8, endAt = Thursday17 }))
             .ReadOkJsonAsync<HoldResponse>(HttpStatusCode.Created);
 
-    private Task<List<OrderEvent>> EventsAsync(int orderId) =>
-        Api.QueryAsync(db => db.Set<OrderEvent>().Where(e => e.OrderId == orderId).OrderBy(e => e.Id).ToListAsync(Ct));
-
-    private static string[] Tags(OrderResponse order) => [.. order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetTag)];
 
     [Fact]
     public async Task Confirming_allocates_units_and_prices_with_the_list_that_applies_now()

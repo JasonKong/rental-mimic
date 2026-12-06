@@ -134,6 +134,41 @@ public abstract class OrderTestBase(ApiFactory api) : ApiTest(api)
 
     protected static string IfMatch(OrderResponse order) => $"\"{order.Version}\"";
 
+    protected static Task<HttpResponseMessage> ConfirmAsync(HttpClient client, OrderResponse order, Guid[]? holds = null, string? key = null) =>
+        SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/confirm", new { holdGroupIds = holds }, IfMatch(order), key);
+
+    protected static async Task<OrderResponse> ConfirmedAsync(HttpClient client, OrderResponse order, Guid[]? holds = null) =>
+        await (await ConfirmAsync(client, order, holds)).ReadOkJsonAsync<OrderResponse>();
+
+    /// <summary>A check-out request that confirms every allocated unit.</summary>
+    protected static object AsAllocated(OrderResponse order) =>
+        new { units = order.Lines.SelectMany(l => l.Assets).Select(a => new { assetId = a.AssetId, assetTag = a.AssetTag }).ToArray() };
+
+    /// <summary>A check-in request with every unit back in good condition.</summary>
+    protected static object AllGood(OrderResponse order) =>
+        new { units = order.Lines.SelectMany(l => l.Assets).Select(a => new { assetId = a.AssetId, condition = ReturnCondition.Good }).ToArray() };
+
+    protected static async Task<OrderResponse> CheckedOutAsync(HttpClient client, OrderResponse order) =>
+        await (await SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/check-out", AsAllocated(order), IfMatch(order)))
+            .ReadOkJsonAsync<OrderResponse>();
+
+    protected static async Task<OrderResponse> CheckedInAsync(HttpClient client, OrderResponse order) =>
+        await (await SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/check-in", AllGood(order), IfMatch(order)))
+            .ReadOkJsonAsync<OrderResponse>();
+
+    /// <summary>Moves the clock on and signs in again, since a session lasts 10 hours.</summary>
+    protected async Task<HttpClient> LaterAsync(TimeSpan by, string email = TestData.AucklandStaffEmail)
+    {
+        Api.Time.Advance(by);
+        return await SignedInClientAsync(email);
+    }
+
+    protected Task<List<OrderEvent>> EventsAsync(int orderId) =>
+        Api.QueryAsync(db => db.Set<OrderEvent>().Where(e => e.OrderId == orderId).OrderBy(e => e.Id).ToListAsync(Ct));
+
+    /// <summary>The order's unit tags, line by line.</summary>
+    protected static string[] Tags(OrderResponse order) => [.. order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetTag)];
+
     protected Task<int> OrderCountAsync() => Api.QueryAsync(db => db.Set<Order>().CountAsync(Ct));
 
     protected Task<List<Booking>> BookingsAsync() =>

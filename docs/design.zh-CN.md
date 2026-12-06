@@ -61,6 +61,7 @@ flowchart LR
       OR[Orders] --> AV[Availability]
       OR --> PR[Pricing]
       OR --> CU[Customers]
+      OR --> CAT
       PR --> CU
       PR --> BR[Branches]
       PR --> CAT
@@ -76,7 +77,7 @@ flowchart LR
 **模块规则**
 
 - 每个模块是 `backend/src/RentalMimic.Api/Modules/<Module>/` 下的一个文件夹，里面放它的接口端点、实体、EF Core 配置、服务和纯逻辑。
-- 上图的箭头是唯一允许的依赖方向。模块之间通过对方公开的服务接口调用（`IBranchCalendar`、`IAvailabilityService`、`IPriceCalculator` 等）。
+- 上图的箭头是唯一允许的依赖方向。模块之间通过对方公开的服务接口调用（`IBranchCalendar`、`IAvailabilityService`、`IPriceCalculator`、`IAssetRepairs` 等）。
 - 整个应用只有一个 `DbContext`，每个模块只配置自己的实体。查询时可以直接读其他模块的表；写入一律经过拥有该数据的模块。
 - 纯逻辑放在不依赖 `DbContext`、`HttpContext` 和时钟的类里：`BookingOverlap`、`PriceCalculator`、`OrderStateMachine`。需要当前时间的代码从 `TimeProvider` 获取。
 
@@ -323,6 +324,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - `Sku` 和 `AssetTag` 唯一。资产编号匹配 `^[A-Z]{3}-[0-9]{4}$`。
 - SKU 最多 20 个字符，由大写字母和数字组成，中间可以用单个连字符分隔（`EXC-17`）。与分店代码和资产编号不同，SKU 可以修改。一个产品最多有 20 条规格，每条是一个名称（在该产品内唯一，不区分大小写）和一个值。周转时间为 0 到 10,080 分钟（一周）。
 - `Retired` 是终态（409 `INVALID_TRANSITION`），而且状态修改必须真的改变状态（否则返回字段错误）。
+- 从 M5 起，归还时损坏的设备通过 `IAssetRepairs` 转为 `UnderRepair`，状态修改记录里写明订单号并附上备注。已在维修或已报废的设备保持不变。
 - 设备的购入日期不能晚于其所在分店时区的今天。
 - 设备所属分店在创建时确定。分店之间调拨设备留作以后的想法。
 - 从 M5 起，正在出租中的设备不能改状态。
@@ -347,7 +349,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 | 表 | 列 |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放是占用唯一的一种更新） |
+| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放占用，或在实际归还时结束订单的占用，是占用仅有的更新） |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode（请求执行期间为 0）, ContentType, ResponseBody, CreatedAt |
 
 同一个请求创建的占用共用一个 `GroupId`，它是按时间排序的 GUID。索引：`Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`，并以 `Status = 'Active'` 过滤；查询里的状态要写成字面量，因为参数无法匹配过滤索引。另一个按 `ExpiresAt` 的过滤索引用来找出已过期的有效暂留。检查约束保证 `EndAt > StartAt`、`BlockedUntil >= EndAt`，并且只有暂留、且所有暂留都设置了 `ExpiresAt`。
@@ -358,7 +360,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 2. `BlockedUntil = EndAt + 产品的周转时间`。同一台设备的两条占用在 `a.StartAt < b.BlockedUntil AND b.StartAt < a.BlockedUntil` 时冲突。
 3. 占用的状态为 `Active` 时有效；如果是暂留，还要求 `ExpiresAt` 在未来。过期的暂留立即不再计入；后台服务每分钟把它们标记为 `Released`。
 4. 设备在该分店、状态为 `InService`、且没有冲突的有效占用时，才可以分配。
-5. 暂留和订单占用的开始和结束时间，必须落在分店营业日的营业时间内（用 M1 的日历判断）：开始时间从开门到关门之前，结束时间从开门到关门为止。中间的日子可以不营业，所以周末租用可以从周五到周一。维护占用可以是任何时间。
+5. 暂留和订单占用的开始和结束时间，必须落在分店营业日的营业时间内（用 M1 的日历判断）：开始时间从开门到关门之前，结束时间从开门到关门为止。中间的日子可以不营业，所以周末租用可以从周五到周一。维护占用可以是任何时间；订单的占用在归还时结束于实际归还时间，不论那是什么时候。
 6. 请求里带的是分店当地的日期时间，精确到分钟，不带时区偏移（`2027-03-01T08:00`）。API 按分店时区转换，并应用“约定”里的夏令时规则。响应里的时刻带有分店在该时刻的偏移。暂留、订单或维护占用的开始时间不能早于当前这一分钟，也不能晚于 365 天之后，时长最多 365 天。
 7. 分配时先挑调用者优先要的空闲设备，再按资产编号顺序挑：修改订单时优先原来的设备，确认报价时优先所转换暂留的设备。
 8. 暂留持续 15 分钟，可以提前释放。
@@ -377,9 +379,10 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 `IAvailabilityService` 是这个模块给其他模块用的接口：
 
 - `HoldAsync` 在自己的事务里放置暂留，通过执行策略运行。
-- `AllocateAsync` 在调用方的事务里执行第 1 到第 4 步，但不提交。M5 的订单用它在同一个事务里分配设备并保存订单。
+- `AllocateAsync` 在调用方的事务里执行第 1 到第 4 步，但不提交。M5 的订单用它在同一个事务里分配设备并保存订单。它可以只分配调用方优先要的设备，出租时换机就是这样。
 - `BlockAsync` 为维护占用选定的设备。它用同样的方式加锁，所以同一台设备的维护占用和暂留不可能同时成功。维护占用没有周转时间；只要有一台设备存在冲突的有效占用，就会被拒绝。
 - `ReleaseAsync` 释放一个分组里所有有效的占用，`ReleaseBookingsAsync` 释放指定的占用，比如一张订单的。
+- `EndBookingsAsync` 让指定的占用在订单的实际归还时间结束，可早于或晚于计划，并保留下单时的周转时间。到那时还没开始的占用直接释放。
 
 **API**
 
@@ -586,8 +589,8 @@ stateDiagram-v2
 | confirm（确认） | Quote → Reserved | 报价仍在有效期内，且取货日期还没过（分店当地）。按当前价格表重新计价并保存租金标准快照，然后在一个事务里为每一行分配设备。调用者在该分店为订单产品放的暂留会被转换：先释放，再优先分配其设备。如果某一行分不到设备，返回 409 `NOT_AVAILABLE`，订单仍是报价，暂留保持原样 |
 | edit（修改） | Quote → Quote | 按当前价格表重新计价；有效期重新算 14 天。过期的报价通过修改来重新计价 |
 | edit（修改） | Reserved → Reserved | 按当前价格表重新计价；订单交还设备后重新分配，优先原来的设备，都在一个事务里；任何一行分配不到则什么都不变 |
-| check out（出租） | Reserved → OnRent | 不早于取货日期（分店当地）；员工逐台确认资产编号，可以换成同产品的其他空闲设备；记录实际取货时间 |
-| check in（归还） | OnRent → Returned | 记录实际归还时间和每台设备的状况；损坏的设备转为 `UnderRepair`。按实际租期和租金标准快照重新计价；占用的结束时间改为实际归还时间 |
+| check out（出租） | Reserved → OnRent | 不早于取货日期（分店当地）。员工提交每台出租设备的编号，每台一次；编号去掉首尾空格并按大写读取。与分配的编号相同即确认该设备。不同的编号表示换成那台设备，它必须是同一产品、在本分店、在用，并在订单租期内空闲；在维修或已报废的设备必须换掉。记录实际取货时间 |
+| check in（归还） | OnRent → Returned | 每台设备一次，附上状况；损坏的设备需要备注，并转为 `UnderRepair`。记录实际归还时间，它必须晚于出租时间。按租金标准快照，从实际取货到实际归还重新计价。每个占用都在实际归还时间结束 |
 | close（结单） | Returned → Closed | 金额最终确定 |
 | cancel（取消） | Quote 或 Reserved → Cancelled | 释放占用；可选的原因记在事件里 |
 
@@ -607,7 +610,7 @@ stateDiagram-v2
 
 - `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`：最新的取货排在前面。`from` 和 `to` 是分店当地的取货日期；`q` 匹配订单号或客户编号、名称的一部分。只列出用户范围内的订单。
 - `POST /api/orders`（创建报价）、`GET /api/orders/{id}`、`PUT /api/orders/{id}`（修改报价或已预订的订单：客户、租期、各行和备注；分店不变）。
-- `POST /api/orders/{id}/confirm`、`/check-out`、`/check-in`、`/close` 和 `/cancel`。`confirm` 可带 `holdGroupIds`，即要转换的暂留；`cancel` 可带 `reason`，最多 200 个字符。都以订单作答。
+- `POST /api/orders/{id}/confirm`、`/check-out`、`/check-in`、`/close` 和 `/cancel`。`confirm` 可带 `holdGroupIds`，即要转换的暂留；`cancel` 可带 `reason`，最多 200 个字符。`check-out` 带 `units`，每项是分配的 `assetId` 和实际出租的 `assetTag`；`check-in` 带 `units`，每项是 `assetId`、`condition`（`Good` 或 `Damaged`）和最多 200 个字符的 `note`；`close` 没有请求体。设备的问题以 `units` 下的字段错误返回。都以订单作答。
 - `GET /api/orders/{id}/events`：最早的在前，带上操作人，以及适用时的新金额、设备、换机、损坏设备或原因。
 - 订单响应包含分店、客户、价格表、每一行的租金标准、计算过程和设备、以 money 表示的各项金额、`allowedActions` 和 `version`。时间是带分店时区偏移的时刻。
 - 创建报价时租期规则与暂留相同：取货不在过去，两端都在营业时间内。客户、分店和产品必须是启用的，与报价接口一样。在用户范围外的分店创建订单返回 403，因为分店对所有人可见；读取或操作则返回 404。
