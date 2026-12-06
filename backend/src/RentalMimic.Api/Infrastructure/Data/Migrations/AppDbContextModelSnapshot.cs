@@ -238,6 +238,85 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Availability.Booking", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("BlockedUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("EndAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OrderLineId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("StartAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("IX_Bookings_ExpiresAt_Active")
+                        .HasFilter("[Status] = 'Active' AND [ExpiresAt] IS NOT NULL");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("AssetId", "StartAt")
+                        .HasDatabaseName("IX_Bookings_AssetId_StartAt_Active")
+                        .HasFilter("[Status] = 'Active'");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AssetId", "StartAt"), new[] { "BlockedUntil", "ExpiresAt" });
+
+                    b.ToTable("Bookings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Bookings_Expiry", "([Kind] = 'Hold' AND [ExpiresAt] IS NOT NULL) OR ([Kind] <> 'Hold' AND [ExpiresAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Bookings_Period", "[EndAt] > [StartAt] AND [BlockedUntil] >= [EndAt]");
+                        });
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Branches.Branch", b =>
                 {
                     b.Property<int>("Id")
@@ -706,6 +785,15 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("RegionId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Availability.Booking", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Branches.Branch", b =>
