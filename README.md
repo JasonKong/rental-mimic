@@ -6,6 +6,17 @@ A simplified back office for an equipment rental company: branches, an equipment
 
 > Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing) and M5 (orders) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; holds, maintenance blocks and availability by search, calendar and timeline, with no unit booked twice under concurrency; customers, versioned price lists and quotes from a pure, property-tested calculator; orders from quote to close, with check-out and check-in by asset tag and a branch board; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)), [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)), [M3](docs/reports/M3.md) ([中文版](docs/reports/M3.zh-CN.md)), [M4](docs/reports/M4.md) ([中文版](docs/reports/M4.zh-CN.md)) and [M5](docs/reports/M5.md) ([中文版](docs/reports/M5.zh-CN.md)). M6 (hardening and demo) is next.
 
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Availability search at Auckland for three days: each excavator with its free units, and one with none offering nearby branches](docs/screenshots/availability-search.png) | ![The timeline of a trash pump's units over two weeks, with their orders](docs/screenshots/availability-timeline.png) |
+| **Availability**: free units of each product for a period; one with none offers the branches nearby. | **Timeline**: each unit's holds, orders and maintenance, with the turnaround after each hire. |
+| ![A new order at the products step: two lines, each with its free count, priced as they are added](docs/screenshots/new-order-lines.png) | ![An order on rent: its lines with their price breakdown and the units out on it](docs/screenshots/order-on-rent.png) |
+| **New order**: the free count and the price update as lines are added. | **Order**: lines with their price breakdown, the units out on it, and the actions its status allows. |
+| ![The check-in dialog: a condition and a note for each unit](docs/screenshots/check-in.png) | ![The branch board for a day: pickups, returns and overdue orders](docs/screenshots/branch-board.png) |
+| **Check-in**: a condition for each unit; the order is priced again for the time it was out. | **Branch board**: a day's pickups and returns at a branch, and, as of now, what is overdue. |
+
 ## Milestones
 
 | Milestone | Theme |
@@ -41,6 +52,19 @@ docker compose --profile app up --build
 This builds one image holding the API and the UI, starts it with SQL Server, applies the migrations and seeds the made-up company. Once the log says the app is listening, open http://localhost:8180 (set `APP_PORT` to use another port). Every seeded user's password is `Seed__Password` in [`compose.yaml`](compose.yaml). The data lives in its own database, `RentalMimicDemo`, beside the development one; `docker compose --profile app down -v` deletes both.
 
 The API's traces and metrics, with the SQL each request sent, are in the Aspire dashboard on http://localhost:18888.
+
+## A short demo
+
+In the app from [Try it](#try-it), on the day it first started: the seeded orders are dated from that day, so each branch has a pickup due today, an order on rent and an overdue one.
+
+1. Sign in as `akl.staff@example.test`, a staff member at Auckland.
+2. **Branch board**: today's pickups and returns at Auckland, the overdue order, the conflict it makes with tomorrow's pickup of the same unit, and a quote about to expire.
+3. **Availability**: choose a period in the next few days and search for `excavator`. Each product shows how many of its units are free; one with none free offers the nearby branches that have one. Open a product's timeline to see each unit's bookings.
+4. **Orders**, then **New order**: choose a customer, the pickup and the return, then a product or two; the free count and the price follow each change. Opening the review holds the units, and **Confirm order** turns them into the order's bookings.
+5. From the board, open today's pickup and **Check out**: type the asset tag shown, in any case.
+6. Open the overdue order and **Check in**, marking its unit damaged and saying what is damaged; the unit goes for repair. The order is priced again for the time it was out. Then **Close** it.
+7. Sign in as `hlz.staff@example.test`, at Hamilton. Auckland's orders are not in the list, and opening one by its address shows *Not found*.
+8. Open the Aspire dashboard on http://localhost:18888 to see those requests, each with the SQL it sent.
 
 ## Run it for development
 
