@@ -32,10 +32,15 @@ const fieldNames: Record<string, string> = {
   customerId: 'Customer',
   pickupAt: 'Pickup',
   returnAt: 'Return',
+  startAt: 'Pickup',
+  endAt: 'Return',
   lines: 'Products',
+  productId: 'Product',
+  quantity: 'Quantity',
+  notes: 'Notes',
 };
 
-/** Where a field error of the quote belongs, for the page's list of problems. */
+/** Where a field error of a quote, an order or a hold belongs, for a list of problems. */
 export function describeField(key: string): string {
   const line = /^lines\[(\d+)\]/.exec(key);
   if (line) {

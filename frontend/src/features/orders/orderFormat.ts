@@ -35,6 +35,13 @@ export function isOverdue(
   return order.status === 'OnRent' && new Date(order.returnAt) < now;
 }
 
+/** "7:30 am" for a time of day the API sends as 07:30:00. */
+export function formatClock(time: string): string {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  const hour = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
+}
+
 export const orderEventLabels: Record<OrderEventType, string> = {
   Created: 'Created as a quote',
   Edited: 'Edited',

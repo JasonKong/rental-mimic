@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeEventData, formatOrderTime, isOverdue } from './orderFormat';
+import { describeEventData, formatClock, formatOrderTime, isOverdue } from './orderFormat';
 
 describe('order times', () => {
   it.each([
@@ -47,5 +47,16 @@ describe('overdue orders', () => {
     ['Returned', '2027-03-01T17:00:00+13:00', false],
   ])('an order %s due back %s is overdue: %s', (status, returnAt, overdue) => {
     expect(isOverdue({ status, returnAt }, now)).toBe(overdue);
+  });
+});
+
+describe('times of day', () => {
+  it.each([
+    ['07:30:00', '7:30 am'],
+    ['00:05:00', '12:05 am'],
+    ['12:00:00', '12:00 pm'],
+    ['17:00:00', '5:00 pm'],
+  ])('shows %s as %s', (time, shown) => {
+    expect(formatClock(time)).toBe(shown);
   });
 });

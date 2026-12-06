@@ -10,6 +10,7 @@ export function useBranchList() {
   const branches = useListBranches({ pageSize: pageSizes.at(-1) });
   const items = branches.data?.items ?? [];
   return {
+    items,
     options: items.map((branch) => ({ value: branch.id, label: `${branch.code} ${branch.name}` })),
     find: (id: number | undefined): BranchSummary | undefined =>
       id === undefined ? undefined : items.find((branch) => branch.id === id),

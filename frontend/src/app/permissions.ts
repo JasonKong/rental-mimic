@@ -25,3 +25,15 @@ export function canManageRegion(me: MeResponse, regionId: number): boolean {
       return false;
   }
 }
+
+/** Holds and orders at a branch: admins anywhere, region managers in their region, staff at home. */
+export function canWorkAt(me: MeResponse, branch: { id: number; regionId: number }): boolean {
+  switch (me.role) {
+    case 'Admin':
+      return true;
+    case 'RegionManager':
+      return me.regionId === branch.regionId;
+    default:
+      return me.homeBranchId === branch.id;
+  }
+}
