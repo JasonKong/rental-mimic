@@ -1,6 +1,7 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { Button, Flex, InputNumber, Space, Spin, Typography } from 'antd';
 import { useGetAvailability } from '../../api/endpoints/availability/availability';
+import { useGetOrderAvailability } from '../../api/endpoints/orders/orders';
 import { FreeCount } from '../availability/FreeCount';
 import { ProductPicker } from '../catalogue/ProductPicker';
 import { maxLines, maxQuantity, type QuoteLineInput } from '../quotes/quoteParams';
@@ -11,9 +12,29 @@ interface Period {
   to: string;
 }
 
-/** How many of the line's product are free at the branch for the period, and whether that is enough. */
-function LineAvailability({ period, line }: { period: Period; line: QuoteLineInput }) {
-  const availability = useGetAvailability({ ...period, productId: line.productId });
+/**
+ * How many of the line's product are free at the branch for the period, and whether that is
+ * enough. For an order being edited, its own units count as free, since saving gives them up.
+ */
+function LineAvailability({
+  period,
+  line,
+  orderId,
+}: {
+  period: Period;
+  line: QuoteLineInput;
+  orderId: number | undefined;
+}) {
+  const general = useGetAvailability(
+    { ...period, productId: line.productId },
+    { query: { enabled: orderId === undefined } },
+  );
+  const own = useGetOrderAvailability(
+    orderId ?? 0,
+    { productId: line.productId, from: period.from, to: period.to },
+    { query: { enabled: orderId !== undefined } },
+  );
+  const availability = orderId === undefined ? general : own;
   if (availability.data === undefined) {
     return availability.isError ? null : <Spin size="small" />;
   }
@@ -29,16 +50,18 @@ function LineAvailability({ period, line }: { period: Period; line: QuoteLineInp
 
 /**
  * The order's lines: a product and a quantity each, each product once, with how many are free
- * for the period, from the API, as the lines change.
+ * for the period, from the API, as the lines change. `orderId` names the order being edited.
  */
 export function OrderLinesEditor({
   lines,
   onChange,
   period,
+  orderId,
 }: {
   lines: QuoteLineInput[];
   onChange: (lines: QuoteLineInput[]) => void;
   period: Period | undefined;
+  orderId?: number;
 }) {
   return (
     <Flex vertical gap="small">
@@ -72,7 +95,7 @@ export function OrderLinesEditor({
             icon={<DeleteOutlined />}
             onClick={() => onChange(lines.filter((_, j) => j !== i))}
           />
-          {period && <LineAvailability period={period} line={line} />}
+          {period && <LineAvailability period={period} line={line} orderId={orderId} />}
         </Space>
       ))}
       {lines.length < maxLines && (

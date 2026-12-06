@@ -53,6 +53,15 @@ export function BranchBoardPage() {
     );
   };
 
+  // A branch the address names but the user cannot choose is shown by name, not offered.
+  const options: { value: number; label: string; disabled?: boolean }[] = workable.map((b) => ({
+    value: b.id,
+    label: `${b.code} ${b.name}`,
+  }));
+  if (branch && !workable.includes(branch)) {
+    options.push({ value: branch.id, label: `${branch.code} ${branch.name}`, disabled: true });
+  }
+
   const data = board.data;
   return (
     <Card>
@@ -77,8 +86,8 @@ export function BranchBoardPage() {
         <Select
           aria-label="Branch"
           placeholder="Choose a branch"
-          value={branchId}
-          options={workable.map((b) => ({ value: b.id, label: `${b.code} ${b.name}` }))}
+          value={branch?.id}
+          options={options}
           onChange={(next: number) => change({ branchId: next })}
           style={{ width: 220 }}
         />

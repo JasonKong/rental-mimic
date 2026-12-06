@@ -71,6 +71,7 @@ export * from './getAvailabilityTimelineParams';
 export * from './getBranchBoardParams';
 export * from './getBranchCalendarParams';
 export * from './getNearbyAvailabilityParams';
+export * from './getOrderAvailabilityParams';
 export * from './healthResponse';
 export * from './holdResponse';
 export * from './httpValidationProblemDetails';

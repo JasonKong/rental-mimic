@@ -132,6 +132,9 @@ public abstract class OrderTestBase(ApiFactory api) : ApiTest(api)
     protected static async Task<OrderResponse> GetOrderAsync(HttpClient client, int id) =>
         await (await client.GetAsync(new Uri($"/api/orders/{id}", UriKind.Relative), Ct)).ReadOkJsonAsync<OrderResponse>();
 
+    protected static async Task<T> GetAsync<T>(HttpClient client, string url) =>
+        await (await client.GetAsync(new Uri(url, UriKind.Relative), Ct)).ReadOkJsonAsync<T>();
+
     protected static string IfMatch(OrderResponse order) => $"\"{order.Version}\"";
 
     protected static Task<HttpResponseMessage> ConfirmAsync(HttpClient client, OrderResponse order, Guid[]? holds = null, string? key = null) =>

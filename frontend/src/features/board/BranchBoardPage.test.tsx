@@ -202,6 +202,8 @@ describe('branch board', () => {
 
     expect(await screen.findByText('Not allowed')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Branch' })).toBeInTheDocument();
+    expect(await screen.findByTitle('HLZ01 Hamilton')).toBeInTheDocument();
+    expect(screen.queryByText(String(hamilton.id))).not.toBeInTheDocument();
   });
 
   it('reads the board again every minute, and on request', async () => {

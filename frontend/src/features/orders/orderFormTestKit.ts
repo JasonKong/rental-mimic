@@ -27,6 +27,8 @@ export interface FormRequests {
   holdGroupId: string;
   quotes: unknown[];
   availability: URLSearchParams[];
+  /** Availability for the order being edited, which counts its own units as free. */
+  orderAvailability: { orderId: string; params: URLSearchParams }[];
   holds: { body: CreateHoldRequest; key: string | null }[];
   /** The groups released, the served one only: a test's cleanup can land in the next test. */
   released: string[];
@@ -45,6 +47,7 @@ export function serveOrderForm({
     holdGroupId: held.groupId,
     quotes: [],
     availability: [],
+    orderAvailability: [],
     holds: [],
     released: [],
   };
@@ -90,6 +93,19 @@ export function serveOrderForm({
         inService: 3,
         free: 2,
         freeAssetIds: [70, 71],
+      });
+    }),
+    http.get('/api/orders/:id/availability', ({ request, params }) => {
+      const query = new URL(request.url).searchParams;
+      requests.orderAvailability.push({ orderId: String(params.id), params: query });
+      return HttpResponse.json({
+        branchId: auckland.id,
+        productId: miniExcavator.id,
+        from: query.get('from'),
+        to: query.get('to'),
+        inService: 3,
+        free: 3,
+        freeAssetIds: [70, 71, 72],
       });
     }),
     http.post('/api/pricing/quote', async ({ request }) => {
