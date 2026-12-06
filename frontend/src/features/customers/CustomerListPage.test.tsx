@@ -144,6 +144,8 @@ describe('customer list', () => {
 
     await user.click(await screen.findByRole('button', { name: /New customer/ }));
 
+    // The form's code loads on the first visit, then the page changes.
+    expect(await screen.findByRole('heading', { name: 'New customer' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/customers/new');
   });
 

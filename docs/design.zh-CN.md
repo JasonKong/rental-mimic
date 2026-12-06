@@ -671,6 +671,7 @@ stateDiagram-v2
   - 只有设置了 `OTEL_EXPORTER_OTLP_ENDPOINT` 时，它们才连同日志一起经 OTLP 发出进程。Compose 为应用设置它，指向旁边的 dashboard（`http://localhost:18888`）；dashboard 还在 `127.0.0.1:4317` 上接收用 `dotnet run` 启动的 API 的数据。dashboard 把数据都放在内存里，也不要求登录，所以只在本机监听。端到端测试关掉导出。
   - 有一个测试用内存导出器接住 span 和指标：请求有自己的服务端 span，其下是它的 SQL 命令；健康检查和 SPA 的文件没有 span。在 CI 中，镜像任务读取 dashboard 的 API，检查它那个已登录的请求连同其 SQL 已经到达。
 - 一轮安全检查：Cookie 属性、登录限流、安全响应头、依赖审计。规则见授权一节。CI 列出有漏洞的 NuGet 包（包括间接依赖），并运行 `pnpm audit`；中等及以上的 npm 安全公告会让 CI 失败，低级别的记入里程碑报告。
+- SPA 在第一次访问某个路由时才加载该页面的代码。首次加载只有应用外壳、登录页和首页；React、React Router 和 TanStack Query 单独放在一个 chunk 里，只在它们升级时才变。首次加载从 1,465 kB（gzip 后 451 kB）降到 966 kB（gzip 后 314 kB），没有超过 500 kB 的 chunk。
 - 带截图和简短演示脚本的 README。
 
 ## 路线图

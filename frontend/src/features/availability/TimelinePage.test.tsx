@@ -229,9 +229,10 @@ describe('availability timeline', () => {
     const dialog = await screen.findByRole('dialog');
     await user.clear(within(dialog).getByLabelText('Ends'));
     await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+    // Each field shows its error when its own validation settles, not all at once.
     expect(await within(dialog).findByText('Choose 1 to 20 different assets.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Choose when it ends.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Say what the maintenance is.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Choose when it ends.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Say what the maintenance is.')).toBeInTheDocument();
     expect(keys).toHaveLength(0);
 
     await user.click(within(dialog).getByRole('combobox', { name: 'Assets' }));
