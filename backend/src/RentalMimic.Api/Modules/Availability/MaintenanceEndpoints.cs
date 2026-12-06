@@ -104,7 +104,7 @@ public static class MaintenanceEndpoints
         }
 
         var (period, errors) = await BookingPeriod.CheckAsync(
-            branch.BranchId, branch.TimeZoneId, request.StartAt, request.EndAt, time.GetUtcNow(), calendar: null, ct);
+            branch.BranchId, branch.TimeZoneId, request.StartAt, request.EndAt, PeriodFields.Booking, time.GetUtcNow(), calendar: null, ct);
         if (period is null)
         {
             return ApiProblem.Validation(errors);

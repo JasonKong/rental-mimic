@@ -130,7 +130,7 @@ public static class HoldEndpoints
         }
 
         var (period, errors) = await BookingPeriod.CheckAsync(
-            branch.Id, branch.TimeZoneId, request.StartAt, request.EndAt, time.GetUtcNow(), calendar, ct);
+            branch.Id, branch.TimeZoneId, request.StartAt, request.EndAt, PeriodFields.Booking, time.GetUtcNow(), calendar, ct);
         if (period is null)
         {
             return ApiProblem.Validation(errors);

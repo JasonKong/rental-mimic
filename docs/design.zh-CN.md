@@ -605,10 +605,12 @@ stateDiagram-v2
 
 **API**
 
-- `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`。
+- `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`：最新的取货排在前面。`from` 和 `to` 是分店当地的取货日期；`q` 匹配订单号或客户编号、名称的一部分。只列出用户范围内的订单。
 - `POST /api/orders`（创建报价）、`GET /api/orders/{id}`、`PUT /api/orders/{id}`（修改报价或已预订的订单）。
 - `POST /api/orders/{id}/confirm`、`/check-out`、`/check-in`、`/close` 和 `/cancel`。
-- `GET /api/orders/{id}/events`。
+- `GET /api/orders/{id}/events`：最早的在前，带上操作人，以及适用时的新金额、设备、换机、损坏设备或原因。
+- 订单响应包含分店、客户、价格表、每一行的租金标准、计算过程和设备、以 money 表示的各项金额、`allowedActions` 和 `version`。时间是带分店时区偏移的时刻。
+- 创建报价时租期规则与暂留相同：取货不在过去，两端都在营业时间内。客户、分店和产品必须是启用的，与报价接口一样。在用户范围外的分店创建订单返回 403，因为分店对所有人可见；读取则返回 404。
 - `GET /api/branches/{id}/board?date=`。
 
 **界面**

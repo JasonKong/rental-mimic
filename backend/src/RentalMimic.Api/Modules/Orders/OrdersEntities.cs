@@ -81,6 +81,9 @@ public sealed class Order : AuditableEntity
     public byte[] RowVersion { get; set; } = [];
 
     public List<OrderLine> Lines { get; set; } = [];
+
+    /// <summary>Only for adding events with the order; it is not loaded with it.</summary>
+    public List<OrderEvent> Events { get; set; } = [];
 }
 
 /// <summary>
