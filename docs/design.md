@@ -156,22 +156,26 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by field |
+| 400 | `BAD_REQUEST` | The request body could not be read, for example malformed JSON |
+| 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by camelCase field path |
 | 401 | `UNAUTHENTICATED` | No valid session |
 | 403 | `FORBIDDEN` | The user can see the resource but may not do this |
 | 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
+| 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
 | 409 | `NOT_AVAILABLE` | Not enough free units for the requested period |
 | 409 | `INVALID_TRANSITION` | The order's status does not allow this action |
-| 412 | `STALE_VERSION` | `If-Match` does not match the current version |
+| 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | A request body that is not JSON |
 | 422 | `NO_PRICE` | The product has no rate in the price list that applies |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | The same key was sent with a different request body |
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
+| 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
 
 The frontend has one error handler: it maps `errors` onto form fields and shows the rest as messages.
 
 ### Concurrency
 
-Mutable records (branch, product, asset, customer, price list, order) carry a `rowversion`. The API returns it as an `ETag`, and updates and order actions must send it back in `If-Match`. Asset allocation uses database locks (see M3).
+Mutable records (branch, product, asset, customer, price list, order) carry a `rowversion`. The API returns it both as an `ETag` header and as a `version` field (base64), and updates and order actions must send it back in `If-Match` as a strong tag (`"<version>"`). The check is made against the loaded record, and EF Core's concurrency check catches a save that lands in between; both answer 412. Asset allocation uses database locks (see M3).
 
 ### Idempotency
 
@@ -196,6 +200,8 @@ A `SaveChanges` interceptor fills `CreatedAt`, `CreatedBy`, `UpdatedAt` and `Upd
 ### API contract
 
 The API project writes `openapi/rental-mimic.json` on build. orval turns it into TypeScript types and TanStack Query hooks in `frontend/src/api/`. Both are committed. CI regenerates them and fails on any difference, so a backend change that breaks the frontend breaks the build.
+
+Lists take `page` (from 1) and `pageSize` (1 to 100, default 20); values out of range are clamped, not rejected. They return `{ items, page, pageSize, total }`.
 
 ### Testing
 

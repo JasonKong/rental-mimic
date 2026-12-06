@@ -156,22 +156,26 @@ rental-mimic/
 
 | 状态码 | `code` | 何时出现 |
 | --- | --- | --- |
-| 400 | `VALIDATION_FAILED` | 字段错误放在 `errors` 里，按字段名分组 |
+| 400 | `BAD_REQUEST` | 请求体无法读取，例如 JSON 格式错误 |
+| 400 | `VALIDATION_FAILED` | 字段错误放在 `errors` 里，按 camelCase 字段路径分组 |
 | 401 | `UNAUTHENTICATED` | 没有有效的登录会话 |
 | 403 | `FORBIDDEN` | 用户能看到这个资源，但无权执行这个操作 |
 | 404 | `NOT_FOUND` | 不存在，或者超出用户的权限范围（见“授权”） |
+| 405 | `METHOD_NOT_ALLOWED` | 路由存在，但不支持这个方法 |
 | 409 | `NOT_AVAILABLE` | 所请求的时间段内空闲设备不够 |
 | 409 | `INVALID_TRANSITION` | 订单当前状态不允许这个操作 |
-| 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致 |
+| 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致，或者别人的保存抢先了一步 |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体不是 JSON |
 | 422 | `NO_PRICE` | 适用的价格表里没有这个产品的租金标准 |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 key 配了不同的请求内容 |
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
+| 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
 
 前端只有一个统一的错误处理器：把 `errors` 映射到表单字段上，其余的以消息提示显示。
 
 ### 并发
 
-可修改的记录（分店、产品、设备、客户、价格表、订单）都带 `rowversion`。API 把它作为 `ETag` 返回，更新和订单操作必须在 `If-Match` 里带回来。设备分配使用数据库锁（见 M3）。
+可修改的记录（分店、产品、设备、客户、价格表、订单）都带 `rowversion`。API 同时以 `ETag` 响应头和 `version` 字段（base64）返回它，更新和订单操作必须在 `If-Match` 里以强标签（`"<version>"`）带回来。检查针对刚加载的记录进行，而在加载和保存之间插进来的保存由 EF Core 的并发检查拦住；两种情况都返回 412。设备分配使用数据库锁（见 M3）。
 
 ### 幂等
 
@@ -196,6 +200,8 @@ rental-mimic/
 ### API 契约
 
 API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换成 `frontend/src/api/` 下的 TypeScript 类型和 TanStack Query hooks。两者都提交到仓库。CI 会重新生成并在有任何差异时失败，所以后端改动如果破坏了前端，构建就会失败。
+
+列表接受 `page`（从 1 开始）和 `pageSize`（1 到 100，默认 20）；超出范围的值会被截到边界，而不是报错。返回 `{ items, page, pageSize, total }`。
 
 ### 测试
 

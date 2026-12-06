@@ -1,22 +1,20 @@
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 using RentalMimic.Api.Infrastructure;
+using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests;
 
-public sealed class HealthTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthTests(ApiFactory api) : ApiTest(api)
 {
     [Fact]
     public async Task Health_returns_ok()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = factory.CreateClient();
+        using var client = Api.CreateClient();
 
-        var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative), ct);
+        var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative), Ct);
 
         response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<HealthResponse>(ct);
+        var body = await response.Content.ReadFromJsonAsync<HealthResponse>(Ct);
         Assert.Equal("ok", body?.Status);
     }
 }
