@@ -605,10 +605,12 @@ stateDiagram-v2
 
 **API**
 
-- `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`.
+- `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`: latest pickup first. `from` and `to` are branch-local pickup dates; `q` matches part of the order number or the customer's code or name. Only orders in the user's scope are listed.
 - `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order).
 - `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`.
-- `GET /api/orders/{id}/events`.
+- `GET /api/orders/{id}/events`: oldest first, with who did each and, where it applies, the new total, the units, swaps, damaged units or a reason.
+- An order response carries the branch, the customer, the price list, each line with its rates, working and units, the totals as money, `allowedActions` and `version`. Times are instants at the branch's offset.
+- A quote is created with the same period rules as a hold: the pickup is not in the past and both ends fall in opening hours. The customer, branch and products must be active, as for a quote. Creating an order at a branch outside the user's scope is 403, since branches are visible to everyone; reading one is 404.
 - `GET /api/branches/{id}/board?date=`.
 
 **UI**

@@ -1,0 +1,200 @@
+using FluentValidation;
+using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Pricing;
+
+namespace RentalMimic.Api.Modules.Orders;
+
+public sealed record OrderLineRequest(int ProductId, int Quantity);
+
+/// <summary>What a quote and an edit share. The times are the branch's local time in whole minutes, without an offset.</summary>
+public interface IOrderDetails
+{
+    int CustomerId { get; }
+
+    DateTime PickupAt { get; }
+
+    DateTime ReturnAt { get; }
+
+    IReadOnlyList<OrderLineRequest> Lines { get; }
+
+    string? Notes { get; }
+}
+
+/// <summary>A new order, saved as a quote.</summary>
+public sealed record CreateOrderRequest(
+    int BranchId,
+    int CustomerId,
+    DateTime PickupAt,
+    DateTime ReturnAt,
+    IReadOnlyList<OrderLineRequest> Lines,
+    string? Notes = null) : IOrderDetails;
+
+/// <summary>New details for a quote or a reserved order. The branch stays as it is.</summary>
+public sealed record UpdateOrderRequest(
+    int CustomerId,
+    DateTime PickupAt,
+    DateTime ReturnAt,
+    IReadOnlyList<OrderLineRequest> Lines,
+    string? Notes = null) : IOrderDetails;
+
+public static class OrderRules
+{
+    public const int MaxLines = QuoteRules.MaxLines;
+
+    public const int MaxQuantity = QuoteRules.MaxQuantity;
+
+    public const int MaxDays = QuoteRules.MaxDays;
+
+    public const int MaxNotesLength = OrderConfiguration.MaxNotesLength;
+
+    /// <summary>The request fields an order's period errors are keyed by.</summary>
+    internal static readonly PeriodFields Period = new("pickupAt", "returnAt", "pickup");
+}
+
+internal sealed class OrderDetailsValidator : AbstractValidator<IOrderDetails>
+{
+    public OrderDetailsValidator()
+    {
+        RuleFor(o => o.CustomerId).GreaterThan(0).WithMessage("Choose a customer.");
+        RuleFor(o => o.PickupAt).Must(BranchTime.IsLocalMinute).WithMessage(QuoteRules.LocalTimeMessage);
+        RuleFor(o => o.ReturnAt).Cascade(CascadeMode.Stop)
+            .Must(BranchTime.IsLocalMinute).WithMessage(QuoteRules.LocalTimeMessage)
+            .GreaterThan(o => o.PickupAt).WithMessage("Return after the pickup.")
+            .Must((o, end) => end - o.PickupAt <= TimeSpan.FromDays(OrderRules.MaxDays))
+            .WithMessage($"Cover at most {OrderRules.MaxDays} days.");
+        RuleFor(o => o.Lines).Must(lines => lines.Count is >= 1 and <= OrderRules.MaxLines)
+            .WithMessage($"Add 1 to {OrderRules.MaxLines} products.");
+        RuleForEach(o => o.Lines).ChildRules(line =>
+        {
+            line.RuleFor(l => l.ProductId).GreaterThan(0).WithMessage("Choose a product.");
+            line.RuleFor(l => l.Quantity).InclusiveBetween(1, OrderRules.MaxQuantity)
+                .WithMessage($"Order 1 to {OrderRules.MaxQuantity} units.");
+        });
+        RuleFor(o => o.Lines).Custom((lines, context) =>
+        {
+            var seen = new HashSet<int>();
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].ProductId > 0 && !seen.Add(lines[i].ProductId))
+                {
+                    context.AddFailure($"Lines[{i}].ProductId", "This product is already listed.");
+                }
+            }
+        });
+        RuleFor(o => o.Notes).MaximumLength(OrderRules.MaxNotesLength)
+            .WithMessage($"Use at most {OrderRules.MaxNotesLength} characters.");
+    }
+}
+
+public sealed class CreateOrderRequestValidator : AbstractValidator<CreateOrderRequest>
+{
+    public CreateOrderRequestValidator()
+    {
+        RuleFor(o => o.BranchId).GreaterThan(0).WithMessage("Choose a branch.");
+        Include(new OrderDetailsValidator());
+    }
+}
+
+public sealed class UpdateOrderRequestValidator : AbstractValidator<UpdateOrderRequest>
+{
+    public UpdateOrderRequestValidator() => Include(new OrderDetailsValidator());
+}
+
+public sealed record OrderBranch(int Id, string Code, string Name, string TimeZoneId);
+
+public sealed record OrderCustomer(int Id, string Code, string Name, CustomerType Type);
+
+public sealed record OrderPriceList(int Id, string Name, DateOnly ValidFrom);
+
+/// <summary>The rates a line was priced at, excluding tax.</summary>
+public sealed record OrderRates(Money? HalfDayRate, Money DayRate, Money WeekRate, Money MonthRate, Money MinimumCharge);
+
+/// <summary>A unit allocated to a line. The times are instants at the branch's offset.</summary>
+public sealed record OrderUnit(
+    int AssetId,
+    string AssetTag,
+    AssetStatus AssetStatus,
+    DateTimeOffset? PickedUpAt,
+    DateTimeOffset? ReturnedAt,
+    ReturnCondition? ReturnCondition,
+    string? ReturnNote);
+
+/// <summary>
+/// A line with its working, as the quote API shows it, and its units. <c>rentalCharge</c> is for
+/// one unit; <c>gross</c> is for the quantity, raised to the minimum charge when that is more.
+/// </summary>
+public sealed record OrderLineResponse(
+    int Id,
+    int ProductId,
+    string Sku,
+    string ProductName,
+    int Quantity,
+    OrderRates Rates,
+    bool IsHalfDay,
+    int ChargeableDays,
+    IReadOnlyList<QuoteUnit> Units,
+    Money RentalCharge,
+    bool MinimumChargeApplied,
+    Money Gross,
+    Money Discount,
+    Money Net,
+    IReadOnlyList<OrderUnit> Assets);
+
+/// <summary>
+/// An order. The times are instants at the branch's offset; <c>quoteValidUntil</c> is a
+/// branch-local date. <c>allowedActions</c> are the actions its status and dates allow now.
+/// </summary>
+public sealed record OrderResponse(
+    int Id,
+    string Number,
+    OrderStatus Status,
+    OrderBranch Branch,
+    OrderCustomer Customer,
+    DateTimeOffset PickupAt,
+    DateTimeOffset ReturnAt,
+    DateTimeOffset? ActualPickupAt,
+    DateTimeOffset? ActualReturnAt,
+    DateOnly QuoteValidUntil,
+    OrderPriceList PriceList,
+    Currency Currency,
+    decimal DiscountPercent,
+    decimal TaxRate,
+    IReadOnlyList<OrderLineResponse> Lines,
+    Money Gross,
+    Money Discount,
+    Money Subtotal,
+    Money Tax,
+    Money Total,
+    string? Notes,
+    IReadOnlyList<OrderAction> AllowedActions,
+    DateTimeOffset CreatedAt,
+    string Version);
+
+/// <summary>An order in a list. The times are instants at the branch's offset.</summary>
+public sealed record OrderSummary(
+    int Id,
+    string Number,
+    OrderStatus Status,
+    int BranchId,
+    string BranchCode,
+    int CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    DateTimeOffset PickupAt,
+    DateTimeOffset ReturnAt,
+    DateOnly QuoteValidUntil,
+    Money Total);
+
+/// <summary>Something that happened to an order, and who did it. <c>at</c> is an instant at the branch's offset.</summary>
+public sealed record OrderEventResponse(
+    int Id,
+    OrderEventType Type,
+    OrderStatus? FromStatus,
+    OrderStatus ToStatus,
+    DateTimeOffset At,
+    int By,
+    string ByName,
+    OrderEventData? Data);

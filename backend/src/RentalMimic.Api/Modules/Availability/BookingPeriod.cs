@@ -2,6 +2,12 @@ using RentalMimic.Api.Modules.Branches;
 
 namespace RentalMimic.Api.Modules.Availability;
 
+/// <summary>The request fields a period's errors are keyed by, and what its start is called in them.</summary>
+internal sealed record PeriodFields(string Start, string End, string StartName)
+{
+    public static readonly PeriodFields Booking = new("startAt", "endAt", "start");
+}
+
 /// <summary>Rules 5 and 6 for a period a request gives in branch-local time.</summary>
 internal static class BookingPeriod
 {
@@ -16,6 +22,7 @@ internal static class BookingPeriod
         string timeZoneId,
         DateTime localStart,
         DateTime localEnd,
+        PeriodFields fields,
         DateTimeOffset now,
         IBranchCalendar? calendar,
         CancellationToken ct)
@@ -26,20 +33,20 @@ internal static class BookingPeriod
         var thisMinute = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
         if (startAt is null)
         {
-            errors["startAt"] = [HoldRules.SkippedTimeMessage];
+            errors[fields.Start] = [HoldRules.SkippedTimeMessage];
         }
         else if (startAt < thisMinute)
         {
-            errors["startAt"] = ["Choose a start that is not in the past."];
+            errors[fields.Start] = [$"Choose a {fields.StartName} that is not in the past."];
         }
         else if (startAt > now.AddDays(HoldRules.MaxDaysAhead))
         {
-            errors["startAt"] = [$"Choose a start within {HoldRules.MaxDaysAhead} days."];
+            errors[fields.Start] = [$"Choose a {fields.StartName} within {HoldRules.MaxDaysAhead} days."];
         }
 
         if (endAt is null)
         {
-            errors["endAt"] = [HoldRules.SkippedTimeMessage];
+            errors[fields.End] = [HoldRules.SkippedTimeMessage];
         }
 
         if (errors.Count > 0)
@@ -51,7 +58,7 @@ internal static class BookingPeriod
         {
             var days = await calendar.GetAsync(branchId, DateOnly.FromDateTime(localStart), DateOnly.FromDateTime(localEnd), ct)
                 ?? throw new InvalidOperationException($"Branch {branchId} has no calendar.");
-            foreach (var (field, message) in OpeningHoursRule.Check(days, localStart, localEnd, "startAt", "endAt"))
+            foreach (var (field, message) in OpeningHoursRule.Check(days, localStart, localEnd, fields.Start, fields.End))
             {
                 errors[field] = [message];
             }

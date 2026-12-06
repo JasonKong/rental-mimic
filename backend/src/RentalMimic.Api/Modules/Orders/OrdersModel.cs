@@ -99,6 +99,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
         order.HasOne<PriceList>().WithMany().HasForeignKey(o => o.PriceListId).OnDelete(DeleteBehavior.Restrict);
         order.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
+        order.HasMany(o => o.Events).WithOne().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -161,7 +162,6 @@ internal sealed class OrderEventConfiguration : IEntityTypeConfiguration<OrderEv
         orderEvent.Property(e => e.FromStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         orderEvent.Property(e => e.ToStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         orderEvent.HasIndex(e => new { e.OrderId, e.At });
-        orderEvent.HasOne<Order>().WithMany().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Restrict);
         orderEvent.HasOne<AppUser>().WithMany().HasForeignKey(e => e.By).OnDelete(DeleteBehavior.Restrict);
     }
 }
