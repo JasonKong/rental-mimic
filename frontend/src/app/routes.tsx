@@ -15,6 +15,8 @@ import { NewBranchPage } from '../features/branches/NewBranchPage';
 import { CustomerListPage } from '../features/customers/CustomerListPage';
 import { CustomerPage } from '../features/customers/CustomerPage';
 import { NewCustomerPage } from '../features/customers/NewCustomerPage';
+import { PriceListPage } from '../features/pricing/PriceListPage';
+import { PriceListsPage } from '../features/pricing/PriceListsPage';
 import { RegionListPage } from '../features/regions/RegionListPage';
 import { AppShell } from './AppShell';
 import { ForbiddenPage, NotFoundPage } from './ErrorPages';
@@ -52,6 +54,8 @@ export const routes: RouteObject[] = [
               { path: 'customers', element: <CustomerListPage /> },
               { path: 'customers/new', element: <NewCustomerPage /> },
               { path: 'customers/:id', element: <CustomerPage /> },
+              { path: 'price-lists', element: <PriceListsPage /> },
+              { path: 'price-lists/:id', element: <PriceListPage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
