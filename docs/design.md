@@ -634,7 +634,8 @@ stateDiagram-v2
 - Order list with filters in the URL.
 - New order: customer, then lines (product and quantity) with live availability and price, then dates, then review; save as a quote or confirm. Confirming from the form converts the holds the form placed.
 - Order page: header, lines with their price breakdown, assigned units, a status timeline from the events, and buttons for `allowedActions`.
-- Check-out dialog (type or scan asset tags) and check-in dialog (condition per unit).
+- Check-out dialog (type or scan asset tags) and check-in dialog (condition per unit), each at its own address on the order page (`/orders/{id}/check-out` and `/check-in`).
+- An action sends the version it was loaded with and an `Idempotency-Key`. The key stays the same while the same request is sent again after the connection failed, and is new after any answer from the API, which keeps that answer under the key for 24 hours.
 - Branch board page, refreshed every minute.
 
 **Tests**

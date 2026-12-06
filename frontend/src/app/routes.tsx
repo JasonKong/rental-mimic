@@ -42,6 +42,8 @@ export const routes: RouteObject[] = [
               { index: true, element: <HomePage /> },
               { path: 'orders', element: <OrderListPage /> },
               { path: 'orders/:id', element: <OrderPage /> },
+              { path: 'orders/:id/check-out', element: <OrderPage dialog="CheckOut" /> },
+              { path: 'orders/:id/check-in', element: <OrderPage dialog="CheckIn" /> },
               { path: 'branches', element: <BranchListPage /> },
               { path: 'branches/new', element: <NewBranchPage /> },
               { path: 'branches/:id', element: <BranchPage /> },

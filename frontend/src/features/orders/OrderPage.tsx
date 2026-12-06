@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card, Descriptions, Flex, Skeleton, Tag, Typography } from 'antd';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useGetOrder } from '../../api/endpoints/orders/orders';
 import type { OrderResponse } from '../../api/model';
 import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
@@ -8,24 +8,35 @@ import { formatCalendarDate, formatPercent } from '../../app/format';
 import { readId } from '../../app/listParams';
 import { todayAt } from '../availability/availabilityParams';
 import { PricedLinesTable, PriceTotals } from '../quotes/PriceTables';
-import { OrderActions } from './OrderActions';
+import { CheckInDialog } from './CheckInDialog';
+import { CheckOutDialog } from './CheckOutDialog';
+import { OrderActions, type OrderDialog } from './OrderActions';
 import { formatOrderTime } from './orderFormat';
 import { OrderStatusTag } from './OrderStatusTag';
 import { OrderTimeline } from './OrderTimeline';
 import { OrderUnitsTable } from './OrderUnitsTable';
 
-/** One order: what it is, its price and its working, its units, its story, and what can happen next. */
-export function OrderPage() {
+/**
+ * One order: what it is, its price and its working, its units, its story, and what can happen
+ * next. At /orders/:id/check-out and /check-in the page has that dialog open, when the order
+ * allows it.
+ */
+export function OrderPage({ dialog }: { dialog?: OrderDialog }) {
   const id = readId(useParams().id ?? null);
   if (id === undefined) {
     return <NotFoundPage />;
   }
 
-  return <Order key={id} id={id} />;
+  return <Order key={id} id={id} dialog={dialog} />;
 }
 
-function Order({ id }: { id: number }) {
+function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
   const order = useGetOrder(id, { query: { meta: { handlesErrors: true } } });
+  const navigate = useNavigate();
+  const opened = useLocation().state as { fromOrder?: boolean } | null;
+  // Back to the order: through history when the page opened the dialog, so Back does not reopen it.
+  const closeDialog = () =>
+    void (opened?.fromOrder ? navigate(-1) : navigate(`/orders/${id}`, { replace: true }));
 
   if (order.isPending) {
     return <Skeleton active />;
@@ -68,6 +79,12 @@ function Order({ id }: { id: number }) {
       <Section title="History">
         <OrderTimeline orderId={data.id} />
       </Section>
+      {dialog === 'CheckOut' && data.allowedActions.includes('CheckOut') && (
+        <CheckOutDialog order={data} onClose={closeDialog} />
+      )}
+      {dialog === 'CheckIn' && data.allowedActions.includes('CheckIn') && (
+        <CheckInDialog order={data} onClose={closeDialog} />
+      )}
     </Card>
   );
 }

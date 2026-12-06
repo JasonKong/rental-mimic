@@ -158,3 +158,16 @@ export function orderSummaryOf(order: OrderResponse): OrderSummary {
     total: order.total,
   };
 }
+
+/** The same order checked out on Tuesday morning. */
+export const onRentOrder: OrderResponse = {
+  ...reservedOrder,
+  status: 'OnRent',
+  actualPickupAt: '2027-03-02T08:20:00+13:00',
+  lines: reservedOrder.lines.map((line) => ({
+    ...line,
+    assets: line.assets.map((asset) => ({ ...asset, pickedUpAt: '2027-03-02T08:20:00+13:00' })),
+  })),
+  allowedActions: ['CheckIn'],
+  version: 'AAAAAAAAG9K=',
+};
