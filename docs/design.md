@@ -480,7 +480,7 @@ cost[n] = min(cost[n - 1] + DayRate,
               cost[max(0, n - 28)] + MonthRate)
 ```
 
-Example with DayRate 180, WeekRate 720 and MonthRate 2,160: 3 days cost 540; 5 days cost 720 (a week is cheaper than 5 × 180 = 900); 9 days cost 1,080 (a week plus 2 days); 30 days cost 2,520 (a month plus 2 days). The breakdown records the units used, for example `1 × week, 2 × day`.
+Example with DayRate 180, WeekRate 720 and MonthRate 2,160: 3 days cost 540; 5 days cost 720 (a week is cheaper than 5 × 180 = 900); 9 days cost 1,080 (a week plus 2 days); 30 days cost 2,520 (a month plus 2 days). The breakdown records the units used, for example `1 × week, 2 × day`. When two combinations cost the same, the one with fewer units wins, and after that the smaller unit: at these rates 4 days are `1 × week`, and 21 days are `1 × month`.
 
 **Totals**
 
@@ -493,7 +493,9 @@ Rounding happens at steps 2 and 4 only.
 
 **Pure calculator**
 
-`PriceCalculator.Calculate(PricingInput) → PriceQuote`. The input holds the rates, the local pickup and return times, the quantity, the discount and the tax rate; there is no database and no clock. A separate loader resolves the price list and the customer.
+`PriceCalculator.Calculate(PricingInput) → PriceQuote`. The input holds the local pickup and return times, the lines (each with its product's rates and a quantity), the discount and the tax rate; there is no database and no clock. A separate loader resolves the price list and the customer.
+
+Each line has its own chargeable time, because only a product with a half-day rate can be billed a half day. The quote holds each line's chargeable time, units, rental charge for one unit, whether the minimum charge applied, gross, discount and net; then the gross, discount, subtotal, tax and total of the whole quote.
 
 **API**
 
