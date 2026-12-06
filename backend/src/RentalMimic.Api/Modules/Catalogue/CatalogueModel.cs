@@ -1,0 +1,97 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Branches;
+
+namespace RentalMimic.Api.Modules.Catalogue;
+
+internal static class CatalogueDb
+{
+    public static DbSet<Category> Categories(this AppDbContext db) => db.Set<Category>();
+
+    public static DbSet<Product> Products(this AppDbContext db) => db.Set<Product>();
+
+    public static DbSet<Asset> Assets(this AppDbContext db) => db.Set<Asset>();
+
+    public static DbSet<AssetStatusChange> AssetStatusChanges(this AppDbContext db) => db.Set<AssetStatusChange>();
+}
+
+internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
+{
+    public void Configure(EntityTypeBuilder<Category> category)
+    {
+        category.ToTable("Categories");
+        category.Property(c => c.Name).HasMaxLength(50);
+
+        // No filter: SQL Server treats NULLs as equal in a unique index, so top-level names are unique too.
+        category.HasIndex(c => new { c.ParentId, c.Name }).IsUnique().HasFilter(null);
+        category.HasOne(c => c.Parent).WithMany(c => c.Children).HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
+{
+    private static readonly JsonSerializerOptions SpecJson = new(JsonSerializerDefaults.Web);
+
+    public void Configure(EntityTypeBuilder<Product> product)
+    {
+        product.ToTable("Products", table => table.HasCheckConstraint("CK_Products_Specs", "ISJSON([Specs]) = 1"));
+        product.Property(p => p.Sku).HasMaxLength(20).IsUnicode(false);
+        product.HasIndex(p => p.Sku).IsUnique();
+        product.Property(p => p.Name).HasMaxLength(100);
+        product.HasIndex(p => p.Name);
+        product.HasIndex(p => new { p.CategoryId, p.Name });
+        product.Property(p => p.Description).HasMaxLength(2000);
+        product.Property(p => p.RowVersion).IsRowVersion();
+
+        product.Property(p => p.Specs)
+            .HasConversion(
+                specs => JsonSerializer.Serialize(specs, SpecJson),
+                json => JsonSerializer.Deserialize<List<ProductSpec>>(json, SpecJson) ?? new List<ProductSpec>(),
+                new ValueComparer<List<ProductSpec>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    specs => specs.Aggregate(0, (hash, spec) => HashCode.Combine(hash, spec.GetHashCode())),
+                    specs => specs.ToList()))
+            .HasColumnType("nvarchar(max)");
+
+        product.HasOne(p => p.Category).WithMany(c => c.Products).HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AssetConfiguration : IEntityTypeConfiguration<Asset>
+{
+    public void Configure(EntityTypeBuilder<Asset> asset)
+    {
+        asset.ToTable("Assets");
+        asset.Property(a => a.AssetTag).HasMaxLength(8).IsUnicode(false);
+        asset.HasIndex(a => a.AssetTag).IsUnique();
+        asset.Property(a => a.SerialNumber).HasMaxLength(50);
+        asset.Property(a => a.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        asset.Property(a => a.RowVersion).IsRowVersion();
+
+        // Stock per product, branch and status (the product page, and availability from M3 on).
+        asset.HasIndex(a => new { a.ProductId, a.BranchId, a.Status });
+        asset.HasIndex(a => new { a.BranchId, a.Status });
+
+        asset.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Restrict);
+        asset.HasOne<Branch>().WithMany().HasForeignKey(a => a.BranchId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AssetStatusChangeConfiguration : IEntityTypeConfiguration<AssetStatusChange>
+{
+    public void Configure(EntityTypeBuilder<AssetStatusChange> change)
+    {
+        change.ToTable("AssetStatusChanges");
+        change.Property(c => c.FromStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        change.Property(c => c.ToStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        change.Property(c => c.Reason).HasMaxLength(200);
+        change.HasIndex(c => new { c.AssetId, c.At });
+
+        change.HasOne<Asset>().WithMany().HasForeignKey(c => c.AssetId).OnDelete(DeleteBehavior.Restrict);
+        change.HasOne<AppUser>().WithMany().HasForeignKey(c => c.By).OnDelete(DeleteBehavior.Restrict);
+    }
+}

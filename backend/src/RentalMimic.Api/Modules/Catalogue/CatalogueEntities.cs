@@ -1,0 +1,108 @@
+using RentalMimic.Api.Infrastructure.Data;
+
+namespace RentalMimic.Api.Modules.Catalogue;
+
+/// <summary>
+/// A group of products. Categories are two levels deep: a top-level category (no parent) holds
+/// subcategories, and products belong to a subcategory.
+/// </summary>
+public sealed class Category : AuditableEntity
+{
+    public int Id { get; set; }
+
+    /// <summary>Null for a top-level category.</summary>
+    public int? ParentId { get; set; }
+
+    public Category? Parent { get; set; }
+
+    /// <summary>Unique among the categories with the same parent, ignoring case.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The position among the categories with the same parent, from 0.</summary>
+    public int SortOrder { get; set; }
+
+    public List<Category> Children { get; } = [];
+
+    public List<Product> Products { get; } = [];
+}
+
+/// <summary>One line of a product's specifications, such as "Operating weight" and "1.7 t".</summary>
+public sealed record ProductSpec(string Name, string Value);
+
+/// <summary>Something that can be hired. The physical units are its <see cref="Asset"/>s.</summary>
+public sealed class Product : AuditableEntity
+{
+    public int Id { get; set; }
+
+    /// <summary>A subcategory, never a top-level category.</summary>
+    public int CategoryId { get; set; }
+
+    public Category Category { get; set; } = null!;
+
+    /// <summary>Unique, like <c>EXC-17</c>; it can be changed.</summary>
+    public string Sku { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>Stored as one JSON column.</summary>
+    public List<ProductSpec> Specs { get; set; } = [];
+
+    /// <summary>How long a returned unit needs (cleaning, checks) before it can go out again.</summary>
+    public int TurnaroundMinutes { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public enum AssetStatus
+{
+    InService,
+    UnderRepair,
+    Retired,
+}
+
+/// <summary>One physical unit of a product, kept at one branch.</summary>
+public sealed class Asset : AuditableEntity
+{
+    public int Id { get; set; }
+
+    public int ProductId { get; set; }
+
+    public Product Product { get; set; } = null!;
+
+    /// <summary>Set when the asset is created; moving assets between branches is a later idea.</summary>
+    public int BranchId { get; set; }
+
+    /// <summary>Unique, like <c>EXC-0042</c>; fixed once the asset exists.</summary>
+    public string AssetTag { get; set; } = string.Empty;
+
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public AssetStatus Status { get; set; } = AssetStatus.InService;
+
+    public DateOnly AcquiredOn { get; set; }
+
+    public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>One change of an asset's status, kept as history. Rows are only ever added.</summary>
+public sealed class AssetStatusChange
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+
+    public AssetStatus FromStatus { get; set; }
+
+    public AssetStatus ToStatus { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>The user who made the change.</summary>
+    public int By { get; set; }
+}
