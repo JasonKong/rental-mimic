@@ -173,6 +173,7 @@ rental-mimic/
 | 422 | `NO_PRICE` | 没有适用的价格表，默认价格表的货币与区域不同，或者适用的价格表里没有某个产品的租金标准 |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 `Idempotency-Key` 配了不同的请求：方法、路径、查询参数或请求体不同 |
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
+| 429 | `TOO_MANY_REQUESTS` | 同一地址登录尝试过多；`Retry-After` 说明多久后可以再试 |
 | 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
 
 前端只有一个统一的错误处理器：把 `errors` 映射到表单字段上，其余的以通知显示。遇到 401 `UNAUTHENTICATED` 时，用户会被带到登录页，登录后回到原来的页面。
@@ -202,8 +203,10 @@ rental-mimic/
 
 - 授权检查基于资源（用 `IAuthorizationService` 加上资源所属的分店），每个端点都要检查，并有测试覆盖。
 - 超出用户范围的订单返回 404，不暴露它是否存在。分店和设备目录对所有已登录用户可见；在自己范围之外修改它们返回 403。
-- 登录 Cookie 设为 `HttpOnly`、`Secure` 和 `SameSite=Strict`，API 只接受 JSON 请求体，所以其他网站上的表单无法调用它。开发环境中 Cookie 不设 `Secure`，因为 Vite 代理在 localhost 上走的是普通 HTTP。
+- 登录 Cookie 设为 `HttpOnly`、`Secure` 和 `SameSite=Strict`，API 只接受 JSON 请求体，所以其他网站上的表单无法调用它。开发环境和演示容器中 Cookie 不设 `Secure`，因为它们在 localhost 上走的是普通 HTTP。
 - Cookie 是会话 Cookie，有效期 10 小时，滑动续期。密码至少 10 个字符，须含大写字母、小写字母和数字。连续 5 次密码错误，账户锁定 5 分钟。
+- 每个客户端地址每分钟最多尝试登录 10 次（M6）；超出的返回 429 `TOO_MANY_REQUESTS`。账户锁定防的是猜一个账户的密码，限流减缓的是在多个账户上猜。地址取自连接本身，因为前面没有代理。
+- 每个响应都带安全响应头（M6）：内容安全策略只允许应用自己的脚本、样式、图片、字体和 API，并禁止被嵌入框架；`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、同源的 opener 和资源策略，以及关闭摄像头、麦克风、定位、支付和 USB 的权限策略。样式允许内联，因为 Ant Design 在运行时把样式写入页面。Scalar 只在开发环境提供，不加内容安全策略。
 - 除非端点明确放开（登录、登出、健康检查），每个端点都要求已登录。没有对应端点的路径也一样，所以登录前访问未知路径得到的是 401，而不是 404。
 - 授权策略有 `admin`、`manage-branch`、`manage-region` 和 `work-at-branch`。它们背后的范围规则集中在一个纯类 `BranchScopeRules` 里，用户的角色、所属分店和区域作为 Cookie 的声明（claim）传递。
 
@@ -661,7 +664,7 @@ stateDiagram-v2
 - Playwright 测试主流程（登录、找设备、报价、确认、出租、归还、结单），以及员工被禁止访问其他分店。
 - 更大的种子数据，约 10,000 台设备和 100,000 条占用，用来检查查询计划和索引。结果写进本设计文档。
 - 用 OpenTelemetry 采集 API 请求和 SQL 的链路追踪与指标，在本地用独立的 Aspire dashboard 容器查看。
-- 一轮安全检查：Cookie 属性、登录限流、安全响应头、依赖审计。
+- 一轮安全检查：Cookie 属性、登录限流、安全响应头、依赖审计。规则见授权一节。CI 列出有漏洞的 NuGet 包（包括间接依赖），并运行 `pnpm audit`；中等及以上的 npm 安全公告会让 CI 失败，低级别的记入里程碑报告。
 - 带截图和简短演示脚本的 README。
 
 ## 路线图

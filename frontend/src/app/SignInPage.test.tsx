@@ -77,6 +77,31 @@ describe('sign-in', () => {
     expect(router.state.location.pathname).toBe('/sign-in');
   });
 
+  it('says so when there have been too many attempts', async () => {
+    server.use(
+      signedInAs(null),
+      http.post('/api/auth/login', () =>
+        problem(
+          429,
+          'TOO_MANY_REQUESTS',
+          'Too many sign-in attempts.',
+          undefined,
+          'Try again in 42 seconds.',
+        ),
+      ),
+    );
+    const { router, user } = renderApp('/sign-in');
+
+    await user.type(await screen.findByLabelText('Email'), admin.email);
+    await user.type(screen.getByLabelText('Password'), 'Right-password-1');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Too many sign-in attempts.');
+    expect(alert).toHaveTextContent('Try again in 42 seconds.');
+    expect(router.state.location.pathname).toBe('/sign-in');
+  });
+
   it('checks the fields before sending anything', async () => {
     let requests = 0;
     server.use(

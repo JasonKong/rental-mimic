@@ -36,6 +36,15 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet restore
+      # Restore audits the packages too, and fails on a known vulnerability since warnings are
+      # errors; this lists them, transitive ones included, so the log says which.
+      - name: Audit the NuGet packages
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee audit.txt
+          if grep --quiet "has the following vulnerable packages" audit.txt; then
+            echo "::error::A NuGet package has a known vulnerability."
+            exit 1
+          fi
       - run: dotnet build --no-restore --configuration Release
       # The build writes openapi/rental-mimic.json; it must match what is committed.
       - name: Check the OpenAPI document is current
@@ -92,6 +101,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Every advisory is listed; moderate and above fail the job, low ones go in the milestone report.
+      - name: Audit the npm packages
+        run: pnpm audit --audit-level moderate
       # The client is generated from the committed OpenAPI document (which the backend job
       # checks); regenerating it must change nothing.
       - name: Check the generated API client is current

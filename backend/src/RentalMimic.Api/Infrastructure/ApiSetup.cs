@@ -31,6 +31,7 @@ public static class ApiSetup
         services.AddValidatorsFromAssemblyContaining<AppDbContext>(includeInternalTypes: true);
         services.AddData(configuration);
         services.AddAuth(environment);
+        services.AddSignInRateLimit(configuration);
         services.AddApiDocument();
         services.AddIdempotency();
         return services;
