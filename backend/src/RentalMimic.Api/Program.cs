@@ -14,6 +14,12 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// seed-large builds a database of its own; the configured one is never opened.
+if (args is [LargeSeedCommand.Name, ..])
+{
+    LargeSeedCommand.UseItsDatabase(builder.Configuration);
+}
+
 builder.Services.AddApiInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddBranchesModule();
 builder.Services.AddCatalogueModule();
@@ -49,6 +55,12 @@ api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
 app.MapSpaFallback();
+
+if (args is [LargeSeedCommand.Name, ..])
+{
+    Environment.ExitCode = await LargeSeedCommand.RunAsync(app.Services, Console.Out);
+    return;
+}
 
 await app.MigrateDatabaseIfConfiguredAsync();
 

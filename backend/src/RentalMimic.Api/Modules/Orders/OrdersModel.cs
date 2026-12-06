@@ -95,6 +95,11 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.HasIndex(o => new { o.BranchId, o.Status, o.ReturnDate });
         order.HasIndex(o => new { o.CustomerId, o.PickupDate });
 
+        // The list without a status, newest pickup first, for a branch or across branches: read in
+        // index order instead of sorting every order (measured on the large seed in M6).
+        order.HasIndex(o => new { o.BranchId, o.PickupDate });
+        order.HasIndex(o => o.PickupDate).IncludeProperties(o => new { o.BranchId, o.Status });
+
         order.HasOne<Branch>().WithMany().HasForeignKey(o => o.BranchId).OnDelete(DeleteBehavior.Restrict);
         order.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
         order.HasOne<PriceList>().WithMany().HasForeignKey(o => o.PriceListId).OnDelete(DeleteBehavior.Restrict);
