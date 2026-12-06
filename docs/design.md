@@ -1,0 +1,562 @@
+# rental-mimic design
+
+Updated 2026-12-06 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
+
+Status: design only. No code has been written yet; M1 starts the build.
+
+## Overview
+
+rental-mimic is a simplified back office for an equipment rental company: branches, an equipment catalogue, availability, pricing and orders, used by branch staff and managers. It is a practice project for React, ASP.NET Core and SQL Server. The scope is kept small, and the hard parts are chosen on purpose: date-range availability under concurrency, a pricing engine that has to be exactly right, an order state machine, and time zones.
+
+The company, branches, products, customers and prices are all made up. Nothing comes from a real rental business.
+
+**Goals**
+
+- A system a staff member could use end to end: find equipment, quote, reserve, hand it out, take it back, close the order.
+- Correct under concurrency: one unit is never booked twice, and a retried request never creates a second order.
+- Business rules written as pure, heavily tested code.
+- A typed contract between backend and frontend, generated from OpenAPI.
+- Runs locally from a clean clone with Docker, .NET and Node.
+
+**Non-goals**
+
+- Payments, invoice documents, accounting.
+- Delivery and transport logistics.
+- A customer-facing website or a mobile app.
+- Integration with real external systems.
+- Multi-tenancy, microservices, cloud deployment. M6 builds a container image; deploying it is not planned.
+
+**Design principles**
+
+- Modular monolith: one API process, one database, modules with clear boundaries.
+- Pure core: overlap checks, pricing and the order state machine take all their inputs as arguments, including the current time, and do no IO.
+- The database guards the invariants: concurrency rules are enforced with locks and constraints, not by hoping two requests never meet.
+- Branch time is business time: dates, opening hours and chargeable days are computed in the branch's own time zone.
+- Small vertical slices: every milestone ships database, API, UI and tests together.
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Region | A group of branches with one currency and one tax rate |
+| Branch | A location that holds equipment and serves customers; it has a time zone, opening hours and closures |
+| Category | A two-level grouping of products, for example Earthmoving > Mini excavators |
+| Product | A rentable model, for example "1.7 t mini excavator". Prices attach to products |
+| Asset | One physical unit of a product, with an asset tag and a serial number, located at one branch |
+| Booking | A period during which an asset is taken: a hold, an order or a maintenance block |
+| Hold | A short-lived booking (15 minutes) that keeps units while staff finish an order |
+| Turnaround | Time after a return before the asset can go out again, for cleaning and checks |
+| Price list | Rates per product for a region, or the default list, effective from a date |
+| Chargeable days | The number of days a hire is billed for, after the grace and rounding rules |
+| Order | A customer's rental: lines of products for a period, moving from Quote to Closed |
+| Branch board | A branch's view of today's pickups, returns due, overdue returns and conflicts |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[React SPA] -->|/api, cookie auth| HOST
+    subgraph HOST[ASP.NET Core API]
+      direction TB
+      OR[Orders] --> AV[Availability]
+      OR --> PR[Pricing]
+      OR --> CU[Customers]
+      PR --> CU
+      PR --> BR[Branches]
+      AV --> CAT[Catalogue]
+      AV --> BR
+      CAT --> BR
+    end
+    HOST --> DB[(SQL Server)]
+```
+
+In development, Vite serves the SPA and proxies `/api` to the API, so the browser sees one origin. In the M6 container, the API serves the built SPA itself. Either way there is no CORS, and the auth cookie stays first-party.
+
+**Module rules**
+
+- Each module is a folder under `backend/src/RentalMimic.Api/Modules/<Module>/` holding its endpoints, entities, EF Core configuration, services and pure logic.
+- The arrows above are the only allowed dependencies. A module calls another one through that module's public service interface (`IBranchCalendar`, `IAvailabilityService`, `IPriceCalculator` and so on).
+- There is one `DbContext` for the whole application, and each module configures only its own entities. A module may read another module's tables in queries; writes always go through the owning module.
+- Pure logic lives in classes with no `DbContext`, no `HttpContext` and no clock: `BookingOverlap`, `PriceCalculator`, `OrderStateMachine`. Code that needs the current time gets it from `TimeProvider`.
+
+## Tech stack
+
+| Area | Choice | Notes |
+| --- | --- | --- |
+| Backend | .NET 10 (LTS), ASP.NET Core minimal APIs | Endpoints grouped per module with `MapGroup` |
+| Data | EF Core 10, SQL Server 2022 Developer edition in a container | Migrations in the repo; `rowversion` for concurrency |
+| Auth | ASP.NET Core Identity with cookie authentication | Roles plus branch scope, resource-based authorization |
+| API contract | Built-in OpenAPI document generation; Scalar UI in development | The document is generated at build time and committed |
+| Validation | FluentValidation; errors as ProblemDetails | |
+| Logging | Built-in logging; OpenTelemetry in M6 | |
+| Frontend | React 19, TypeScript, Vite, pnpm, Node 24 | |
+| UI kit | Ant Design | Tables, forms and date pickers suit back-office screens |
+| Server state | TanStack Query | Hooks and types generated by orval from the OpenAPI document |
+| Routing | React Router | The URL holds filters and paging |
+| Backend tests | xUnit, FsCheck, Testcontainers (SQL Server), Respawn, `FakeTimeProvider` | |
+| Frontend tests | Vitest, React Testing Library, MSW | |
+| End-to-end | Playwright (M6) | |
+| CI | GitHub Actions | |
+
+## Repository layout
+
+```
+rental-mimic/
+├── backend/
+│   ├── RentalMimic.slnx
+│   ├── src/RentalMimic.Api/
+│   │   ├── Program.cs
+│   │   ├── Infrastructure/        # DbContext, auth, errors, idempotency, OpenAPI
+│   │   └── Modules/
+│   │       ├── Branches/
+│   │       ├── Catalogue/
+│   │       ├── Availability/
+│   │       ├── Customers/
+│   │       ├── Pricing/
+│   │       └── Orders/
+│   └── tests/
+│       ├── RentalMimic.UnitTests/         # pure logic, no database
+│       └── RentalMimic.IntegrationTests/  # the API against SQL Server in a container
+├── frontend/
+│   └── src/
+│       ├── api/                   # generated by orval, never edited by hand
+│       ├── app/                   # shell, routing, auth, layout
+│       └── features/<module>/     # pages and components per module
+├── openapi/rental-mimic.json      # generated from the API at build time
+├── compose.yaml                   # SQL Server for development
+├── docs/
+└── .github/workflows/ci.yml
+```
+
+## Conventions
+
+### Identifiers
+
+Tables use `int` identity keys. Things people read and type have their own unique codes: `Branch.Code` (`AKL01`), `Asset.AssetTag` (`EXC-0042`), `Order.Number` (`AKL01-000123`). Keys in URLs are protected by authorization, not by being hard to guess.
+
+### Money
+
+- `decimal` in C#. In SQL Server, `decimal(19,4)` for rates and `decimal(19,2)` for amounts on orders. Never `float` or `double`.
+- In JSON, money is `{ "amount": "123.45", "currency": "NZD" }`, with the amount as a string so JavaScript never turns it into a float. The frontend displays money and never calculates it.
+- Rounding is explicit: `MidpointRounding.AwayFromZero` to 2 decimal places, only at the steps the pricing rules name. .NET's default is banker's rounding, which is not what the rules want.
+
+### Time
+
+- Instants are stored as `datetimeoffset` in UTC and sent as ISO 8601 with an offset.
+- Every branch has an IANA time zone (`Pacific/Auckland`, `Australia/Sydney`). Opening hours, closures, "today" and chargeable days are computed in the branch's zone.
+- The UI shows times in the branch's zone, not the browser's: a manager in Auckland looking at the Sydney branch sees Sydney times, with the zone shown.
+- Calendar dates (closures, quote expiry) are `DateOnly` and travel as `yyyy-MM-dd`.
+- A local time that does not exist (the hour skipped when daylight saving starts) is rejected. An ambiguous one (the hour repeated when it ends) resolves to the earlier offset. Both are unit-tested.
+- Code gets the time from `TimeProvider`; tests use `FakeTimeProvider`.
+
+### Errors
+
+Every error is an RFC 9457 ProblemDetails response with an extra `code`:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by field |
+| 401 | `UNAUTHENTICATED` | No valid session |
+| 403 | `FORBIDDEN` | The user can see the resource but may not do this |
+| 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
+| 409 | `NOT_AVAILABLE` | Not enough free units for the requested period |
+| 409 | `INVALID_TRANSITION` | The order's status does not allow this action |
+| 412 | `STALE_VERSION` | `If-Match` does not match the current version |
+| 422 | `NO_PRICE` | The product has no rate in the price list that applies |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | The same key was sent with a different request body |
+| 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
+
+The frontend has one error handler: it maps `errors` onto form fields and shows the rest as messages.
+
+### Concurrency
+
+Mutable records (branch, product, asset, customer, price list, order) carry a `rowversion`. The API returns it as an `ETag`, and updates and order actions must send it back in `If-Match`. Asset allocation uses database locks (see M3).
+
+### Idempotency
+
+Requests that create bookings or orders, or that move an order to another status, accept an `Idempotency-Key` header. The key, a hash of the request and the response are stored in `IdempotencyRecords`, with a unique index on (user, key). A repeat returns the stored response; the same key with a different body returns 422. Records are kept for 24 hours. This is built once in M3, as an endpoint filter, and reused in M5.
+
+### Authorization
+
+| Role | Scope | Can |
+| --- | --- | --- |
+| Admin | All branches | Everything, including regions, branches, the catalogue and price lists |
+| RegionManager | The branches in their region | Opening hours and closures, asset status, maintenance blocks, orders |
+| Staff | Their home branch | Orders; read access to branches, the catalogue, availability and prices everywhere |
+
+- Checks are resource-based (`IAuthorizationService` with the branch the resource belongs to), made in every endpoint and covered by tests.
+- An order outside the user's scope returns 404, so its existence does not leak. Branches and the catalogue are visible to every signed-in user; changing them outside one's scope returns 403.
+- The auth cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and the API accepts only JSON bodies, so a form on another site cannot call it.
+
+### Audit
+
+A `SaveChanges` interceptor fills `CreatedAt`, `CreatedBy`, `UpdatedAt` and `UpdatedBy`. Orders also keep an insert-only list of events (M5).
+
+### API contract
+
+The API project writes `openapi/rental-mimic.json` on build. orval turns it into TypeScript types and TanStack Query hooks in `frontend/src/api/`. Both are committed. CI regenerates them and fails on any difference, so a backend change that breaks the frontend breaks the build.
+
+### Testing
+
+- Unit tests cover pure logic with table-driven cases, plus property tests for pricing.
+- Integration tests run the real API (`WebApplicationFactory`) against SQL Server in Testcontainers: one container per test run, migrations applied once, Respawn clearing data between tests. Every endpoint has a success test and tests for its authorization failures.
+- Frontend component tests use MSW for API responses.
+- End-to-end tests run Playwright against the whole stack (M6).
+- A test that depends on the current time sets it.
+
+### Seed data
+
+A deterministic seed (`dotnet run -- seed`, a fixed random seed, Bogus) creates the made-up company used in development and demos. Seeding runs only in the Development environment. Each milestone extends it.
+
+## M1 Foundations and branches
+
+**Goal**: a walking skeleton with every layer connected and tested, and branch management on top of it.
+
+**Scope**
+
+- The solution and projects, `compose.yaml` with SQL Server, and CI.
+- Infrastructure: EF Core and migrations, ProblemDetails, OpenAPI generation, orval, the audit interceptor, `TimeProvider`.
+- Sign-in with ASP.NET Core Identity (cookie), roles and home branches, seeded users.
+- Regions, branches, opening hours and closures.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| Regions | Id, Code, Name, Currency (`NZD` or `AUD`), TaxRate |
+| Branches | Id, RegionId, Code, Name, TimeZoneId, AddressLine, City, Postcode, Phone, IsActive, RowVersion |
+| BranchOpeningHours | BranchId, DayOfWeek, OpensAt, ClosesAt (no row means closed that day) |
+| BranchClosures | Id, BranchId, Date, Reason |
+| Identity users | Identity's own columns, plus HomeBranchId and RegionId |
+
+**API**
+
+- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`: thin endpoints over `SignInManager`. There is no public registration.
+- `GET /api/regions`, `POST /api/regions`, `PUT /api/regions/{id}`.
+- `GET /api/branches?regionId&q&active&page&pageSize`, `GET /api/branches/{id}`, `POST /api/branches`, `PUT /api/branches/{id}`.
+- `GET /api/branches/{id}/opening-hours` and `PUT` for the whole week at once.
+- `GET /api/branches/{id}/closures`, `POST`, and `DELETE /api/branches/{id}/closures/{closureId}`.
+- `POST /api/regions/{id}/closures`: adds one closure to every branch in the region, for public holidays.
+- `GET /api/branches/{id}/calendar?from&to`: for each date, open or closed, the hours, and the reason. M3 and M5 use it.
+
+**Rules**
+
+- Branch codes are unique and match `^[A-Z]{3}[0-9]{2}$`.
+- `TimeZoneId` must resolve with `TimeZoneInfo.FindSystemTimeZoneById`.
+- Opening hours: `OpensAt < ClosesAt`, one range per day.
+- A branch has at most one closure per date.
+- From M3 on, a branch with future bookings cannot be deactivated.
+
+**UI**
+
+- Sign-in page; app shell with a sidebar and the current user and role.
+- Branch list with search, a region filter and paging, all kept in the URL.
+- Branch form: details, a time zone picker, and an opening hours grid for the week.
+- Closures per branch: list, add one, or add one to a whole region.
+- Pages for 403 and 404, and a global error notification.
+
+**Seed**: four regions (North, Central and South in NZD with 15 % tax; Australia in AUD with 10 % tax), seven branches (Auckland, Hamilton, Wellington, Palmerston North, Christchurch, Dunedin, Sydney), weekday and Saturday hours, a few closures per region, and users: one admin, one region manager per region, one staff member per branch. The development password is in `appsettings.Development.json`.
+
+**Tests**
+
+- Each validation rule; the calendar endpoint across a closure and a weekend.
+- The authorization matrix: every role against every write endpoint.
+- A stale `If-Match` returns 412.
+- Frontend: branch form validation and server errors mapped to fields.
+
+**Exit criteria**
+
+- From a clean clone: `docker compose up -d`, `dotnet run`, `pnpm dev`, then sign in as each seeded role and do what the role allows, and nothing more.
+- The OpenAPI document and the generated client are committed, and CI checks they are current.
+- CI is green: build, unit and integration tests, and frontend lint, typecheck, test and build.
+
+## M2 Catalogue
+
+**Goal**: products, and the physical units behind them.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| Categories | Id, ParentId (null at the top level), Name, SortOrder |
+| Products | Id, CategoryId, Sku, Name, Description, Specs (JSON), TurnaroundMinutes, IsActive, RowVersion |
+| Assets | Id, ProductId, BranchId, AssetTag, SerialNumber, Status (`InService`, `UnderRepair`, `Retired`), AcquiredOn, RowVersion |
+| AssetStatusChanges | Id, AssetId, FromStatus, ToStatus, Reason, At, By |
+
+**API**
+
+- `GET /api/categories` returns the tree; admins create, rename, reorder and delete categories.
+- `GET /api/products?q&categoryId&active&sort&page&pageSize`, `GET /api/products/{id}`, `POST`, `PUT`.
+- `GET /api/assets?productId&branchId&status&q&page&pageSize`, `GET /api/assets/{id}`, `POST`, `PUT`.
+- `POST /api/assets/{id}/status` with a reason; `GET /api/assets/{id}/status-changes`.
+
+**Rules**
+
+- Categories are two levels deep, and products belong to a second-level category.
+- `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
+- `Retired` is final.
+- An asset's branch is set when it is created. Moving assets between branches is a later idea.
+- From M5 on, an asset that is out on rent cannot change status.
+
+**UI**
+
+- Catalogue browser: a category tree and a product table with server-side search, sorting and paging, a debounced search box, and the state in the URL.
+- Product page: details, specs, and assets grouped by branch with counts per status.
+- Asset list and form; a status change dialog with a reason; the status history.
+
+**Seed**: about 12 categories, 60 products and 600 assets spread over the branches, a few of them under repair.
+
+**Tests**: search, paging and sorting; uniqueness; status rules; authorization (a region manager changes asset status only in their region).
+
+**Exit criteria**: the catalogue screens work with the seed data; the list queries use indexes, checked once in the execution plan and noted in the pull request; CI is green.
+
+## M3 Availability
+
+**Goal**: answer "how many can I have, where, and when", and never book one unit twice.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, CreatedAt, CreatedBy |
+| IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode, ResponseBody, CreatedAt |
+
+Bookings created by one request share a `GroupId`. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`.
+
+**Rules**
+
+1. Periods are half-open, `[StartAt, EndAt)`: a booking that ends at 10:00 and one that starts at 10:00 do not overlap.
+2. `BlockedUntil = EndAt + the product's turnaround`. Two bookings of the same asset conflict when `a.StartAt < b.BlockedUntil AND b.StartAt < a.BlockedUntil`.
+3. A booking is live when its status is `Active` and, for a hold, `ExpiresAt` is in the future. An expired hold stops counting at once; a background service marks it `Released` every minute.
+4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
+5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar. Maintenance blocks may cover any time.
+6. Requests carry branch-local date-times. The API converts them with the branch's zone and applies the daylight saving rules from Conventions.
+7. Allocation picks free assets in asset-tag order.
+8. A hold lasts 15 minutes and can be released early.
+
+**Allocation under concurrency**
+
+In one transaction, run through EF Core's execution strategy so that deadlocks are retried:
+
+1. Lock the candidate assets: `SELECT Id FROM Assets WITH (UPDLOCK, ROWLOCK) WHERE ProductId = @productId AND BranchId = @branchId AND Status = 'InService' ORDER BY Id`.
+2. Find which of them have no conflicting live booking.
+3. If there are fewer than requested, roll back and return 409 `NOT_AVAILABLE` with the number that are free.
+4. Otherwise insert the bookings and commit.
+
+Every allocation of the same product at the same branch waits at step 1, so two requests can never take the same unit. Requests for other products or other branches are not blocked.
+
+**API**
+
+- `GET /api/availability?branchId&productId&from&to`: units in service, units free, and the free asset IDs.
+- `GET /api/availability/search?branchId&categoryId&q&from&to`: products with free counts, in one query.
+- `GET /api/availability/nearby?productId&branchId&from&to`: other branches in the same region with free counts, for when the chosen branch has none.
+- `GET /api/availability/calendar?branchId&productId&month=2027-03`: for each day, units in service and units free for that day's whole opening hours.
+- `GET /api/availability/timeline?branchId&productId&from&to`: bookings per asset, for a timeline view.
+- `POST /api/availability/holds` with `Idempotency-Key`: allocates units and returns them with the expiry. `DELETE /api/availability/holds/{groupId}` releases them.
+- `POST /api/availability/maintenance` and `DELETE /api/availability/maintenance/{groupId}`, for region managers and admins.
+
+**UI**
+
+- Availability search: branch, a date-time range in branch time, and a category or text; results show free and total counts, with "check nearby branches" when nothing is free.
+- Product calendar: a month grid with each day coloured by the free count.
+- Timeline: one row per asset and one bar per booking (hold, order, maintenance, with turnaround shaded) for one product at one branch over one or two weeks.
+- A maintenance block dialog for managers.
+
+**Tests**
+
+- Unit: an overlap table covering touching periods, turnaround, containment and identical periods, with zero-length periods rejected; conversion at both New Zealand daylight saving changes; opening-hours checks.
+- Integration: a hold succeeds or fails depending on availability; an expired hold no longer counts; a repeated request returns the same hold; the same key with a different body returns 422.
+- Concurrency: 50 parallel hold requests for the last free unit give exactly one 201 and 49 responses of 409, and the database holds one live booking for that unit. Holds for two different products at the same branch both succeed.
+- The calendar and search queries use the bookings index, checked once in the execution plan and noted in the pull request.
+
+**Exit criteria**: the concurrency tests pass in 10 CI runs in a row; every rule above has a test that names it; CI is green.
+
+## M4 Customers and pricing
+
+**Goal**: an exact price for any product, period and customer, with the working shown.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| Customers | Id, Code, Name, Type (`WalkIn`, `Account`), DiscountPercent, Email, Phone, IsActive, RowVersion |
+| PriceLists | Id, Name, RegionId (null for the default list), Currency, ValidFrom, RowVersion |
+| PriceRates | PriceListId, ProductId, HalfDayRate (optional), DayRate, WeekRate, MonthRate, MinimumCharge |
+
+All rates and amounts exclude tax.
+
+**Choosing the price list**
+
+For a branch and a pickup date, use the region's list with the latest `ValidFrom` on or before that date. If the region has none, use the default list chosen the same way. A list's currency must match its region's currency, so the Australian region needs its own list. A product with no rate in the chosen list cannot be priced: 422 `NO_PRICE`.
+
+**Chargeable time**
+
+Measured on the branch's local wall clock, so a day across a daylight saving change is still one day:
+
+1. Duration = local return time − local pickup time.
+2. Subtract a grace period of 60 minutes.
+3. If what is left is 4 hours or less and the product has a half-day rate, the hire is one half day.
+4. Otherwise, chargeable days = what is left, rounded up to whole 24-hour periods, and at least 1.
+
+**Rental charge**
+
+For `n` chargeable days, the charge is the cheapest combination of days (1), weeks (7) and months (28). A week or a month may cover more days than remain:
+
+```
+cost[0] = 0
+cost[n] = min(cost[n - 1] + DayRate,
+              cost[max(0, n - 7)] + WeekRate,
+              cost[max(0, n - 28)] + MonthRate)
+```
+
+Example with DayRate 180, WeekRate 720 and MonthRate 2,160: 3 days cost 540; 5 days cost 720 (a week is cheaper than 5 × 180 = 900); 9 days cost 1,080 (a week plus 2 days); 30 days cost 2,520 (a month plus 2 days). The breakdown records the units used, for example `1 × week, 2 × day`.
+
+**Totals**
+
+1. Line gross = rental charge × quantity, but at least MinimumCharge × quantity. A half-day hire uses HalfDayRate as the rental charge.
+2. Line discount = line gross × the customer's discount percent, rounded to cents.
+3. Line net = line gross − line discount.
+4. Subtotal = the sum of line nets. Tax = subtotal × the region's tax rate, rounded to cents. Total = subtotal + tax.
+
+Rounding happens at steps 2 and 4 only.
+
+**Pure calculator**
+
+`PriceCalculator.Calculate(PricingInput) → PriceQuote`. The input holds the rates, the local pickup and return times, the quantity, the discount and the tax rate; there is no database and no clock. A separate loader resolves the price list and the customer.
+
+**API**
+
+- `GET /api/customers?q&type&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT`.
+- `GET /api/price-lists`, `POST`, `GET /api/price-lists/{id}`, `PUT`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`.
+- `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing.
+
+**UI**
+
+- Customer list and form.
+- Price list editor: an editable grid of products by rates with changed cells highlighted, a "+x %" adjustment for selected rows, and saving with `If-Match`.
+- Quote calculator: branch, customer, products and period in, the breakdown table out, exactly as staff will see it on orders.
+
+**Tests**
+
+- Table-driven cases for every rule, including the examples above, a weekend across a daylight saving change, the grace boundary at exactly 60 minutes, the half-day boundary, the minimum charge, and discount rounding at half a cent.
+- Property tests (FsCheck): a longer hire never costs less; the charge never exceeds days × DayRate; no amount is negative.
+- Price list choice: region against default list, `ValidFrom` boundaries, currency mismatch rejected.
+- Authorization: only admins edit price lists and everyone signed in can get a quote.
+
+**Exit criteria**: every rule has tests that name it; the property tests run in CI; the calculator page shows the same numbers as the API.
+
+## M5 Orders
+
+**Goal**: the whole rental, from quote to close, built on the earlier modules.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| Orders | Id, Number, BranchId, CustomerId, Status, PickupAt, ReturnAt, ActualPickupAt, ActualReturnAt, QuoteValidUntil, Currency, Subtotal, Discount, Tax, Total, Notes, RowVersion, audit columns |
+| OrderLines | Id, OrderId, ProductId, Quantity, RatesSnapshot (JSON), ChargeableDays, Breakdown (JSON), Gross, Discount, Net |
+| OrderLineAssets | OrderLineId, AssetId, BookingId, PickedUpAt, ReturnedAt, ReturnCondition |
+| OrderEvents | Id, OrderId, Type, FromStatus, ToStatus, At, By, Data (JSON); insert only |
+
+Order numbers come from a SQL Server `SEQUENCE` and are formatted as `<BranchCode>-<000000>`.
+
+**State machine**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Quote
+    Quote --> Reserved: confirm
+    Quote --> Cancelled: cancel
+    Reserved --> Reserved: edit
+    Reserved --> OnRent: check out
+    Reserved --> Cancelled: cancel
+    OnRent --> Returned: check in
+    Returned --> Closed: close
+```
+
+| Action | From → to | Rules |
+| --- | --- | --- |
+| create | → Quote | Priced with the current list; holds no stock; valid until 14 days later (branch-local date) |
+| confirm | Quote → Reserved | The quote is still valid; allocates units, or converts holds the caller placed; re-prices with the current list and stores the rates snapshot |
+| edit | Reserved → Reserved | New dates or quantities are reallocated and re-priced in one transaction; if that fails, nothing changes |
+| check out | Reserved → OnRent | Not before the pickup date (branch-local); staff confirm the asset tag of each unit and may swap in another free unit of the same product; records the actual pickup |
+| check in | OnRent → Returned | Records the actual return and each unit's condition; a damaged unit goes to `UnderRepair`. Re-priced on the actual period with the rates snapshot; the booking's end moves to the actual return |
+| close | Returned → Closed | Totals become final |
+| cancel | Quote or Reserved → Cancelled | Releases the bookings |
+
+`OrderStateMachine` is a pure class holding these rules: given the order, the action and the time, it returns the new state or the reason for refusing (409 `INVALID_TRANSITION`). Every action needs `If-Match`, accepts `Idempotency-Key`, and writes an `OrderEvents` row in the same transaction. Order responses include `allowedActions`, and the UI shows buttons from it instead of repeating the rules.
+
+**Late and early returns**
+
+- An early return shortens the booking, and the unit is free again after turnaround.
+- An order still on rent after its return time is overdue. If its unit has another booking that starts in the next 24 hours, the branch board shows a conflict, and staff can move the later order to another unit.
+- A late return extends the booking to the actual return time even when that overlaps a later booking, because the unit really was not back. The overlap shows as a conflict on the board rather than being hidden.
+
+**Branch board**
+
+`GET /api/branches/{id}/board?date=`, for a branch-local date: pickups due, returns due, overdue orders, conflicts, and quotes about to expire.
+
+**API**
+
+- `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`.
+- `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order).
+- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`.
+- `GET /api/orders/{id}/events`.
+- `GET /api/branches/{id}/board?date=`.
+
+**UI**
+
+- Order list with filters in the URL.
+- New order: customer, then lines (product and quantity) with live availability and price, then dates, then review; save as a quote or confirm. Confirming from the form converts the holds the form placed.
+- Order page: header, lines with their price breakdown, assigned units, a status timeline from the events, and buttons for `allowedActions`.
+- Check-out dialog (type or scan asset tags) and check-in dialog (condition per unit).
+- Branch board page, refreshed every minute.
+
+**Tests**
+
+- State machine: every pair of state and action, allowed or refused, in one table test.
+- Integration: the full flow; confirm fails cleanly when stock is gone; an edit that cannot be satisfied leaves the order unchanged; repeats of create and of every action are idempotent; a stale `If-Match` returns 412.
+- Authorization: staff of branch A get 404 for branch B's orders, and lists never include them; region managers see only their region.
+- Check-in re-pricing uses the snapshot even after the price list has changed.
+- Frontend: the new-order form, and action buttons per state.
+
+**Exit criteria**: the full flow works in the UI for every role, as far as each role is allowed; all the tests above pass in CI.
+
+## M6 Hardening and demo
+
+**Goal**: anyone can run it, see it and trust it.
+
+- One command runs the whole stack: `docker compose --profile app up` builds an API image that also serves the SPA.
+- Playwright tests for the main path (sign in, find equipment, quote, confirm, check out, check in, close) and for a staff member blocked from another branch.
+- A larger seed, about 10,000 assets and 100,000 bookings, to check query plans and indexes. The results go into this design.
+- OpenTelemetry traces and metrics for API requests and SQL, viewed locally in the standalone Aspire dashboard container.
+- A security pass: cookie flags, rate limiting on sign-in, security headers, a dependency audit.
+- A README with screenshots and a short demo script.
+
+## Roadmap
+
+| Milestone | Theme | Main things learned |
+| --- | --- | --- |
+| M1 | Foundations and branches | A full vertical slice, Identity, OpenAPI to a typed client, Testcontainers |
+| M2 | Catalogue | Relationships, server-side search and paging, seed data |
+| M3 | Availability | Interval logic, locking, idempotency, time zones, a background service |
+| M4 | Customers and pricing | Pure domain logic, property tests, money |
+| M5 | Orders | A state machine, transactions, ETags, resource-based authorization |
+| M6 | Hardening and demo | Containers, end-to-end tests, performance, observability |
+
+When a milestone starts, it becomes a GitHub milestone with one issue per task.
+
+## Later ideas
+
+- Moving assets between branches.
+- Best-fit allocation that keeps long free stretches intact.
+- Weekend and long-term rates; price lists for individual customers.
+- Partial returns.
+- A live branch board with SignalR.
+- A user management screen and two-factor sign-in.
+- Deploying the container to a cloud service.
+
+## Open questions
+
+- Licence: none until the repository is made public.
+- Whether, and when, to make the repository public.

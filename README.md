@@ -1,0 +1,31 @@
+# rental-mimic
+
+A simplified back office for an equipment rental company: branches, an equipment catalogue, availability, pricing and orders. It is a practice project for React, ASP.NET Core and SQL Server. The company, branches, products, customers and prices are all made up.
+
+- **[Design](docs/design.md)** ([中文版](docs/design.zh-CN.md)): the domain, the architecture and the plan, milestone by milestone.
+
+> Status: design only. No code yet; M1 (foundations and branches) comes next.
+
+## Milestones
+
+| Milestone | Theme |
+| --- | --- |
+| M1 | Foundations and branches: walking skeleton, sign-in, regions, branches, opening hours, closures |
+| M2 | Catalogue: categories, products, assets |
+| M3 | Availability: holds, maintenance blocks, no double booking under concurrency |
+| M4 | Customers and pricing: price lists, chargeable days, a pure and property-tested calculator |
+| M5 | Orders: quote, reserve, check out, check in, close; branch board |
+| M6 | Hardening and demo: one-command stack, end-to-end tests, performance, observability |
+
+## Stack
+
+- Backend: .NET 10, ASP.NET Core minimal APIs, EF Core 10, ASP.NET Core Identity
+- Database: SQL Server 2022 (Developer edition, in Docker)
+- Frontend: React 19, TypeScript, Vite, Ant Design, TanStack Query, client generated from OpenAPI with orval
+- Tests: xUnit, FsCheck, Testcontainers, Vitest, React Testing Library, Playwright
+
+## Prerequisites (from M1)
+
+- .NET 10 SDK
+- Node.js 24 and pnpm
+- Docker. On Apple Silicon, turn on Rosetta for x86_64/amd64 emulation in Docker Desktop: SQL Server images are amd64 only.
