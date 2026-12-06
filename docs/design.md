@@ -686,5 +686,5 @@ When a milestone ends, a delivery report goes into `docs/reports/M<n>.md`, with 
 
 ## Open questions
 
-- Licence: none until the repository is made public.
-- Whether, and when, to make the repository public.
+- Licence: answered in M6: MIT, in `LICENSE`.
+- Whether to make the repository public: answered on 2026-12-06: it is public.
