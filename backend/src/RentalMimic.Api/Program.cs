@@ -7,6 +7,7 @@ using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Seed;
 using Scalar.AspNetCore;
 
@@ -17,6 +18,7 @@ builder.Services.AddBranchesModule();
 builder.Services.AddCatalogueModule();
 builder.Services.AddAvailabilityModule();
 builder.Services.AddCustomersModule();
+builder.Services.AddPricingModule();
 
 var app = builder.Build();
 
@@ -39,6 +41,7 @@ api.MapBranchesModule();
 api.MapCatalogueModule();
 api.MapAvailabilityModule();
 api.MapCustomersModule();
+api.MapPricingModule();
 
 await app.MigrateDatabaseIfConfiguredAsync();
 

@@ -1,0 +1,50 @@
+using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Modules.Branches;
+
+namespace RentalMimic.Api.Modules.Pricing;
+
+/// <summary>
+/// One version of a region's prices, or of the default prices, from <see cref="ValidFrom"/> until
+/// the next version starts. Every rate is in <see cref="Currency"/> and excludes tax.
+/// </summary>
+public sealed class PriceList : AuditableEntity
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Null for the default list, which applies where a region has none.</summary>
+    public int? RegionId { get; set; }
+
+    public Region? Region { get; set; }
+
+    /// <summary>A regional list's currency is its region's.</summary>
+    public Currency Currency { get; set; }
+
+    /// <summary>The first pickup date, in the branch's time zone, that this version prices.</summary>
+    public DateOnly ValidFrom { get; set; }
+
+    public List<PriceRate> Rates { get; } = [];
+
+    public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>One product's rates in a price list, in whole cents.</summary>
+public sealed class PriceRate
+{
+    public int PriceListId { get; set; }
+
+    public int ProductId { get; set; }
+
+    /// <summary>Optional; a hire of four hours or less costs this when there is one. At most the day rate.</summary>
+    public decimal? HalfDayRate { get; set; }
+
+    public decimal DayRate { get; set; }
+
+    public decimal WeekRate { get; set; }
+
+    public decimal MonthRate { get; set; }
+
+    /// <summary>The least a line of one unit costs, whatever the period.</summary>
+    public decimal MinimumCharge { get; set; }
+}

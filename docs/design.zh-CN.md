@@ -63,6 +63,7 @@ flowchart LR
       OR --> CU[Customers]
       PR --> CU
       PR --> BR[Branches]
+      PR --> CAT
       AV --> CAT[Catalogue]
       AV --> BR
       CAT --> BR
@@ -444,6 +445,17 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - 散客需要电话号码，没有折扣。账户客户需要邮箱，折扣可以是 0 到 50%，精确到百分之一。数据库里的检查约束也保证折扣规则。
 - 客户不会被删除。停用的客户保留历史记录，但不能用于新订单（M5）。
 
+**价格表**
+
+- 所有已登录用户都可以查看价格表；只有管理员可以新建和修改。
+- 价格表属于一个区域；没有区域的是默认价格表。区域价格表的货币就是该区域的货币。
+- 每个区域，以及默认价格，在同一个 `ValidFrom` 日期最多只有一张价格表。(RegionId, ValidFrom) 上的唯一索引保证这一点，没有区域的价格表也一样。
+- 价格表创建后，区域和货币不能再改。新版本是一份 `ValidFrom` 更晚的副本；旧版本保留，以便解释之前的报价。
+- 租金标准精确到分，最多 9,999,999.99。日租、周租和月租大于 0。半日租金可以没有；有的话要大于 0，且不超过日租。最低收费大于等于 0。数据库里的检查约束也保证这些规则。
+- JSON 里的租金标准是不带货币的金额字符串，例如 `"180.00"`：货币在价格表上只写一次。
+- `GET /api/price-lists/{id}` 为每个启用的产品，以及价格表仍有定价的每个停用产品，各返回一行。价格表没有定价的产品，租金标准为 null。
+- 保存租金标准时一次替换全部：没有发送的产品会失去它们的租金标准。它需要 `If-Match`，并让价格表得到新的版本。
+
 **选择价格表**
 
 给定分店和取货日期，使用该区域 `ValidFrom` 不晚于该日期的最新价格表。如果该区域没有，就用同样方法选默认价格表。价格表的货币必须与其区域的货币一致，所以澳大利亚区域需要自己的价格表。所选价格表里没有某产品的租金标准时，该产品无法计价：422 `NO_PRICE`。
@@ -486,7 +498,7 @@ cost[n] = min(cost[n - 1] + DayRate,
 **API**
 
 - `GET /api/customers?q&type&active&page&pageSize`、`POST`、`GET /api/customers/{id}`、带 `If-Match` 的 `PUT`。`q` 匹配代码、名称、邮箱或电话的一部分；列表按名称排序。
-- `GET /api/price-lists`、`POST`、`GET /api/price-lists/{id}`、`PUT`，`PUT /api/price-lists/{id}/rates` 一次更新全部租金标准，`POST /api/price-lists/{id}/copy` 以更晚的 `ValidFrom` 开始一个新版本。
+- `GET /api/price-lists`（默认价格表在前，然后按区域名称，新版本在前）、`POST`、`GET /api/price-lists/{id}`、修改名称和 `ValidFrom` 的 `PUT`，`PUT /api/price-lists/{id}/rates` 一次更新全部租金标准，`POST /api/price-lists/{id}/copy` 以更晚的 `ValidFrom` 开始一个新版本。修改需要管理员；`PUT` 需要 `If-Match`。
 - `POST /api/pricing/quote`：返回带明细的 `PriceQuote`，不保存任何数据。
 
 **界面**

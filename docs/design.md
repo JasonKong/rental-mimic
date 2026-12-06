@@ -63,6 +63,7 @@ flowchart LR
       OR --> CU[Customers]
       PR --> CU
       PR --> BR[Branches]
+      PR --> CAT
       AV --> CAT[Catalogue]
       AV --> BR
       CAT --> BR
@@ -444,6 +445,17 @@ Customers belong to the whole company, not to a branch:
 - A walk-in customer needs a phone number and has no discount. An account customer needs an email, and may have a discount of 0 to 50 percent, in hundredths of a percent. A check constraint keeps the discount rule in the database too.
 - Customers are not deleted. An inactive customer keeps its history and cannot be chosen for new orders (M5).
 
+**Price lists**
+
+- Every signed-in user reads price lists; only admins create and change them.
+- A list belongs to a region, or is a default list when it has none. A regional list's currency is its region's.
+- Each region, and the default prices, have at most one list per `ValidFrom` date. A unique index on (RegionId, ValidFrom) backs this, for lists without a region too.
+- A list's region and currency are fixed once it exists. A new version is a copy with a later `ValidFrom`; the old version stays, so earlier quotes can still be explained.
+- Rates are whole cents, up to 9,999,999.99. The day, week and month rates are above 0. The half-day rate is optional; when there is one, it is above 0 and at most the day rate. The minimum charge is 0 or more. A check constraint keeps these rules in the database too.
+- In JSON, rates are amount strings such as `"180.00"`, without a currency: the list states its currency once.
+- `GET /api/price-lists/{id}` has a row for every active product, and for every inactive one the list still prices. A product the list does not price has null rates.
+- Saving the rates replaces all of them at once: products left out lose their rates. It needs `If-Match`, and gives the list a new version.
+
 **Choosing the price list**
 
 For a branch and a pickup date, use the region's list with the latest `ValidFrom` on or before that date. If the region has none, use the default list chosen the same way. A list's currency must match its region's currency, so the Australian region needs its own list. A product with no rate in the chosen list cannot be priced: 422 `NO_PRICE`.
@@ -486,7 +498,7 @@ Rounding happens at steps 2 and 4 only.
 **API**
 
 - `GET /api/customers?q&type&active&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT` with `If-Match`. `q` matches part of the code, name, email or phone; the list is ordered by name.
-- `GET /api/price-lists`, `POST`, `GET /api/price-lists/{id}`, `PUT`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`.
+- `GET /api/price-lists` (default lists first, then by region name, newest version first), `POST`, `GET /api/price-lists/{id}`, `PUT` for the name and `ValidFrom`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`. The changes need an admin; `PUT` needs `If-Match`.
 - `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing.
 
 **UI**
