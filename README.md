@@ -35,9 +35,18 @@ A simplified back office for an equipment rental company: branches, an equipment
 From the repository root, each long-running command in its own terminal:
 
 ```bash
-docker compose up -d --wait                              # SQL Server on 127.0.0.1:51433
-(cd backend && dotnet run --project src/RentalMimic.Api)  # API on http://localhost:5180
-(cd frontend && pnpm install && pnpm dev)                 # UI on http://localhost:5173
+docker compose up -d --wait                                      # SQL Server on 127.0.0.1:51433
+(cd backend && dotnet run --project src/RentalMimic.Api -- seed)  # once: the made-up company
+(cd backend && dotnet run --project src/RentalMimic.Api)          # API on http://localhost:5180
+(cd frontend && pnpm install && pnpm dev)                         # UI on http://localhost:5173
 ```
+
+Sign in with any of the seeded users. They all share the development password, `Seed:Password` in [`appsettings.Development.json`](backend/src/RentalMimic.Api/appsettings.Development.json).
+
+| Role | Email | Can |
+| --- | --- | --- |
+| Admin | `admin@example.test` | Everything, including regions and branch details |
+| Region manager | `north.manager@example.test`, also `central.`, `south.` and `aus.manager@example.test` | Opening hours and closures of the branches in their region |
+| Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Read access; orders at their home branch come with M5 |
 
 Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`.

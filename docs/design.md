@@ -219,7 +219,7 @@ Lists take `page` (from 1) and `pageSize` (1 to 100, default 20); values out of 
 
 ### Seed data
 
-A deterministic seed (`dotnet run -- seed`, a fixed random seed, Bogus) creates the made-up company used in development and demos. Seeding runs only in the Development environment. Each milestone extends it.
+A deterministic seed (`dotnet run -- seed`) creates the made-up company used in development and demos. Small, hand-picked data (M1's regions, branches and users) is written out in full; bulk data from M2 on comes from Bogus with a fixed random seed. The seed adds only what is missing, matched by code or email, and leaves existing records as they are, so running it again changes nothing. Seeding runs only in the Development environment. Each milestone extends it.
 
 ## M1 Foundations and branches
 
@@ -281,7 +281,7 @@ A deterministic seed (`dotnet run -- seed`, a fixed random seed, Bogus) creates 
 
 **Exit criteria**
 
-- From a clean clone: `docker compose up -d`, `dotnet run`, `pnpm dev`, then sign in as each seeded role and do what the role allows, and nothing more.
+- From a clean clone: `docker compose up -d --wait`, `dotnet run -- seed`, `dotnet run`, `pnpm dev`, then sign in as each seeded role and do what the role allows, and nothing more.
 - The OpenAPI document and the generated client are committed, and CI checks they are current.
 - CI is green: build, unit and integration tests, and frontend lint, typecheck, test and build.
 

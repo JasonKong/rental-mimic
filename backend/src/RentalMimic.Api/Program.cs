@@ -4,6 +4,7 @@ using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Seed;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,4 +32,11 @@ api.MapAuth();
 api.MapBranchesModule();
 
 await app.MigrateDatabaseIfConfiguredAsync();
+
+if (args is [SeedCommand.Name, ..])
+{
+    Environment.ExitCode = await SeedCommand.RunAsync(app.Services, Console.Out);
+    return;
+}
+
 await app.RunAsync();
