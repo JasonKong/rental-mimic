@@ -15,6 +15,8 @@ import { NewBranchPage } from '../features/branches/NewBranchPage';
 import { CustomerListPage } from '../features/customers/CustomerListPage';
 import { CustomerPage } from '../features/customers/CustomerPage';
 import { NewCustomerPage } from '../features/customers/NewCustomerPage';
+import { OrderListPage } from '../features/orders/OrderListPage';
+import { OrderPage } from '../features/orders/OrderPage';
 import { PriceListPage } from '../features/pricing/PriceListPage';
 import { PriceListsPage } from '../features/pricing/PriceListsPage';
 import { QuotePage } from '../features/quotes/QuotePage';
@@ -38,6 +40,8 @@ export const routes: RouteObject[] = [
             element: <AppShell />,
             children: [
               { index: true, element: <HomePage /> },
+              { path: 'orders', element: <OrderListPage /> },
+              { path: 'orders/:id', element: <OrderPage /> },
               { path: 'branches', element: <BranchListPage /> },
               { path: 'branches/new', element: <NewBranchPage /> },
               { path: 'branches/:id', element: <BranchPage /> },

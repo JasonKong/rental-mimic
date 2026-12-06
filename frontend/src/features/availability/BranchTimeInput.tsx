@@ -11,12 +11,15 @@ export function BranchTimeInput({
   type,
   value,
   onChange,
+  onClear,
   label,
   invalid = false,
 }: {
   type: 'date' | 'datetime-local';
   value: string | undefined;
   onChange: (value: string) => void;
+  /** Called when the box is emptied, for an optional value; without it, emptying changes nothing. */
+  onClear?: () => void;
   label: string;
   invalid?: boolean;
 }) {
@@ -36,6 +39,11 @@ export function BranchTimeInput({
       status={invalid ? 'error' : undefined}
       onChange={(event) => {
         setText(event.target.value);
+        if (event.target.value === '' && value !== undefined && onClear) {
+          onClear();
+          return;
+        }
+
         const next = read(event.target.value);
         if (next !== undefined && next !== value) {
           onChange(next);
