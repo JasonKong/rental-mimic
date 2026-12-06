@@ -1,4 +1,5 @@
 import type { ListBranchesParams } from '../../api/model';
+import { defaultPageSize, readBoolean, readId, readPageSize } from '../../app/listParams';
 
 /** The branch list's search, filters and page, as kept in the URL. */
 export interface BranchFilters {
@@ -9,25 +10,14 @@ export interface BranchFilters {
   pageSize: number;
 }
 
-export const defaultPageSize = 20;
-export const pageSizes = [10, 20, 50, 100];
-
-const positiveInteger = /^[1-9][0-9]{0,8}$/;
-
-function readId(value: string | null): number | undefined {
-  return value !== null && positiveInteger.test(value) ? Number(value) : undefined;
-}
-
 /** Reads the filters from the query string. Anything malformed is ignored, not an error. */
 export function readBranchFilters(params: URLSearchParams): BranchFilters {
-  const active = params.get('active');
-  const pageSize = readId(params.get('pageSize'));
   return {
     q: params.get('q')?.trim() ?? '',
     regionId: readId(params.get('regionId')),
-    active: active === 'true' ? true : active === 'false' ? false : undefined,
+    active: readBoolean(params.get('active')),
     page: readId(params.get('page')) ?? 1,
-    pageSize: pageSize !== undefined && pageSizes.includes(pageSize) ? pageSize : defaultPageSize,
+    pageSize: readPageSize(params.get('pageSize')),
   };
 }
 
