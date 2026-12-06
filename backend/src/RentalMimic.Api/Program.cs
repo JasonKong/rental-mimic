@@ -24,10 +24,12 @@ builder.Services.AddOrdersModule();
 
 var app = builder.Build();
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSpaFiles();
 app.UseMiddleware<JsonOnlyMiddleware>();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

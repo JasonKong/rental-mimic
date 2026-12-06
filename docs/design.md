@@ -173,6 +173,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 422 | `NO_PRICE` | No price list applies, the default list is in another currency than the region, or a product has no rate in the list that applies |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | The same `Idempotency-Key` was sent with a different request: another method, path, query or body |
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
+| 429 | `TOO_MANY_REQUESTS` | Too many sign-in attempts from one address; `Retry-After` says when to try again |
 | 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
 
 The frontend has one error handler: it maps `errors` onto form fields and shows the rest as notifications. A 401 `UNAUTHENTICATED` sends the user to sign in, and back to the page they were on afterwards.
@@ -202,8 +203,10 @@ Requests that create bookings or orders, or that move an order to another status
 
 - Checks are resource-based (`IAuthorizationService` with the branch the resource belongs to), made in every endpoint and covered by tests.
 - An order outside the user's scope returns 404, so its existence does not leak. Branches and the catalogue are visible to every signed-in user; changing them outside one's scope returns 403.
-- The auth cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and the API accepts only JSON bodies, so a form on another site cannot call it. In Development the cookie is not `Secure`, because the Vite proxy serves plain HTTP on localhost.
+- The auth cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and the API accepts only JSON bodies, so a form on another site cannot call it. In Development and in the demo container the cookie is not `Secure`, because they serve plain HTTP on localhost.
 - The cookie is a session cookie with a 10-hour sliding expiry. Passwords are at least 10 characters with an upper-case letter, a lower-case letter and a digit. Five wrong passwords in a row lock the account for 5 minutes.
+- Sign-in allows 10 attempts per client address a minute (M6); more get 429 `TOO_MANY_REQUESTS`. The lockout stops guessing one account, the limit slows guessing across many. The address is the connection's, since no proxy sits in front.
+- Every response carries security headers (M6): a content security policy that allows only the app's own scripts, styles, images, fonts and API, with no framing; `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, same-origin opener and resource policies, and a permissions policy that turns off the camera, microphone, location, payment and USB. Styles may be inline, because Ant Design writes its styles into the page at run time. Scalar, in Development only, gets no content security policy.
 - Every endpoint requires a signed-in user unless it opts out (sign-in, sign-out, health). That includes paths with no endpoint, so before sign-in an unknown path answers 401, not 404.
 - The policies are `admin`, `manage-branch`, `manage-region` and `work-at-branch`. The scope rules behind them are one pure class, `BranchScopeRules`, and the user's role, home branch and region travel as cookie claims.
 
@@ -661,7 +664,7 @@ stateDiagram-v2
 - Playwright tests for the main path (sign in, find equipment, quote, confirm, check out, check in, close) and for a staff member blocked from another branch.
 - A larger seed, about 10,000 assets and 100,000 bookings, to check query plans and indexes. The results go into this design.
 - OpenTelemetry traces and metrics for API requests and SQL, viewed locally in the standalone Aspire dashboard container.
-- A security pass: cookie flags, rate limiting on sign-in, security headers, a dependency audit.
+- A security pass: cookie flags, rate limiting on sign-in, security headers, a dependency audit. The Authorization section gives the rules. CI lists vulnerable NuGet packages, transitive ones included, and runs `pnpm audit`; moderate and higher npm advisories fail it, and low ones go in the milestone report.
 - A README with screenshots and a short demo script.
 
 ## Roadmap

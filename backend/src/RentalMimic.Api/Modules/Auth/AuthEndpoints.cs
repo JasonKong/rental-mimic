@@ -34,7 +34,9 @@ public static class AuthEndpoints
             .WithName("Login")
             .AllowAnonymous()
             .WithValidation<LoginRequest>()
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .RequireRateLimiting(SignInRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         auth.MapPost("/logout", LogoutAsync)
             .WithName("Logout")

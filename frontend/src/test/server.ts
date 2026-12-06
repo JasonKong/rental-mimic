@@ -10,9 +10,10 @@ export function problem(
   code: string,
   title: string,
   errors?: Record<string, string[]>,
+  detail?: string,
 ) {
   return HttpResponse.json(
-    { status, code, title, ...(errors ? { errors } : {}) },
+    { status, code, title, ...(errors ? { errors } : {}), ...(detail ? { detail } : {}) },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 }
