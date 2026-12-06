@@ -219,7 +219,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 ### 种子数据
 
-用确定性的种子程序（`dotnet run -- seed`，固定随机种子，Bogus）生成开发和演示用的虚构公司。种子程序只在 Development 环境运行。每个里程碑都会扩充它。
+用确定性的种子程序（`dotnet run -- seed`）生成开发和演示用的虚构公司。少量精选的数据（M1 的区域、分店和用户）逐条写出；从 M2 起的大批量数据由 Bogus 用固定的随机种子生成。种子程序只补上缺少的记录（按代码或邮箱匹配），已有记录保持原样，所以再运行一次不会改变任何东西。种子程序只在 Development 环境运行。每个里程碑都会扩充它。
 
 ## M1 基础与分店
 
@@ -281,7 +281,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 **完成标准**
 
-- 从全新 clone 出发：`docker compose up -d`、`dotnet run`、`pnpm dev`，然后用每个预置角色登录，能做该角色允许的事，且仅限于此。
+- 从全新 clone 出发：`docker compose up -d --wait`、`dotnet run -- seed`、`dotnet run`、`pnpm dev`，然后用每个预置角色登录，能做该角色允许的事，且仅限于此。
 - OpenAPI 文档和生成的客户端已提交，CI 会检查它们是否最新。
 - CI 全绿：构建、单元测试和集成测试，以及前端的 lint、类型检查、测试和构建。
 
