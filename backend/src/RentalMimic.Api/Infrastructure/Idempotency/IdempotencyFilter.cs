@@ -11,6 +11,17 @@ using RentalMimic.Api.Infrastructure.Errors;
 namespace RentalMimic.Api.Infrastructure.Idempotency;
 
 /// <summary>
+/// The request type of an endpoint that reads no body, for <see cref="IdempotencyKeys.WithIdempotency{TRequest}"/>:
+/// a key then stands for the method, the path and the query.
+/// </summary>
+public sealed class NoRequestBody
+{
+    private NoRequestBody()
+    {
+    }
+}
+
+/// <summary>
 /// Makes a request with an <c>Idempotency-Key</c> header safe to send again: the first one runs and
 /// its response is kept for 24 hours; a repeat with the same key and the same request gets that
 /// response again without running; the same key with a different request is refused with 422.

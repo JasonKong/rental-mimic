@@ -22,6 +22,9 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         ("PUT /orders/akl",                 [200, 200, 404, 200, 401]),
         ("POST /orders/akl/confirm",        [200, 200, 404, 200, 401]),
         ("POST /orders/akl/cancel",         [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/check-out",      [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/check-in",       [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/close",          [200, 200, 404, 200, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -34,7 +37,32 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         using (var admin = await SignedInClientAsync(TestData.AdminEmail))
         {
             order = await CreateOrderAsync(admin, NewOrder());
+            if (endpoint is "POST /orders/akl/check-out" or "POST /orders/akl/check-in" or "POST /orders/akl/close")
+            {
+                order = await ConfirmedAsync(admin, order);
+            }
         }
+
+        // An order to check out, check in or close is moved on to Tuesday 08:00, its pickup, or later.
+        if (endpoint is "POST /orders/akl/check-in" or "POST /orders/akl/close")
+        {
+            using var admin = await LaterAsync(TimeSpan.FromHours(10), TestData.AdminEmail);
+            order = await CheckedOutAsync(admin, order);
+        }
+
+        if (endpoint is "POST /orders/akl/close")
+        {
+            using var admin = await LaterAsync(TimeSpan.FromHours(1), TestData.AdminEmail);
+            order = await CheckedInAsync(admin, order);
+        }
+
+        // A check-out waits for the pickup date, and a check-in comes after the check-out.
+        Api.Time.Advance(endpoint switch
+        {
+            "POST /orders/akl/check-out" => TimeSpan.FromHours(10),
+            "POST /orders/akl/check-in" => TimeSpan.FromHours(1),
+            _ => TimeSpan.Zero,
+        });
 
         var orderId = order.Id;
 
@@ -49,6 +77,10 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
             "PUT /orders/akl" => await SendAsync(client, HttpMethod.Put, $"/api/orders/{orderId}", EditMini(2), IfMatch(order)),
             "POST /orders/akl/confirm" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/confirm", new { }, IfMatch(order)),
             "POST /orders/akl/cancel" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/cancel", new { }, IfMatch(order)),
+            "POST /orders/akl/check-out" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/check-out", AsAllocated(order), IfMatch(order)),
+            "POST /orders/akl/check-in" => await SendAsync(
+                client, HttpMethod.Post, $"/api/orders/{orderId}/check-in", AllGood(order), IfMatch(order)),
+            "POST /orders/akl/close" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/close", null, IfMatch(order)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

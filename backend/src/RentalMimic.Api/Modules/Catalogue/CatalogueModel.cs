@@ -87,12 +87,14 @@ internal sealed class AssetConfiguration : IEntityTypeConfiguration<Asset>
 
 internal sealed class AssetStatusChangeConfiguration : IEntityTypeConfiguration<AssetStatusChange>
 {
+    public const int MaxReasonLength = 200;
+
     public void Configure(EntityTypeBuilder<AssetStatusChange> change)
     {
         change.ToTable("AssetStatusChanges");
         change.Property(c => c.FromStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         change.Property(c => c.ToStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
-        change.Property(c => c.Reason).HasMaxLength(200);
+        change.Property(c => c.Reason).HasMaxLength(MaxReasonLength);
         change.HasIndex(c => new { c.AssetId, c.At });
 
         change.HasOne<Asset>().WithMany().HasForeignKey(c => c.AssetId).OnDelete(DeleteBehavior.Restrict);

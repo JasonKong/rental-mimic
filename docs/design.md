@@ -61,6 +61,7 @@ flowchart LR
       OR[Orders] --> AV[Availability]
       OR --> PR[Pricing]
       OR --> CU[Customers]
+      OR --> CAT
       PR --> CU
       PR --> BR[Branches]
       PR --> CAT
@@ -76,7 +77,7 @@ In development, Vite serves the SPA and proxies `/api` to the API, so the browse
 **Module rules**
 
 - Each module is a folder under `backend/src/RentalMimic.Api/Modules/<Module>/` holding its endpoints, entities, EF Core configuration, services and pure logic.
-- The arrows above are the only allowed dependencies. A module calls another one through that module's public service interface (`IBranchCalendar`, `IAvailabilityService`, `IPriceCalculator` and so on).
+- The arrows above are the only allowed dependencies. A module calls another one through that module's public service interface (`IBranchCalendar`, `IAvailabilityService`, `IPriceCalculator`, `IAssetRepairs` and so on).
 - There is one `DbContext` for the whole application, and each module configures only its own entities. A module may read another module's tables in queries; writes always go through the owning module.
 - Pure logic lives in classes with no `DbContext`, no `HttpContext` and no clock: `BookingOverlap`, `PriceCalculator`, `OrderStateMachine`. Code that needs the current time gets it from `TimeProvider`.
 
@@ -323,6 +324,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 - `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
 - A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week).
 - `Retired` is final (409 `INVALID_TRANSITION`), and a status change must change the status (a field error otherwise).
+- From M5, a unit checked in damaged goes to `UnderRepair` through `IAssetRepairs`, with a status change that names the order and repeats the note. A unit already under repair or retired stays as it is.
 - An asset cannot have been acquired after today in its branch's time zone.
 - An asset's branch is set when it is created. Moving assets between branches is a later idea.
 - From M5 on, an asset that is out on rent cannot change status.
@@ -347,7 +349,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 
 | Table | Columns |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking is its only update) |
+| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking, or ending an order's booking at its actual return, are its only updates) |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode (0 while the request runs), ContentType, ResponseBody, CreatedAt |
 
 Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`; queries name the status as a literal, because a parameter cannot match a filtered index. A second filtered index on `ExpiresAt` finds the active holds that have expired. Check constraints keep `EndAt > StartAt` and `BlockedUntil >= EndAt`, and `ExpiresAt` set for holds and only for holds.
@@ -358,7 +360,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 2. `BlockedUntil = EndAt + the product's turnaround`. Two bookings of the same asset conflict when `a.StartAt < b.BlockedUntil AND b.StartAt < a.BlockedUntil`.
 3. A booking is live when its status is `Active` and, for a hold, `ExpiresAt` is in the future. An expired hold stops counting at once; a background service marks it `Released` every minute.
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
-5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time.
+5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time, and an order's booking ends at the actual return when it is checked in, whenever that is.
 6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold, an order or a maintenance block starts no earlier than the current minute and no more than 365 days ahead, and covers at most 365 days.
 7. Allocation picks free assets in asset-tag order, after any the caller prefers: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts.
 8. A hold lasts 15 minutes and can be released early.
@@ -377,9 +379,10 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 `IAvailabilityService` is the module's interface for other modules:
 
 - `HoldAsync` places a hold in a transaction of its own, run through the execution strategy.
-- `AllocateAsync` runs steps 1 to 4 inside the caller's transaction, short of the commit. Orders use it in M5 to allocate and save the order in one transaction.
+- `AllocateAsync` runs steps 1 to 4 inside the caller's transaction, short of the commit. Orders use it in M5 to allocate and save the order in one transaction. It can be limited to the units the caller prefers, as a swap at check-out is.
 - `BlockAsync` blocks chosen assets for maintenance. It locks them the same way, so a block and a hold for one asset never both succeed. A block has no turnaround and is refused when any of the assets has a conflicting live booking.
 - `ReleaseAsync` releases a group's active bookings, and `ReleaseBookingsAsync` releases chosen bookings, such as an order's.
+- `EndBookingsAsync` ends chosen bookings at an order's actual return, earlier or later than planned, and keeps the turnaround they were booked with. A booking that had not started by then is released.
 
 **API**
 
@@ -586,8 +589,8 @@ stateDiagram-v2
 | confirm | Quote → Reserved | The quote is still valid and its pickup date has not passed (branch-local). Re-prices with the current list and stores the rates snapshot, then allocates every line in one transaction. Holds the caller placed at the branch for the order's products are converted: released, and their units preferred. If a line cannot have its units, 409 `NOT_AVAILABLE` leaves the order a quote and the holds as they were |
 | edit | Quote → Quote | Re-priced with the current list; valid for 14 days again. An expired quote is edited to price it again |
 | edit | Reserved → Reserved | Re-priced with the current list; the order gives up its units and is allocated again, preferring the same units, in one transaction; if any line cannot be allocated, nothing changes |
-| check out | Reserved → OnRent | Not before the pickup date (branch-local); staff confirm the asset tag of each unit and may swap in another free unit of the same product; records the actual pickup |
-| check in | OnRent → Returned | Records the actual return and each unit's condition; a damaged unit goes to `UnderRepair`. Re-priced on the actual period with the rates snapshot; the booking's end moves to the actual return |
+| check out | Reserved → OnRent | Not before the pickup date (branch-local). Staff send the tag of each unit that goes out, every unit once; tags are read in capitals without surrounding spaces. The allocated tag confirms the unit. Another tag swaps in that unit, which must be the same product, at the branch, in service and free for the order's period; a unit under repair or retired must be swapped. Records the actual pickup |
+| check in | OnRent → Returned | Every unit once, with its condition; a damaged unit needs a note and goes to `UnderRepair`. Records the actual return, which comes after the check-out. Re-priced from the actual pickup to the actual return with the rates snapshot. Each booking ends at the actual return |
 | close | Returned → Closed | Totals become final |
 | cancel | Quote or Reserved → Cancelled | Releases the bookings; an optional reason is kept in the event |
 
@@ -607,7 +610,7 @@ stateDiagram-v2
 
 - `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`: latest pickup first. `from` and `to` are branch-local pickup dates; `q` matches part of the order number or the customer's code or name. Only orders in the user's scope are listed.
 - `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order: the customer, the period, the lines and the notes; the branch stays).
-- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`. `confirm` takes optional `holdGroupIds`, the holds to convert; `cancel` takes an optional `reason` of up to 200 characters. Each answers with the order.
+- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`. `confirm` takes optional `holdGroupIds`, the holds to convert; `cancel` takes an optional `reason` of up to 200 characters. `check-out` takes `units`, each allocated `assetId` with the `assetTag` that went out; `check-in` takes `units`, each `assetId` with its `condition` (`Good` or `Damaged`) and a `note` of up to 200 characters; `close` has no body. A problem with the units is a field error under `units`. Each answers with the order.
 - `GET /api/orders/{id}/events`: oldest first, with who did each and, where it applies, the new total, the units, swaps, damaged units or a reason.
 - An order response carries the branch, the customer, the price list, each line with its rates, working and units, the totals as money, `allowedActions` and `version`. Times are instants at the branch's offset.
 - A quote is created with the same period rules as a hold: the pickup is not in the past and both ends fall in opening hours. The customer, branch and products must be active, as for a quote. Creating an order at a branch outside the user's scope is 403, since branches are visible to everyone; reading one, or acting on it, is 404.

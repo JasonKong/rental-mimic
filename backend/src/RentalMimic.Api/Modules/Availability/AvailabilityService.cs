@@ -15,6 +15,9 @@ public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity
     /// </summary>
     public IReadOnlyCollection<int> Preferred { get; init; } = [];
 
+    /// <summary>Take only <see cref="Preferred"/> units, as a swap at check-out does; no other unit is allocated.</summary>
+    public bool PreferredOnly { get; init; }
+
     /// <summary>The order line the bookings are for: set for order bookings, and only for them.</summary>
     public int? OrderLineId { get; init; }
 }
@@ -79,6 +82,14 @@ public interface IAvailabilityService
     /// transaction when one is open; returns how many.
     /// </summary>
     Task<int> ReleaseBookingsAsync(IReadOnlyCollection<int> bookingIds, CancellationToken ct);
+
+    /// <summary>
+    /// Ends the active bookings among <paramref name="bookingIds"/> at <paramref name="endAt"/>,
+    /// an order's actual return, and keeps the turnaround they were booked with. A booking may end
+    /// earlier or later than planned, even over a later booking: the unit really was not back. One
+    /// that has not started by then is released instead. Saves inside the caller's transaction.
+    /// </summary>
+    Task EndBookingsAsync(IReadOnlyCollection<int> bookingIds, DateTimeOffset endAt, CancellationToken ct);
 }
 
 internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, ICurrentUser currentUser) : IAvailabilityService
@@ -139,7 +150,7 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
             .ToListAsync(ct);
 
         var free = candidates
-            .Where(c => !busy.Contains(c.Id))
+            .Where(c => !busy.Contains(c.Id) && (!request.PreferredOnly || request.Preferred.Contains(c.Id)))
             .OrderBy(c => request.Preferred.Contains(c.Id) ? 0 : 1)
             .ThenBy(c => c.AssetTag, StringComparer.Ordinal)
             .ToList();
@@ -254,6 +265,32 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
 
     public Task<int> ReleaseBookingsAsync(IReadOnlyCollection<int> bookingIds, CancellationToken ct) =>
         bookingIds.Count == 0 ? Task.FromResult(0) : ReleaseWhereAsync(db.Bookings().Where(b => bookingIds.Contains(b.Id)), ct);
+
+    public async Task EndBookingsAsync(IReadOnlyCollection<int> bookingIds, DateTimeOffset endAt, CancellationToken ct)
+    {
+        if (bookingIds.Count == 0)
+        {
+            return;
+        }
+
+        var bookings = await db.Bookings()
+            .Where(b => bookingIds.Contains(b.Id) && b.Status == BookingStatus.Active)
+            .ToListAsync(ct);
+        foreach (var booking in bookings)
+        {
+            if (endAt <= booking.StartAt)
+            {
+                booking.Status = BookingStatus.Released;
+                continue;
+            }
+
+            var turnaround = booking.BlockedUntil - booking.EndAt;
+            booking.EndAt = endAt;
+            booking.BlockedUntil = endAt + turnaround;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
 
     private Task<int> ReleaseWhereAsync(IQueryable<Booking> bookings, CancellationToken ct)
     {

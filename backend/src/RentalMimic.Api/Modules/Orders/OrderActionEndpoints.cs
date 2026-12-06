@@ -240,7 +240,7 @@ public static class OrderActionEndpoints
         return null;
     }
 
-    private static async Task<IReadOnlyList<string>> TagsAsync(OrderActionContext context, Order order)
+    internal static async Task<IReadOnlyList<string>> TagsAsync(OrderActionContext context, Order order)
     {
         var ids = order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetId).ToList();
         return await context.Db.Assets().Where(a => ids.Contains(a.Id)).OrderBy(a => a.AssetTag).Select(a => a.AssetTag).ToListAsync(context.Ct);
@@ -271,6 +271,7 @@ public sealed class OrderActionContext(
     IPricingService pricing,
     IBranchCalendar calendar,
     IAuthorizationService authorization,
+    IAssetRepairs repairs,
     ICurrentUser currentUser,
     TimeProvider time,
     IHttpContextAccessor accessor)
@@ -284,6 +285,8 @@ public sealed class OrderActionContext(
     internal IPricingService Pricing => pricing;
 
     internal IBranchCalendar Calendar => calendar;
+
+    internal IAssetRepairs Repairs => repairs;
 
     internal ICurrentUser CurrentUser => currentUser;
 

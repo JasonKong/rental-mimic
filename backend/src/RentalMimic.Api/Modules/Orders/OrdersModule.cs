@@ -5,5 +5,5 @@ public static class OrdersModule
     public static IServiceCollection AddOrdersModule(this IServiceCollection services) =>
         services.AddScoped<OrderActionContext>();
 
-    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders().MapOrderActions();
+    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders().MapOrderActions().MapOrderHandovers();
 }

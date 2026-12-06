@@ -23,7 +23,8 @@ public enum BookingStatus
 /// <summary>
 /// One asset taken for a period. The period is half-open, <c>[StartAt, EndAt)</c>, and the asset
 /// stays blocked until <c>BlockedUntil</c>, which adds the product's turnaround. Bookings made by
-/// one request share a <c>GroupId</c>. Releasing a booking is the only change made to it.
+/// one request share a <c>GroupId</c>. Releasing a booking, and ending an order's booking at its
+/// actual return, are the only changes made to it.
 /// </summary>
 public sealed class Booking : AuditableEntity
 {
