@@ -167,7 +167,13 @@ public static class ProductEndpoints
         var query = db.Products().AsNoTracking();
         if (categoryId is { } category)
         {
-            query = query.Where(p => p.CategoryId == category || p.Category.ParentId == category);
+            // The category and its subcategories first, so the product filter is a plain IN on
+            // CategoryId that can seek its index; an OR across the join cannot.
+            var categoryIds = await db.Categories()
+                .Where(c => c.Id == category || c.ParentId == category)
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+            query = query.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
         if (active is { } isActive)

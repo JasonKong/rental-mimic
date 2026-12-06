@@ -485,7 +485,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasIndex("AssetTag")
                         .IsUnique();
 
-                    b.HasIndex("BranchId", "Status");
+                    b.HasIndex("BranchId", "Status", "AssetTag");
 
                     b.HasIndex("ProductId", "BranchId", "Status");
 
@@ -631,12 +631,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
-
                     b.HasIndex("Sku")
                         .IsUnique();
 
-                    b.HasIndex("CategoryId", "Name");
+                    b.HasIndex("Name", "Sku");
+
+                    b.HasIndex("CategoryId", "Name", "Sku");
 
                     b.ToTable("Products", null, t =>
                         {

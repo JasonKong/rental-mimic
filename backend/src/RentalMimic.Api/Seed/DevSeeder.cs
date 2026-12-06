@@ -3,24 +3,38 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Catalogue;
 
 namespace RentalMimic.Api.Seed;
 
 /// <summary>What one run added. A run on a database that is already seeded adds nothing.</summary>
-public sealed record SeedResult(int Regions, int Branches, int OpeningHours, int Closures, int Users)
+public sealed record SeedResult(
+    int Regions,
+    int Branches,
+    int OpeningHours,
+    int Closures,
+    int Users,
+    int Categories,
+    int Products,
+    int Assets,
+    int StatusChanges)
 {
-    public bool AddedNothing => Regions + Branches + OpeningHours + Closures + Users == 0;
+    public bool AddedNothing =>
+        Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges == 0;
 }
 
 /// <summary>
-/// Adds the records of <see cref="SeedData"/> that are missing, matched by region code, branch
-/// code and email. What exists is left as it is: a branch that is already there keeps its own
-/// details, hours and closures. Everything is written in one transaction.
+/// Adds the records of <see cref="SeedData"/> and <see cref="CatalogueSeedData"/> that are
+/// missing, matched by region code, branch code, email, category name under its parent, SKU and
+/// asset tag. What exists is left as it is: a branch that is already there keeps its own details,
+/// hours and closures, and a product keeps its own details and assets. Everything is written in one
+/// transaction.
 /// </summary>
 public sealed class DevSeeder(
     AppDbContext db,
     UserManager<AppUser> users,
-    RoleManager<IdentityRole<int>> roles)
+    RoleManager<IdentityRole<int>> roles,
+    TimeProvider time)
 {
     public Task<SeedResult> SeedAsync(string password, CancellationToken ct = default) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -64,13 +78,110 @@ public sealed class DevSeeder(
 
         var branchIds = await db.Branches().ToDictionaryAsync(b => b.Code, b => b.Id, ct);
         var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds);
+        var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
 
         return new SeedResult(
             newRegions.Count,
             newBranches.Count,
             newBranches.Sum(b => b.OpeningHours.Count),
             closures.Count,
-            addedUsers);
+            addedUsers,
+            catalogue.Categories,
+            catalogue.Products,
+            catalogue.Assets,
+            catalogue.StatusChanges);
+    }
+
+    private async Task<(int Categories, int Products, int Assets, int StatusChanges)> AddMissingCatalogueAsync(
+        Dictionary<string, int> branchIds, CancellationToken ct)
+    {
+        var existing = await db.Categories().Select(c => new { c.Id, c.ParentId, c.Name, c.SortOrder }).ToListAsync(ct);
+        var categoryIds = existing.ToDictionary(c => (c.ParentId, c.Name), c => c.Id, NameUnderParent.Comparer);
+        var nextSortOrder = existing.GroupBy(c => c.ParentId ?? 0).ToDictionary(g => g.Key, g => g.Max(c => c.SortOrder) + 1);
+        var addedCategories = 0;
+        foreach (var seed in CatalogueSeedData.Categories)
+        {
+            // Top-level categories come first, so a subcategory's parent is always there.
+            int? parentId = seed.ParentName is null ? null : categoryIds[(null, seed.ParentName)];
+            if (categoryIds.ContainsKey((parentId, seed.Name)))
+            {
+                continue;
+            }
+
+            var sortOrder = nextSortOrder.GetValueOrDefault(parentId ?? 0);
+            nextSortOrder[parentId ?? 0] = sortOrder + 1;
+            var category = new Category { ParentId = parentId, Name = seed.Name, SortOrder = sortOrder };
+            db.Add(category);
+            await db.SaveChangesAsync(ct);
+            categoryIds[(parentId, seed.Name)] = category.Id;
+            addedCategories++;
+        }
+
+        var subcategoryIds = CatalogueSeedData.Categories
+            .Where(c => c.ParentName is not null)
+            .ToDictionary(c => c.Name, c => categoryIds[(categoryIds[(null, c.ParentName!)], c.Name)], StringComparer.Ordinal);
+        var existingSkus = (await db.Products().Select(p => p.Sku).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var newProducts = CatalogueSeedData.Products
+            .Where(p => !existingSkus.Contains(p.Sku))
+            .Select(p => new Product
+            {
+                CategoryId = subcategoryIds[p.CategoryName],
+                Sku = p.Sku,
+                Name = p.Name,
+                Description = p.Description,
+                Specs = [.. p.Specs],
+                TurnaroundMinutes = p.TurnaroundMinutes,
+                IsActive = p.IsActive,
+            })
+            .ToList();
+        db.AddRange(newProducts);
+        await db.SaveChangesAsync(ct);
+
+        var productIds = await db.Products().ToDictionaryAsync(p => p.Sku, p => p.Id, StringComparer.OrdinalIgnoreCase, ct);
+        var existingTags = (await db.Assets().Select(a => a.AssetTag).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var newAssets = CatalogueSeedData.Assets
+            .Where(a => !existingTags.Contains(a.AssetTag) && branchIds.ContainsKey(a.BranchCode))
+            .Select(a => (Seed: a, Asset: new Asset
+            {
+                ProductId = productIds[a.Sku],
+                BranchId = branchIds[a.BranchCode],
+                AssetTag = a.AssetTag,
+                SerialNumber = a.SerialNumber,
+                Status = a.Status,
+                AcquiredOn = a.AcquiredOn,
+            }))
+            .ToList();
+        db.AddRange(newAssets.Select(a => a.Asset));
+        await db.SaveChangesAsync(ct);
+
+        var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
+            ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
+        var now = time.GetUtcNow();
+        var statusChanges = newAssets
+            .Where(a => a.Seed.Status != AssetStatus.InService)
+            .Select(a => new AssetStatusChange
+            {
+                AssetId = a.Asset.Id,
+                FromStatus = AssetStatus.InService,
+                ToStatus = a.Seed.Status,
+                Reason = a.Seed.Reason!,
+                At = now.AddHours(-a.Seed.HoursAgo),
+                By = adminId,
+            })
+            .ToList();
+        db.AddRange(statusChanges);
+        await db.SaveChangesAsync(ct);
+
+        return (addedCategories, newProducts.Count, newAssets.Count, statusChanges.Count);
+    }
+
+    /// <summary>Category names compare as the database does: without regard to case.</summary>
+    private static class NameUnderParent
+    {
+        public static readonly IEqualityComparer<(int? ParentId, string Name)> Comparer =
+            EqualityComparer<(int? ParentId, string Name)>.Create(
+                (a, b) => a.ParentId == b.ParentId && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+                key => HashCode.Combine(key.ParentId, StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name)));
     }
 
     private static Branch NewBranch(SeedData.BranchSeed seed, int regionId)
