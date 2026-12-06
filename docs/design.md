@@ -382,11 +382,13 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 
 **API**
 
-- `GET /api/availability?branchId&productId&from&to`: units in service, units free, and the free asset IDs.
-- `GET /api/availability/search?branchId&categoryId&q&from&to`: products with free counts, in one query.
-- `GET /api/availability/nearby?productId&branchId&from&to`: other branches in the same region with free counts, for when the chosen branch has none.
-- `GET /api/availability/calendar?branchId&productId&month=2027-03`: for each day, units in service and units free for that day's whole opening hours.
-- `GET /api/availability/timeline?branchId&productId&from&to`: bookings per asset, for a timeline view.
+The queries are open to every signed-in user. A unit counts as free for a period when it is in service at the branch and no live booking conflicts with the period plus the product's turnaround, as allocation decides. Periods are branch-local, as in rule 6, and may lie in the past. Queries name the booking status as a literal and seek the bookings index once per asset.
+
+- `GET /api/availability?branchId&productId&from&to`: units in service, units free, and the free asset IDs in tag order, for up to 365 days.
+- `GET /api/availability/search?branchId&categoryId&q&from&to&page&pageSize`: active products by name, each with its units in service and free, in one query. A top-level category includes its subcategories.
+- `GET /api/availability/nearby?productId&branchId&from&to`: the other active branches of the region with their counts, most free first, for when the chosen branch has none.
+- `GET /api/availability/calendar?branchId&productId&month=2027-03`: units in service now, and for each date whether the branch is open and how many units are free for all of that day's opening hours. Closed days have no free count.
+- `GET /api/availability/timeline?branchId&productId&from&to`: for up to 31 days, the product's turnaround and each asset that is not retired, by tag, with the live bookings whose period or turnaround falls in the range.
 - `POST /api/availability/holds` with `Idempotency-Key`: a branch, a product, 1 to 20 units, and a branch-local start and end.
   - It answers 201, without a `Location` header, with the group ID, the times, the expiry and the held assets.
   - When too few units are free it answers 409 `NOT_AVAILABLE`.

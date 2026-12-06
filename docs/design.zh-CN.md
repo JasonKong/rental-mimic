@@ -382,11 +382,13 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 **API**
 
-- `GET /api/availability?branchId&productId&from&to`：在用设备数、空闲设备数，以及空闲设备的 ID。
-- `GET /api/availability/search?branchId&categoryId&q&from&to`：带空闲数量的产品列表，用一条查询完成。
-- `GET /api/availability/nearby?productId&branchId&from&to`：同一区域其他分店的空闲数量，用于所选分店没货的时候。
-- `GET /api/availability/calendar?branchId&productId&month=2027-03`：每一天的在用设备数，以及当天整个营业时间都空闲的设备数。
-- `GET /api/availability/timeline?branchId&productId&from&to`：按设备列出占用，用于时间轴视图。
+这些查询对所有已登录用户开放。一台设备在某个时间段算作空闲，条件是它在该分店在用，并且没有任何有效占用与这个时间段加上产品周转时间冲突，判断方式与分配相同。时间段按规则 6 使用分店当地时间，可以是过去的时间。查询把占用状态写成字面量，每台设备在占用索引上做一次查找（seek）。
+
+- `GET /api/availability?branchId&productId&from&to`：在用设备数、空闲设备数，以及按编号排序的空闲设备 ID，时间段最长 365 天。
+- `GET /api/availability/search?branchId&categoryId&q&from&to&page&pageSize`：按名称排序的在售产品，每个都带在用和空闲数量，用一条查询完成。顶级分类包含它的子分类。
+- `GET /api/availability/nearby?productId&branchId&from&to`：同一区域其他营业中分店的数量，空闲多的在前，用于所选分店没货的时候。
+- `GET /api/availability/calendar?branchId&productId&month=2027-03`：当前的在用设备数，以及每个日期分店是否营业、当天整个营业时间都空闲的设备数。停业日没有空闲数量。
+- `GET /api/availability/timeline?branchId&productId&from&to`：最长 31 天，给出产品的周转时间，以及每台未报废的设备（按编号排序）和它在这个范围内的有效占用（占用时段或周转时间落在范围内的）。
 - `POST /api/availability/holds`（带 `Idempotency-Key`）：一个分店、一个产品、1 到 20 台，以及分店当地的开始和结束时间。
   - 成功时返回 201（不带 `Location` 响应头），内容是分组 ID、时间、过期时间和暂留的设备。
   - 空闲设备不够时返回 409 `NOT_AVAILABLE`。
