@@ -2,7 +2,9 @@
 # The passwords below are throwaway development values, never used anywhere else.
 #
 # docker compose up -d --wait            SQL Server alone, for development
-# docker compose --profile app up --build  the whole app on http://localhost:8180 (APP_PORT to change)
+# docker compose --profile app up --build  the whole app on http://localhost:8180 (APP_PORT to change),
+#                                          and its traces and metrics on http://localhost:18888
+# docker compose up -d dashboard          the dashboard alone, for an API run with dotnet run
 name: rental-mimic
 
 services:
@@ -41,8 +43,23 @@ services:
       ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicDemo;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
       # Every seeded user's password.
       Seed__Password: "Demo-Rental-2026"
+      # Traces and metrics go to the dashboard.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
     ports:
       - "127.0.0.1:${APP_PORT:-8180}:8080"
+
+  # The standalone Aspire dashboard: traces, metrics and their SQL on http://localhost:18888.
+  # It receives OTLP over gRPC on 18889, and on 127.0.0.1:4317 from an API run on the host
+  # (OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317). It keeps everything in memory, and
+  # asks for no sign-in: it listens on this machine only.
+  dashboard:
+    profiles: [app]
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
+    environment:
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:18888:18888"
+      - "127.0.0.1:4317:18889"
 
 volumes:
   sqlserver-data:

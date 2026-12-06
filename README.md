@@ -40,6 +40,8 @@ docker compose --profile app up --build
 
 This builds one image holding the API and the UI, starts it with SQL Server, applies the migrations and seeds the made-up company. Once the log says the app is listening, open http://localhost:8180 (set `APP_PORT` to use another port). Every seeded user's password is `Seed__Password` in [`compose.yaml`](compose.yaml). The data lives in its own database, `RentalMimicDemo`, beside the development one; `docker compose --profile app down -v` deletes both.
 
+The API's traces and metrics, with the SQL each request sent, are in the Aspire dashboard on http://localhost:18888.
+
 ## Run it for development
 
 From the repository root, each long-running command in its own terminal:
@@ -50,6 +52,8 @@ docker compose up -d --wait                                      # SQL Server on
 (cd backend && dotnet run --project src/RentalMimic.Api)          # API on http://localhost:5180
 (cd frontend && pnpm install && pnpm dev)                         # UI on http://localhost:5173
 ```
+
+To see the development API's traces too, start the dashboard with `docker compose up -d dashboard` and run the API with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`.
 
 Sign in with any of the seeded users. In development they all share the password `Seed:Password` in [`appsettings.Development.json`](backend/src/RentalMimic.Api/appsettings.Development.json).
 

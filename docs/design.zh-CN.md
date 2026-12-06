@@ -90,7 +90,7 @@ flowchart LR
 | 认证 | ASP.NET Core Identity，Cookie 认证 | 角色加分店范围，基于资源的授权 |
 | API 契约 | 内置的 OpenAPI 文档生成；开发环境用 Scalar 界面 | 文档在构建时生成并提交到仓库 |
 | 校验 | FluentValidation；错误以 ProblemDetails 返回 | |
-| 日志 | 内置日志；M6 加 OpenTelemetry | |
+| 日志 | 内置日志；M6 加 OpenTelemetry 链路追踪与指标 | 配置了端点时经 OTLP 发出；本地用 Aspire dashboard 查看 |
 | 前端 | React 19、TypeScript、Vite、pnpm、Node 24 | |
 | UI 组件库 | Ant Design | 表格、表单和日期选择器很适合后台界面 |
 | 服务端数据 | TanStack Query | 由 orval 根据 OpenAPI 文档生成 hooks 和类型 |
@@ -667,6 +667,9 @@ stateDiagram-v2
   - 主流程使用奥克兰在该租期内有空闲的任意一种装载机，出租时用小写输入分配到的编号。内容安全策略拦截了任何东西，测试就失败。
 - 更大的种子数据，约 10,000 台设备和 100,000 条占用，用来检查查询计划和索引。结果写进本设计文档。
 - 用 OpenTelemetry 采集 API 请求和 SQL 的链路追踪与指标，在本地用独立的 Aspire dashboard 容器查看。
+  - `/api` 下除健康检查外的每个请求都有链路追踪，它发出的每条 SQL 命令是一个子 span，带命令文本；作为参数发送的值不在其中。后台任务（释放过期的暂留、删除旧的幂等记录）每运行一次也是一个 span，其 SQL 在它下面。指标有请求耗时、SQL 命令耗时和运行时自身的指标。
+  - 只有设置了 `OTEL_EXPORTER_OTLP_ENDPOINT` 时，它们才连同日志一起经 OTLP 发出进程。Compose 为应用设置它，指向旁边的 dashboard（`http://localhost:18888`）；dashboard 还在 `127.0.0.1:4317` 上接收用 `dotnet run` 启动的 API 的数据。dashboard 把数据都放在内存里，也不要求登录，所以只在本机监听。端到端测试关掉导出。
+  - 有一个测试用内存导出器接住 span 和指标：请求有自己的服务端 span，其下是它的 SQL 命令；健康检查和 SPA 的文件没有 span。在 CI 中，镜像任务读取 dashboard 的 API，检查它那个已登录的请求连同其 SQL 已经到达。
 - 一轮安全检查：Cookie 属性、登录限流、安全响应头、依赖审计。规则见授权一节。CI 列出有漏洞的 NuGet 包（包括间接依赖），并运行 `pnpm audit`；中等及以上的 npm 安全公告会让 CI 失败，低级别的记入里程碑报告。
 - 带截图和简短演示脚本的 README。
 
