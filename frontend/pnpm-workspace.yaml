@@ -1,3 +1,8 @@
 # Only install package versions that have been public for at least 7 days,
 # so a freshly published (possibly compromised) release is never picked up.
 minimumReleaseAge: 10080
+
+# Dependency install scripts stay off unless listed here as true. esbuild's script only
+# checks for its platform binary, which pnpm installs as an optional dependency anyway.
+allowBuilds:
+  esbuild: false
