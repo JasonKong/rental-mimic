@@ -172,7 +172,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
 | 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
 
-The frontend has one error handler: it maps `errors` onto form fields and shows the rest as messages.
+The frontend has one error handler: it maps `errors` onto form fields and shows the rest as notifications. A 401 `UNAUTHENTICATED` sends the user to sign in, and back to the page they were on afterwards.
 
 ### Concurrency
 
@@ -213,7 +213,7 @@ Lists take `page` (from 1) and `pageSize` (1 to 100, default 20); values out of 
 
 - Unit tests cover pure logic with table-driven cases, plus property tests for pricing.
 - Integration tests run the real API (`WebApplicationFactory`) against SQL Server in Testcontainers: one container per test run, migrations applied once, Respawn clearing data between tests. Every endpoint has a success test and tests for its authorization failures.
-- Frontend component tests use MSW for API responses.
+- Frontend component tests use MSW for API responses. A request with no handler, and any `console.error` (React and Ant Design report misuse and deprecated props there), fail the test.
 - End-to-end tests run Playwright against the whole stack (M6).
 - A test that depends on the current time sets it.
 

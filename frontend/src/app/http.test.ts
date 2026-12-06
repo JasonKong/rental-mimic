@@ -24,7 +24,7 @@ describe('apiFetch', () => {
 
     expect(body).toEqual({ status: 'ok' });
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/health');
+    expect(String(url)).toBe(new URL('/api/health', window.location.href).toString());
     expect(init?.credentials).toBe('same-origin');
     expect(new Headers(init?.headers).get('Accept')).toContain('application/problem+json');
   });

@@ -172,7 +172,7 @@ rental-mimic/
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
 | 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
 
-前端只有一个统一的错误处理器：把 `errors` 映射到表单字段上，其余的以消息提示显示。
+前端只有一个统一的错误处理器：把 `errors` 映射到表单字段上，其余的以通知显示。遇到 401 `UNAUTHENTICATED` 时，用户会被带到登录页，登录后回到原来的页面。
 
 ### 并发
 
@@ -213,7 +213,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 - 单元测试用表格驱动的用例覆盖纯逻辑，计价另外有基于性质的测试（property test）。
 - 集成测试把真实的 API（`WebApplicationFactory`）跑在 Testcontainers 启动的 SQL Server 上：每次测试运行一个容器，迁移只执行一次，测试之间用 Respawn 清空数据。每个端点都有一个成功用例，以及它的授权失败用例。
-- 前端组件测试用 MSW 模拟 API 响应。
+- 前端组件测试用 MSW 模拟 API 响应。没有对应 handler 的请求，以及任何 `console.error`（React 和 Ant Design 会在这里报告误用和已弃用的属性），都会让测试失败。
 - 端到端测试用 Playwright 跑整套系统（M6）。
 - 依赖当前时间的测试要自己设定时间。
 
