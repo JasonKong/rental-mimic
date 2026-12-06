@@ -1,0 +1,160 @@
+import type {
+  Money,
+  OrderEventResponse,
+  OrderResponse,
+  OrderSummary,
+  OrderUnit,
+} from '../../api/model';
+import { auckland, harbourBuilders } from '../../test/fixtures';
+
+export const nzd = (amount: string): Money => ({ amount, currency: 'NZD' });
+
+function unit(assetId: number, assetTag: string): OrderUnit {
+  return {
+    assetId,
+    assetTag,
+    assetStatus: 'InService',
+    pickedUpAt: null,
+    returnedAt: null,
+    returnCondition: null,
+    returnNote: null,
+  };
+}
+
+/** Two mini excavators at Auckland for Harbour Builders, reserved, Tuesday to Thursday. */
+export const reservedOrder: OrderResponse = {
+  id: 500,
+  number: 'AKL01-000123',
+  status: 'Reserved',
+  branch: {
+    id: auckland.id,
+    code: auckland.code,
+    name: auckland.name,
+    timeZoneId: auckland.timeZoneId,
+  },
+  customer: {
+    id: harbourBuilders.id,
+    code: harbourBuilders.code,
+    name: harbourBuilders.name,
+    type: harbourBuilders.type,
+  },
+  pickupAt: '2027-03-02T08:00:00+13:00',
+  returnAt: '2027-03-04T17:00:00+13:00',
+  actualPickupAt: null,
+  actualReturnAt: null,
+  quoteValidUntil: '2027-03-15',
+  priceList: { id: 3, name: 'North 2026', validFrom: '2026-01-01' },
+  currency: 'NZD',
+  discountPercent: 12.5,
+  taxRate: 0.15,
+  lines: [
+    {
+      id: 900,
+      productId: 50,
+      sku: 'EXC-17',
+      productName: 'Mini excavator',
+      quantity: 2,
+      rates: {
+        halfDayRate: null,
+        dayRate: nzd('168.00'),
+        weekRate: nzd('672.00'),
+        monthRate: nzd('2016.00'),
+        minimumCharge: nzd('0.00'),
+      },
+      isHalfDay: false,
+      chargeableDays: 3,
+      units: [{ unit: 'Day', count: 3, rate: nzd('168.00'), amount: nzd('504.00') }],
+      rentalCharge: nzd('504.00'),
+      minimumChargeApplied: false,
+      gross: nzd('1008.00'),
+      discount: nzd('126.00'),
+      net: nzd('882.00'),
+      assets: [unit(70, 'EXC-0001'), unit(71, 'EXC-0002')],
+    },
+  ],
+  gross: nzd('1008.00'),
+  discount: nzd('126.00'),
+  subtotal: nzd('882.00'),
+  tax: nzd('132.30'),
+  total: nzd('1014.30'),
+  notes: 'Deliver to the site gate before 09:00.',
+  allowedActions: ['Edit', 'CheckOut', 'Cancel'],
+  createdAt: '2027-02-25T10:15:00+13:00',
+  version: 'AAAAAAAAG9E=',
+};
+
+/** The same order before it was confirmed. */
+export const quoteOrder: OrderResponse = {
+  ...reservedOrder,
+  status: 'Quote',
+  lines: reservedOrder.lines.map((line) => ({ ...line, assets: [] })),
+  allowedActions: ['Edit', 'Confirm', 'Cancel'],
+};
+
+/** The same order back on Thursday afternoon, one unit damaged. */
+export const returnedOrder: OrderResponse = {
+  ...reservedOrder,
+  status: 'Returned',
+  actualPickupAt: '2027-03-02T08:20:00+13:00',
+  actualReturnAt: '2027-03-04T15:45:00+13:00',
+  lines: reservedOrder.lines.map((line) => ({
+    ...line,
+    assets: [
+      {
+        ...unit(70, 'EXC-0001'),
+        pickedUpAt: '2027-03-02T08:20:00+13:00',
+        returnedAt: '2027-03-04T15:45:00+13:00',
+        returnCondition: 'Good',
+      },
+      {
+        ...unit(71, 'EXC-0002'),
+        assetStatus: 'UnderRepair',
+        pickedUpAt: '2027-03-02T08:20:00+13:00',
+        returnedAt: '2027-03-04T15:45:00+13:00',
+        returnCondition: 'Damaged',
+        returnNote: 'Cracked side mirror',
+      },
+    ],
+  })),
+  allowedActions: ['Close'],
+};
+
+export const reservedEvents: OrderEventResponse[] = [
+  {
+    id: 1,
+    type: 'Created',
+    fromStatus: null,
+    toStatus: 'Quote',
+    at: '2027-02-25T10:15:00+13:00',
+    by: 3,
+    byName: 'Sam Staff',
+    data: { total: nzd('1014.30') },
+  },
+  {
+    id: 2,
+    type: 'Confirmed',
+    fromStatus: 'Quote',
+    toStatus: 'Reserved',
+    at: '2027-02-26T09:00:00+13:00',
+    by: 3,
+    byName: 'Sam Staff',
+    data: { total: nzd('1014.30'), units: ['EXC-0001', 'EXC-0002'] },
+  },
+];
+
+export function orderSummaryOf(order: OrderResponse): OrderSummary {
+  return {
+    id: order.id,
+    number: order.number,
+    status: order.status,
+    branchId: order.branch.id,
+    branchCode: order.branch.code,
+    customerId: order.customer.id,
+    customerCode: order.customer.code,
+    customerName: order.customer.name,
+    pickupAt: order.pickupAt,
+    returnAt: order.returnAt,
+    quoteValidUntil: order.quoteValidUntil,
+    total: order.total,
+  };
+}

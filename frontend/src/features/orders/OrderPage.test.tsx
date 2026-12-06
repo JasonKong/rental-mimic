@@ -1,0 +1,281 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { OrderResponse } from '../../api/model';
+import { aucklandStaff } from '../../test/fixtures';
+import { renderApp } from '../../test/renderApp';
+import { problem, server, signedInAs } from '../../test/server';
+import { quoteOrder, reservedEvents, reservedOrder, returnedOrder } from './orderTestData';
+
+const path = `/orders/${reservedOrder.id}`;
+
+/** GET /api/orders/500 answers with whatever `current` holds at the time, and counts the reads. */
+function serveOrder(order: OrderResponse = reservedOrder) {
+  const current = { order, reads: 0 };
+  server.use(
+    signedInAs(aucklandStaff),
+    http.get(`/api/orders/${reservedOrder.id}`, () => {
+      current.reads += 1;
+      return HttpResponse.json(current.order);
+    }),
+    http.get(`/api/orders/${reservedOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+  );
+  return current;
+}
+
+/** POST /api/orders/500/<action> records what it is sent and answers with `next`. */
+function acceptAction(action: string, next: OrderResponse) {
+  const sent: { body?: unknown; ifMatch?: string | null; key?: string | null } = {};
+  server.use(
+    http.post(`/api/orders/${reservedOrder.id}/${action}`, async ({ request }) => {
+      sent.ifMatch = request.headers.get('If-Match');
+      sent.key = request.headers.get('Idempotency-Key');
+      const text = await request.text();
+      sent.body = text === '' ? undefined : JSON.parse(text);
+      return HttpResponse.json(next);
+    }),
+  );
+  return sent;
+}
+
+const section = (name: string) => within(screen.getByRole('region', { name }));
+const actions = () => within(screen.getByRole('group', { name: 'Order actions' }));
+
+const actionLabels = ['Edit', 'Confirm', 'Check out', 'Check in', 'Close', 'Cancel order'];
+
+describe('order page', () => {
+  it('shows the header, the lines with their working, the units, the totals and the history', async () => {
+    serveOrder();
+
+    renderApp(path);
+
+    expect(await screen.findByRole('heading', { name: 'Order AKL01-000123' })).toBeInTheDocument();
+    expect(screen.getByText('Reserved', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CUS-00042 Harbour Builders Ltd' })).toHaveAttribute(
+      'href',
+      '/customers/42',
+    );
+    expect(screen.getByText(', 12.5% discount')).toBeInTheDocument();
+    expect(screen.getByText('AKL01 Auckland')).toBeInTheDocument();
+    expect(screen.getByText('Tue 2 Mar 2027, 8:00 am')).toBeInTheDocument();
+    expect(screen.getByText('Thu 4 Mar 2027, 5:00 pm')).toBeInTheDocument();
+    expect(screen.getByText('North 2026, from 1 Jan 2026')).toBeInTheDocument();
+    expect(screen.getByText('Deliver to the site gate before 09:00.')).toBeInTheDocument();
+    expect(screen.queryByText('Quote valid until')).not.toBeInTheDocument();
+    expect(screen.queryByText('Actual pickup')).not.toBeInTheDocument();
+
+    expect(
+      section('Lines').getByRole('cell', { name: 'EXC-17 Mini excavator' }),
+    ).toBeInTheDocument();
+    expect(section('Lines').getByRole('cell', { name: '3 days' })).toBeInTheDocument();
+    expect(section('Lines').getByRole('cell', { name: '3 × days at 168.00' })).toBeInTheDocument();
+    expect(section('Lines').getByRole('cell', { name: '882.00' })).toBeInTheDocument();
+
+    expect(section('Units').getByRole('link', { name: 'EXC-0001' })).toHaveAttribute(
+      'href',
+      '/assets/70',
+    );
+    expect(section('Units').getByRole('link', { name: 'EXC-0002' })).toBeInTheDocument();
+    expect(section('Units').getAllByText('In service')).toHaveLength(2);
+
+    expect(section('Totals').getByText('Tax at 15%')).toBeInTheDocument();
+    expect(section('Totals').getByText('NZD 132.30')).toBeInTheDocument();
+    expect(section('Totals').getByText('NZD 1014.30')).toBeInTheDocument();
+
+    const history = section('History');
+    expect(await history.findByText('Created as a quote')).toBeInTheDocument();
+    expect(history.getByText('Confirmed')).toBeInTheDocument();
+    expect(history.getAllByText('by Sam Staff')).toHaveLength(2);
+    expect(history.getByText('Thu 25 Feb 2027, 10:15 am')).toBeInTheDocument();
+    expect(history.getByText('Units EXC-0001, EXC-0002')).toBeInTheDocument();
+    expect(history.getAllByText('Total NZD 1014.30')).toHaveLength(2);
+  });
+
+  it('shows a returned order with its actual times and how each unit came back', async () => {
+    serveOrder(returnedOrder);
+
+    renderApp(path);
+
+    expect(await screen.findByText('Actual pickup')).toBeInTheDocument();
+    expect(screen.getByText('Actual return')).toBeInTheDocument();
+    expect(screen.getAllByText('Tue 2 Mar 2027, 8:20 am')).toHaveLength(3);
+    expect(screen.getAllByText('Thu 4 Mar 2027, 3:45 pm')).toHaveLength(3);
+    const units = section('Units');
+    expect(units.getByText('Good')).toBeInTheDocument();
+    expect(units.getByText('Damaged')).toBeInTheDocument();
+    expect(units.getByText('Cracked side mirror')).toBeInTheDocument();
+    expect(units.getByText('Under repair')).toBeInTheDocument();
+  });
+
+  it('says when an order on rent is overdue', async () => {
+    serveOrder({
+      ...returnedOrder,
+      status: 'OnRent',
+      returnAt: '2020-01-31T17:00:00+13:00',
+      actualReturnAt: null,
+      allowedActions: ['CheckIn'],
+    });
+
+    renderApp(path);
+
+    expect(await screen.findByText('Overdue', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(screen.getByText('On rent', { selector: '.ant-tag' })).toBeInTheDocument();
+  });
+
+  it('shows a quote with how long it is valid, and no units yet', async () => {
+    serveOrder({ ...quoteOrder, quoteValidUntil: '2020-01-31' });
+
+    renderApp(path);
+
+    expect(await screen.findByText('Quote valid until')).toBeInTheDocument();
+    expect(screen.getByText('31 Jan 2020')).toBeInTheDocument();
+    expect(screen.getByText('Expired: edit it to price it again')).toBeInTheDocument();
+    expect(
+      section('Units').getByText('Units are assigned when the quote is confirmed.'),
+    ).toBeInTheDocument();
+  });
+
+  it.each<[OrderResponse['status'], OrderResponse['allowedActions'], string[]]>([
+    ['Quote', ['Edit', 'Confirm', 'Cancel'], ['Edit', 'Confirm', 'Cancel order']],
+    ['Reserved', ['Edit', 'CheckOut', 'Cancel'], ['Edit', 'Check out', 'Cancel order']],
+    ['OnRent', ['CheckIn'], ['Check in']],
+    ['Returned', ['Close'], ['Close']],
+    ['Closed', [], []],
+    ['Cancelled', [], []],
+  ])('shows the buttons the API allows for a %s order', async (status, allowedActions, shown) => {
+    serveOrder({ ...reservedOrder, status, allowedActions });
+
+    renderApp(path);
+
+    await screen.findByRole('heading', { name: 'Order AKL01-000123' });
+    for (const label of actionLabels) {
+      if (shown.includes(label)) {
+        expect(actions().getByRole('button', { name: label })).toBeEnabled();
+      } else {
+        expect(actions().queryByRole('button', { name: label })).not.toBeInTheDocument();
+      }
+    }
+  });
+
+  it('opens the forms for edit, check out and check in', async () => {
+    serveOrder({ ...reservedOrder, allowedActions: ['Edit', 'CheckOut', 'CheckIn'] });
+
+    renderApp(path);
+
+    expect((await screen.findByRole('button', { name: 'Edit' })).closest('a')).toHaveAttribute(
+      'href',
+      `${path}/edit`,
+    );
+    expect(screen.getByRole('button', { name: 'Check out' }).closest('a')).toHaveAttribute(
+      'href',
+      `${path}/check-out`,
+    );
+    expect(screen.getByRole('button', { name: 'Check in' }).closest('a')).toHaveAttribute(
+      'href',
+      `${path}/check-in`,
+    );
+  });
+
+  it('confirms a quote with the version that was loaded and a fresh idempotency key', async () => {
+    serveOrder(quoteOrder);
+    const sent = acceptAction('confirm', { ...reservedOrder, version: 'AAAAAAAAG9I=' });
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('Order AKL01-000123 confirmed.')).toBeInTheDocument();
+    expect(sent).toMatchObject({ ifMatch: `"${quoteOrder.version}"`, body: {} });
+    expect(sent.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(screen.getByText('Reserved', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check out' })).toBeInTheDocument();
+  });
+
+  it('cancels with an optional reason', async () => {
+    serveOrder();
+    const sent = acceptAction('cancel', {
+      ...reservedOrder,
+      status: 'Cancelled',
+      allowedActions: [],
+    });
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('Its units are released for other orders.')).toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Reason (optional)'), '  Customer postponed the job ');
+    await user.click(dialog.getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByText('Order AKL01-000123 cancelled.')).toBeInTheDocument();
+    expect(sent).toMatchObject({
+      ifMatch: `"${reservedOrder.version}"`,
+      body: { reason: 'Customer postponed the job' },
+    });
+    expect(screen.getByText('Cancelled', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(
+      screen.getByText('These units were released when the order was cancelled.'),
+    ).toBeInTheDocument();
+  });
+
+  it('closes a returned order once asked, with no body', async () => {
+    serveOrder(returnedOrder);
+    const sent = acceptAction('close', { ...returnedOrder, status: 'Closed', allowedActions: [] });
+    const { user } = renderApp(path);
+
+    await screen.findByRole('heading', { name: 'Order AKL01-000123' });
+    await user.click(actions().getByRole('button', { name: 'Close' }));
+    await user.click(await screen.findByRole('button', { name: 'Close order' }));
+
+    expect(await screen.findByText('Order AKL01-000123 closed.')).toBeInTheDocument();
+    expect(sent).toMatchObject({ ifMatch: `"${returnedOrder.version}"`, body: undefined });
+    expect(screen.getByText('Closed', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(actions().queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('loads the order again when someone else changed it first', async () => {
+    const current = serveOrder(quoteOrder);
+    server.use(
+      http.post(`/api/orders/${reservedOrder.id}/confirm`, () => {
+        current.order = {
+          ...quoteOrder,
+          notes: 'Changed by someone else.',
+          version: 'AAAAAAAAG9J=',
+        };
+        return problem(412, 'STALE_VERSION', 'The order has changed since it was loaded.');
+      }),
+    );
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('Someone else changed this order.')).toBeInTheDocument();
+    expect(await screen.findByText('Changed by someone else.')).toBeInTheDocument();
+  });
+
+  it("shows the API's reason when an action is refused", async () => {
+    serveOrder(quoteOrder);
+    server.use(
+      http.post(`/api/orders/${reservedOrder.id}/confirm`, () =>
+        problem(409, 'NOT_AVAILABLE', 'Not enough units are free for this order.'),
+      ),
+    );
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+    expect(
+      await screen.findByText('Not enough units are free for this order.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled());
+  });
+
+  it('shows not found for an order out of reach', async () => {
+    server.use(
+      signedInAs(aucklandStaff),
+      http.get('/api/orders/999', () => problem(404, 'NOT_FOUND', 'The order was not found.')),
+    );
+
+    renderApp('/orders/999');
+
+    expect(await screen.findByText('Not found')).toBeInTheDocument();
+  });
+});

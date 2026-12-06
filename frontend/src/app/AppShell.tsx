@@ -3,6 +3,7 @@ import {
   CalculatorOutlined,
   CalendarOutlined,
   DollarOutlined,
+  FileTextOutlined,
   GlobalOutlined,
   HomeOutlined,
   LogoutOutlined,
@@ -18,6 +19,7 @@ import { roleLabels, useSession } from './session';
 
 const navigation: NonNullable<MenuProps['items']> = [
   { key: '/', icon: <HomeOutlined />, label: 'Home' },
+  { key: '/orders', icon: <FileTextOutlined />, label: 'Orders' },
   { key: '/branches', icon: <ShopOutlined />, label: 'Branches' },
   { key: '/regions', icon: <GlobalOutlined />, label: 'Regions' },
   { key: '/catalogue', icon: <AppstoreOutlined />, label: 'Catalogue' },
