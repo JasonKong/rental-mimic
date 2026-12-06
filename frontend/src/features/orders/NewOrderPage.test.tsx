@@ -83,6 +83,7 @@ describe('new order form', () => {
       from: '2027-03-02T08:00',
       to: '2027-03-04T17:00',
     });
+    expect(requests.orderAvailability).toEqual([]);
     const quantity = screen.getByLabelText('Quantity of line 1');
     await user.clear(quantity);
     await user.type(quantity, '3');

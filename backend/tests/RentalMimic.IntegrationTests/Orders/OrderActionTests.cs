@@ -218,6 +218,31 @@ public sealed class OrderActionTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task The_edit_forms_counts_take_the_orders_own_units_as_free()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var reserved = await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder()));
+        var quote = await CreateOrderAsync(staff, NewOrder());
+        await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder()));
+        var period = $"from={Tomorrow8}&to=2027-03-05T17:00";
+
+        var everyone = await GetAsync<AvailabilityResponse>(
+            staff, $"/api/availability?branchId={World.Auckland.Id}&productId={Mini.Id}&{period}");
+        var editing = await GetAsync<AvailabilityResponse>(staff, $"/api/orders/{reserved.Id}/availability?productId={Mini.Id}&{period}");
+        var forQuote = await GetAsync<AvailabilityResponse>(staff, $"/api/orders/{quote.Id}/availability?productId={Mini.Id}&{period}");
+        var loaders = await GetAsync<AvailabilityResponse>(staff, $"/api/orders/{reserved.Id}/availability?productId={Loader.Id}&{period}");
+        var invalid = await staff.GetAsync(
+            new Uri($"/api/orders/{reserved.Id}/availability?productId={Mini.Id}&from={Tomorrow8}&to={Tomorrow8}", UriKind.Relative), Ct);
+
+        Assert.Equal((2, 0), (everyone.InService, everyone.Free));
+        Assert.Equal((World.Auckland.Id, 2, 1), (editing.BranchId, editing.InService, editing.Free));
+        Assert.Equal([AucklandMinis[0].Id], editing.FreeAssetIds);
+        Assert.Equal(0, forQuote.Free);
+        Assert.Equal([AucklandLoader.Id], loaders.FreeAssetIds);
+        await AssertFieldError(invalid, "to");
+    }
+
+    [Fact]
     public async Task Editing_can_swap_products_and_rejects_bad_details()
     {
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);

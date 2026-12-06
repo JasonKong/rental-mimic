@@ -76,31 +76,49 @@ public static class AvailabilityQueryEndpoints
         CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
-        var branch = await BranchAsync(db, branchId, errors, ct);
-        var turnaround = await TurnaroundAsync(db, productId, errors, ct);
-        var period = branch is null ? null : Period(branch.TimeZoneId, from, to, HoldRules.MaxDays, errors);
+        var availability = await CountAsync(db, time.GetUtcNow(), new AvailabilityQuery(branchId, productId, from, to), errors, ct);
+        return availability is null ? ApiProblem.Validation(errors) : TypedResults.Ok(availability);
+    }
+
+    /// <summary>
+    /// The counts for <see cref="GetAsync"/> and <see cref="IAvailabilityService.CountAsync"/>: units
+    /// in service, and those without a conflicting live booking other than the ignored ones; null
+    /// when the query is not valid, with the reasons in <paramref name="errors"/>.
+    /// </summary>
+    internal static async Task<AvailabilityResponse?> CountAsync(
+        AppDbContext db, DateTimeOffset now, AvailabilityQuery query, Dictionary<string, string[]> errors, CancellationToken ct)
+    {
+        var branch = await BranchAsync(db, query.BranchId, errors, ct);
+        var turnaround = await TurnaroundAsync(db, query.ProductId, errors, ct);
+        var period = branch is null ? null : Period(branch.TimeZoneId, query.From, query.To, HoldRules.MaxDays, errors);
         if (errors.Count > 0 || branch is null || turnaround is null || period is null)
         {
-            return ApiProblem.Validation(errors);
+            return null;
         }
 
         var (start, end) = period.Value;
         var blockedUntil = BookingOverlap.BlockedUntil(end, turnaround.Value);
-        var conflicting = db.Bookings().Live(time.GetUtcNow()).Overlapping(start, blockedUntil);
+        var conflicting = db.Bookings().Live(now).Overlapping(start, blockedUntil);
+        var ignored = query.IgnoredBookingIds;
+        if (ignored.Count > 0)
+        {
+            conflicting = conflicting.Where(b => !ignored.Contains(b.Id));
+        }
+
         var units = await db.Assets()
-            .Where(a => a.ProductId == productId && a.BranchId == branchId && a.Status == AssetStatus.InService)
+            .Where(a => a.ProductId == query.ProductId && a.BranchId == query.BranchId && a.Status == AssetStatus.InService)
             .OrderBy(a => a.AssetTag)
             .Select(a => new { a.Id, Free = !conflicting.Any(b => b.AssetId == a.Id) })
             .ToListAsync(ct);
         var free = units.Where(u => u.Free).Select(u => u.Id).ToList();
-        return TypedResults.Ok(new AvailabilityResponse(
-            branchId,
-            productId,
+        return new AvailabilityResponse(
+            query.BranchId,
+            query.ProductId,
             BranchTime.AtBranch(start, branch.TimeZoneId),
             BranchTime.AtBranch(end, branch.TimeZoneId),
             units.Count,
             free.Count,
-            free));
+            free);
     }
 
     /// <summary>

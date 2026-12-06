@@ -42,9 +42,10 @@ async function editToReview(user: ReturnType<typeof renderApp>['user']) {
 
   expect(
     screen.getByText(
-      'The free counts leave out the units this order has. Saving gives them up and allocates again, preferring the same units.',
+      'The free counts include the units this order has. Saving gives them up and allocates again, preferring the same units.',
     ),
   ).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3 free')).toBeInTheDocument();
   const quantity = screen.getByLabelText('Quantity of line 1');
   expect(quantity).toHaveValue('2');
   await user.clear(quantity);
@@ -76,6 +77,16 @@ describe('editing an order', () => {
     expect(sent.ifMatch).toBe(`"${reservedOrder.version}"`);
     expect(sent.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(requests.holds).toEqual([]);
+    expect(requests.availability).toEqual([]);
+    expect(
+      requests.orderAvailability.map(({ orderId, params }) => [
+        orderId,
+        Object.fromEntries(params),
+      ]),
+    ).toContainEqual([
+      String(reservedOrder.id),
+      { productId: '50', from: '2027-03-02T08:00', to: '2027-03-04T17:00' },
+    ]);
     expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe(`/orders/${reservedOrder.id}`));
   });

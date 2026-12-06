@@ -19,6 +19,7 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         ("POST /orders",                    [201, 201, 403, 201, 401]),
         ("GET /orders/akl",                 [200, 200, 404, 200, 401]),
         ("GET /orders/akl/events",          [200, 200, 404, 200, 401]),
+        ("GET /orders/akl/availability",    [200, 200, 404, 200, 401]),
         ("PUT /orders/akl",                 [200, 200, 404, 200, 401]),
         ("POST /orders/akl/confirm",        [200, 200, 404, 200, 401]),
         ("POST /orders/akl/cancel",         [200, 200, 404, 200, 401]),
@@ -75,6 +76,8 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
             "POST /orders" => await SendAsync(client, HttpMethod.Post, "/api/orders", NewOrder()),
             "GET /orders/akl" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{orderId}"),
             "GET /orders/akl/events" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{orderId}/events"),
+            "GET /orders/akl/availability" => await SendAsync(
+                client, HttpMethod.Get, $"/api/orders/{orderId}/availability?productId={Mini.Id}&from={Tomorrow8}&to={Thursday17}"),
             "PUT /orders/akl" => await SendAsync(client, HttpMethod.Put, $"/api/orders/{orderId}", EditMini(2), IfMatch(order)),
             "POST /orders/akl/confirm" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/confirm", new { }, IfMatch(order)),
             "POST /orders/akl/cancel" => await SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/cancel", new { }, IfMatch(order)),

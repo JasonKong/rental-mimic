@@ -285,13 +285,14 @@ export function OrderForm({ order }: { order?: OrderResponse }) {
             <Alert
               type="info"
               showIcon
-              title="The free counts leave out the units this order has. Saving gives them up and allocates again, preferring the same units."
+              title="The free counts include the units this order has. Saving gives them up and allocates again, preferring the same units."
             />
           )}
           <OrderLinesEditor
             lines={current.lines}
             onChange={(lines) => change({ lines })}
             period={period}
+            orderId={order?.id}
           />
           <QuoteResult
             quote={quote}

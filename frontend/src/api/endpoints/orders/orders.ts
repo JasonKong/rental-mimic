@@ -22,6 +22,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AvailabilityResponse,
   BranchBoard,
   CancelOrderHeaders,
   CancelOrderRequest,
@@ -35,6 +36,7 @@ import type {
   CreateOrderHeaders,
   CreateOrderRequest,
   GetBranchBoardParams,
+  GetOrderAvailabilityParams,
   HttpValidationProblemDetails,
   ListOrdersParams,
   OrderEventResponse,
@@ -757,6 +759,158 @@ export function useListOrderEvents<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getListOrderEventsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetOrderAvailabilityUrl = (id: number, params: GetOrderAvailabilityParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/orders/${id}/availability?${stringifiedParams}`
+    : `/api/orders/${id}/availability`;
+};
+
+export const getOrderAvailability = async (
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AvailabilityResponse> => {
+  return apiFetch<AvailabilityResponse>(getGetOrderAvailabilityUrl(id, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderAvailabilityQueryKey = (
+  id: number,
+  params?: GetOrderAvailabilityParams,
+) => {
+  return [`/api/orders/${id}/availability`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetOrderAvailabilityQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderAvailability>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderAvailabilityQueryKey(id, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderAvailability>>> = ({ signal }) =>
+    getOrderAvailability(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderAvailabilityQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrderAvailability>>
+>;
+export type GetOrderAvailabilityQueryError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+
+export function useGetOrderAvailability<
+  TData = Awaited<ReturnType<typeof getOrderAvailability>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderAvailability>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderAvailability>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderAvailability<
+  TData = Awaited<ReturnType<typeof getOrderAvailability>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderAvailability>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderAvailability>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderAvailability<
+  TData = Awaited<ReturnType<typeof getOrderAvailability>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderAvailability<
+  TData = Awaited<ReturnType<typeof getOrderAvailability>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: GetOrderAvailabilityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderAvailabilityQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

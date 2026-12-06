@@ -22,6 +22,16 @@ public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity
     public int? OrderLineId { get; init; }
 }
 
+/// <summary>One product at one branch over a branch-local period, as <c>GET /api/availability</c> asks for it.</summary>
+public sealed record AvailabilityQuery(int BranchId, int ProductId, DateTime From, DateTime To)
+{
+    /// <summary>
+    /// Bookings to count as released, such as an order's own while it is edited: saving the edit
+    /// gives them up and allocates again.
+    /// </summary>
+    public IReadOnlyCollection<int> IgnoredBookingIds { get; init; } = [];
+}
+
 /// <summary>Chosen assets blocked for maintenance over a period given as instants.</summary>
 public sealed record BlockRequest(IReadOnlyList<int> AssetIds, DateTimeOffset StartAt, DateTimeOffset EndAt, string Note);
 
@@ -73,6 +83,13 @@ public interface IAvailabilityService
     /// that conflicts.
     /// </summary>
     Task<BlockResult> BlockAsync(BlockRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// Units in service and units free for <paramref name="query"/>, as <c>GET /api/availability</c>
+    /// counts them; null when the branch, the product or the period is not valid, with the reasons
+    /// added to <paramref name="errors"/> by field.
+    /// </summary>
+    Task<AvailabilityResponse?> CountAsync(AvailabilityQuery query, Dictionary<string, string[]> errors, CancellationToken ct);
 
     /// <summary>Releases the active bookings of a group; returns how many.</summary>
     Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
@@ -259,6 +276,9 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
                 [.. bookings.OrderBy(b => b.asset.AssetTag, StringComparer.Ordinal)
                     .Select(b => new AllocatedAsset(b.asset.Id, b.asset.AssetTag, b.booking.Id))]);
         });
+
+    public Task<AvailabilityResponse?> CountAsync(AvailabilityQuery query, Dictionary<string, string[]> errors, CancellationToken ct) =>
+        AvailabilityQueryEndpoints.CountAsync(db, time.GetUtcNow(), query, errors, ct);
 
     public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct) =>
         ReleaseWhereAsync(db.Bookings().Where(b => b.GroupId == groupId), ct);

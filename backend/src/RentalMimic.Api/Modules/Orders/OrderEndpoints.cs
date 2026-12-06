@@ -38,6 +38,9 @@ public static class OrderEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         orders.MapGet("/{id:int}", GetAsync).WithName("GetOrder").WritesETag().ProducesProblem(StatusCodes.Status404NotFound);
         orders.MapGet("/{id:int}/events", ListEventsAsync).WithName("ListOrderEvents").ProducesProblem(StatusCodes.Status404NotFound);
+        orders.MapGet("/{id:int}/availability", GetAvailabilityAsync)
+            .WithName("GetOrderAvailability")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return api;
     }
@@ -247,6 +250,37 @@ public static class OrderEndpoints
             e.Event.By,
             e.DisplayName,
             e.Event.Data is { } data ? OrderJson.Read<OrderEventData>(data) : null)).ToList());
+    }
+
+    /// <summary>
+    /// Units in service and units free for one product at the order's branch, as
+    /// <c>GET /api/availability</c> counts them, with the order's own units counted as free: saving
+    /// an edit gives them up and allocates again, preferring the same units. The edit form shows these.
+    /// </summary>
+    private static async Task<Results<Ok<AvailabilityResponse>, ValidationProblem, ProblemHttpResult>> GetAvailabilityAsync(
+        int id,
+        [Description("The product.")] int productId,
+        [Description("The start, in the branch's local time without an offset, such as 2027-03-01T08:00.")] DateTime from,
+        [Description("The end, in the branch's local time without an offset.")] DateTime to,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IAuthorizationService authorization,
+        ClaimsPrincipal user,
+        CancellationToken ct)
+    {
+        if (await OrderViews.LoadAsync(db, id, authorization, user, ct, tracked: false) is not var (order, branch))
+        {
+            return NotFound();
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        var query = new AvailabilityQuery(branch.Id, productId, from, to)
+        {
+            IgnoredBookingIds = [.. order.Lines.SelectMany(l => l.Assets).Select(a => a.BookingId)],
+        };
+        return await availability.CountAsync(query, errors, ct) is { } counts
+            ? TypedResults.Ok(counts)
+            : ApiProblem.Validation(errors);
     }
 
     internal static ProblemHttpResult NotFound() => ApiProblem.NotFound("The order");
