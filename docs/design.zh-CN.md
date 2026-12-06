@@ -156,7 +156,7 @@ rental-mimic/
 
 | 状态码 | `code` | 何时出现 |
 | --- | --- | --- |
-| 400 | `BAD_REQUEST` | 请求无法读取：JSON 格式错误、缺少字段、契约不允许 `null` 的地方出现了 `null`、未知的枚举名，或查询参数类型不对 |
+| 400 | `BAD_REQUEST` | 请求无法读取：JSON 格式错误、缺少字段、契约不允许 `null` 的地方出现了 `null`、未知的枚举名，查询参数类型不对，或 `Idempotency-Key` 不是 1 到 100 个可见 ASCII 字符 |
 | 400 | `VALIDATION_FAILED` | 字段错误放在 `errors` 里，按 camelCase 字段路径分组 |
 | 401 | `UNAUTHENTICATED` | 没有有效的登录会话 |
 | 401 | `INVALID_CREDENTIALS` | 登录失败：邮箱不存在、密码错误或账户被锁定，三者的回应完全相同 |
@@ -165,11 +165,11 @@ rental-mimic/
 | 405 | `METHOD_NOT_ALLOWED` | 路由存在，但不支持这个方法 |
 | 409 | `NOT_AVAILABLE` | 所请求的时间段内空闲设备不够 |
 | 409 | `INVALID_TRANSITION` | 订单或设备的当前状态不允许这个操作 |
-| 409 | `CONFLICT` | 这个修改与其他记录冲突：分类下仍有子分类或产品，或者两个修改同时作用于同一批记录 |
+| 409 | `CONFLICT` | 这个修改与其他记录冲突：分类下仍有子分类或产品，两个修改同时作用于同一批记录，或者同一个 `Idempotency-Key` 的上一个请求还没执行完 |
 | 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致，或者别人的保存抢先了一步 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体不是 JSON |
 | 422 | `NO_PRICE` | 适用的价格表里没有这个产品的租金标准 |
-| 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 key 配了不同的请求内容 |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 `Idempotency-Key` 配了不同的请求：方法、路径、查询参数或请求体不同 |
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
 | 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
 
@@ -181,7 +181,14 @@ rental-mimic/
 
 ### 幂等
 
-创建占用、创建订单、或推进订单状态的请求，都接受 `Idempotency-Key` 请求头。key、请求内容的哈希和响应存进 `IdempotencyRecords`，在（用户，key）上建唯一索引。重复的请求直接返回保存的响应；同一个 key 配不同的请求内容返回 422。记录保留 24 小时。这个机制在 M3 以端点过滤器的形式实现一次，M5 复用。
+创建占用、创建订单、或推进订单状态的请求，都接受可选的 `Idempotency-Key` 请求头：1 到 100 个可见 ASCII 字符，按原样精确比较。这个机制在 M3 以端点过滤器（`WithIdempotency<TRequest>()`）的形式实现一次，M5 复用。
+
+- 过滤器在校验之后运行，所以没通过校验的请求不会占用它的 key。不带这个请求头的请求照常执行。
+- 用方法、路径、查询参数和请求体的 SHA-256 哈希来识别一个请求。请求体按端点读到的内容计算哈希，所以 JSON 的排版不影响结果。
+- 第一个请求在执行前先插入记录来占住 key；两个同时到达的请求由（用户，key）上的唯一索引决定谁先。key 只属于发送它的用户。
+- 同一个请求重复发送时，不再执行，直接返回保存的状态码、内容类型和响应体，并带上 `Idempotent-Replayed: true` 响应头。其他响应头不保存。同一个 key 配不同的请求返回 422 `IDEMPOTENCY_KEY_REUSED`；第一个请求还在执行时的重复请求返回 409 `CONFLICT`。
+- 500 以下的响应（包括客户端错误）都会保存。5xx 或异常会删除记录，这样可以用同一个 key 重新发送请求。如果一个 key 的请求执行超过一分钟，就认为它已被放弃（服务器在请求中途停了），可以重新占用。
+- 记录保留 24 小时。一个后台服务每小时删除过期的记录。
 
 ### 授权
 
@@ -340,7 +347,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 | 表 | 列 |
 | --- | --- |
 | Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放是占用唯一的一种更新） |
-| IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode, ResponseBody, CreatedAt |
+| IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode（请求执行期间为 0）, ContentType, ResponseBody, CreatedAt |
 
 同一个请求创建的占用共用一个 `GroupId`，它是按时间排序的 GUID。索引：`Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`，并以 `Status = 'Active'` 过滤；查询里的状态要写成字面量，因为参数无法匹配过滤索引。另一个按 `ExpiresAt` 的过滤索引用来找出已过期的有效暂留。检查约束保证 `EndAt > StartAt`、`BlockedUntil >= EndAt`，并且只有暂留、且所有暂留都设置了 `ExpiresAt`。
 

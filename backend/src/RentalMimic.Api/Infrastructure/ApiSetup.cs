@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
+using RentalMimic.Api.Infrastructure.Idempotency;
 using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
 
@@ -31,6 +32,7 @@ public static class ApiSetup
         services.AddData(configuration);
         services.AddAuth(environment);
         services.AddApiDocument();
+        services.AddIdempotency();
         return services;
     }
 }
