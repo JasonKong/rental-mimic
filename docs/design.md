@@ -553,12 +553,17 @@ Central and South use the default list. A product's day rate follows from its su
 
 | Table | Columns |
 | --- | --- |
-| Orders | Id, Number, BranchId, CustomerId, Status, PickupAt, ReturnAt, ActualPickupAt, ActualReturnAt, QuoteValidUntil, Currency, Subtotal, Discount, Tax, Total, Notes, RowVersion, audit columns |
-| OrderLines | Id, OrderId, ProductId, Quantity, RatesSnapshot (JSON), ChargeableDays, Breakdown (JSON), Gross, Discount, Net |
-| OrderLineAssets | OrderLineId, AssetId, BookingId, PickedUpAt, ReturnedAt, ReturnCondition |
+| Orders | Id, Number, BranchId, CustomerId, Status, PickupAt, ReturnAt, PickupDate, ReturnDate, ActualPickupAt, ActualReturnAt, QuoteValidUntil, PriceListId, Currency, DiscountPercent, TaxRate, Gross, Discount, Subtotal, Tax, Total, Notes, RowVersion, audit columns |
+| OrderLines | Id, OrderId, ProductId, Quantity, RatesSnapshot (JSON), IsHalfDay, ChargeableDays, Breakdown (JSON), Gross, Discount, Net |
+| OrderLineAssets | Id, OrderLineId, AssetId, BookingId, PickedUpAt, ReturnedAt, ReturnCondition, ReturnNote |
 | OrderEvents | Id, OrderId, Type, FromStatus, ToStatus, At, By, Data (JSON); insert only |
 
-Order numbers come from a SQL Server `SEQUENCE` and are formatted as `<BranchCode>-<000000>`.
+Order numbers come from a SQL Server `SEQUENCE` and are formatted as `<BranchCode>-<000000>`; a number taken by a transaction that rolls back is not used again, so numbers can have gaps.
+
+- `PickupDate` and `ReturnDate` are the branch-local dates of the planned times, for the order list's filters and the branch board.
+- An order keeps what it was last priced with: the price list, the customer's discount and the region's tax rate, and each line's rates. Check-in prices the actual period from these.
+- Check constraints hold the rules the database can see: the status names; actual times only in the statuses that record them, with the return after the pickup; totals that add up; quantities of 1 to 20; one line per product; JSON where JSON is stored; a returned unit with its condition.
+- Events are insert only: saving a change to an event, or its removal, throws before anything reaches the database.
 
 **State machine**
 

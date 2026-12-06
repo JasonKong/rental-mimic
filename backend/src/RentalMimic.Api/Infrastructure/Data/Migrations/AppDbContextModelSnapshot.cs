@@ -22,6 +22,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("OrderNumbers");
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<int>", b =>
                 {
                     b.Property<int>("Id")
@@ -845,6 +847,302 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("ActualPickupAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ActualReturnAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTimeOffset>("PickupAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("PickupDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PriceListId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("QuoteValidUntil")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("ReturnAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("ReturnDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("PriceListId");
+
+                    b.HasIndex("CustomerId", "PickupDate");
+
+                    b.HasIndex("BranchId", "Status", "PickupDate");
+
+                    b.HasIndex("BranchId", "Status", "ReturnDate");
+
+                    b.ToTable("Orders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_Actuals", "(([Status] IN ('OnRent', 'Returned', 'Closed') AND [ActualPickupAt] IS NOT NULL) OR ([Status] NOT IN ('OnRent', 'Returned', 'Closed') AND [ActualPickupAt] IS NULL)) AND (([Status] IN ('Returned', 'Closed') AND [ActualReturnAt] IS NOT NULL AND [ActualReturnAt] > [ActualPickupAt]) OR ([Status] NOT IN ('Returned', 'Closed') AND [ActualReturnAt] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Orders_Period", "[ReturnAt] > [PickupAt] AND [ReturnDate] >= [PickupDate]");
+
+                            t.HasCheckConstraint("CK_Orders_Rates", "[DiscountPercent] >= 0 AND [DiscountPercent] <= 100 AND [TaxRate] >= 0");
+
+                            t.HasCheckConstraint("CK_Orders_Status", "[Status] IN ('Quote', 'Reserved', 'OnRent', 'Returned', 'Closed', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_Orders_Totals", "[Gross] >= 0 AND [Discount] >= 0 AND [Discount] <= [Gross] AND [Tax] >= 0 AND [Subtotal] = [Gross] - [Discount] AND [Total] = [Subtotal] + [Tax]");
+                        });
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("By")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Data")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("By");
+
+                    b.HasIndex("OrderId", "At");
+
+                    b.ToTable("OrderEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderEvents_Data", "[Data] IS NULL OR ISJSON([Data]) = 1");
+
+                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Breakdown")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ChargeableDays")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<bool>("IsHalfDay")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RatesSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("OrderId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("OrderLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLines_Amounts", "[Gross] >= 0 AND [Discount] >= 0 AND [Discount] <= [Gross] AND [Net] = [Gross] - [Discount]");
+
+                            t.HasCheckConstraint("CK_OrderLines_Json", "ISJSON([RatesSnapshot]) = 1 AND ISJSON([Breakdown]) = 1");
+
+                            t.HasCheckConstraint("CK_OrderLines_Quantity", "[Quantity] BETWEEN 1 AND 20");
+
+                            t.HasCheckConstraint("CK_OrderLines_Time", "([IsHalfDay] = 1 AND [ChargeableDays] = 0) OR ([IsHalfDay] = 0 AND [ChargeableDays] >= 1)");
+                        });
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderLineAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderLineId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("PickedUpAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ReturnCondition")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ReturnNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("ReturnedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderLineId", "AssetId")
+                        .IsUnique();
+
+                    b.ToTable("OrderLineAssets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLineAssets_Condition", "[ReturnCondition] IN ('Good', 'Damaged')");
+
+                            t.HasCheckConstraint("CK_OrderLineAssets_Return", "([ReturnedAt] IS NULL AND [ReturnCondition] IS NULL) OR ([ReturnedAt] IS NOT NULL AND [PickedUpAt] IS NOT NULL AND [ReturnedAt] > [PickedUpAt] AND [ReturnCondition] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>
                 {
                     b.Property<int>("Id")
@@ -1098,6 +1396,78 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Branches.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Pricing.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderEvent", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("By")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderLine", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderLineAsset", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Availability.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Orders.OrderLine", null)
+                        .WithMany("Assets")
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>
                 {
                     b.HasOne("RentalMimic.Api.Modules.Branches.Region", "Region")
@@ -1140,6 +1510,16 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderLine", b =>
+                {
+                    b.Navigation("Assets");
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>
