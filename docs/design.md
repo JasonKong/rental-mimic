@@ -2,7 +2,7 @@
 
 Updated 2026-12-06 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches) and M2 (catalogue) are built; see their delivery reports for [M1](reports/M1.md) and [M2](reports/M2.md). M3 (availability) is next.
+Status: M1 (foundations and branches), M2 (catalogue) and M3 (availability) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md) and [M3](reports/M3.md). M4 (customers and pricing) is next.
 
 ## Overview
 
@@ -403,10 +403,12 @@ The queries are open to every signed-in user. A unit counts as free for a period
 
 **UI**
 
-- Availability search: branch, a date-time range in branch time, and a category or text; results show free and total counts, with "check nearby branches" when nothing is free.
-- Product calendar: a month grid with each day coloured by the free count.
-- Timeline: one row per asset and one bar per booking (hold, order, maintenance, with turnaround shaded) for one product at one branch over one or two weeks.
-- A maintenance block dialog for managers.
+Three views under Availability, switched at the top of each; the calendar and the timeline keep the branch and the product. Everything chosen is kept in the URL, and branch-local times are entered as the API takes them.
+
+- Availability search: branch, a date-time range in branch time, and a category or text; a top-level category includes its subcategories. Results show free and total counts, coloured by whether all, some or none are free, with links to the product's calendar and timeline, and "check nearby branches" when nothing is free. It starts at the user's home branch, tomorrow from 08:00 to 17:00.
+- Product calendar: a month grid, Monday first, with each day coloured by the units free for all of its opening hours and showing those hours or the reason it is closed. A day opens the timeline from that day.
+- Timeline: one row per asset and one bar per booking (hold, order, maintenance, with turnaround shaded) for one product at one branch over one or two weeks. Each day is placed by its own midnight at the branch, so the 23- and 25-hour days when daylight saving changes are drawn to scale. A bar's label gives its kind, times, turnaround and expiry.
+- A maintenance block dialog for admins and the branch's region manager, opened from the timeline, where they can also remove a block from its bar after a confirmation. The dialog sends an `Idempotency-Key`: it keeps the key to send again after a lost answer, and takes a new one once the API has answered, so a corrected request is not refused as a reused key.
 
 **Tests**
 

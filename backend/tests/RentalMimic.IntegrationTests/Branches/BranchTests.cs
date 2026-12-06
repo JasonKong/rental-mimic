@@ -125,6 +125,26 @@ public sealed class BranchTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task Of_20_parallel_creates_with_one_code_exactly_one_succeeds_and_the_rest_are_field_errors()
+    {
+        var world = await Api.CreateWorldAsync();
+        using var client = await SignedInClientAsync(TestData.AdminEmail);
+
+        // Requests that pass the duplicate check together reach the unique index, which stops all
+        // but one; the API answers those with the same field error as the check.
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(_ => client.SendJsonAsync(HttpMethod.Post, "/api/branches", NewBranch(world.North.Id))));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        foreach (var response in responses.Where(r => r.StatusCode != HttpStatusCode.Created))
+        {
+            await AssertFieldError(response, "code");
+        }
+
+        Assert.Equal(1, await Api.QueryAsync(db => db.Set<Branch>().CountAsync(b => b.Code == "WHG01", Ct)));
+    }
+
+    [Fact]
     public async Task A_region_that_does_not_exist_is_a_field_error()
     {
         var world = await Api.CreateWorldAsync();
