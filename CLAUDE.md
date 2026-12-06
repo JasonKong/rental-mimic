@@ -16,7 +16,9 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | repo root | `docker compose up -d --wait` | Start SQL Server on `127.0.0.1:51433` |
 | repo root | `docker compose down` | Stop it; add `-v` to delete its data |
 | `backend/` | `dotnet build` | Build the solution |
-| `backend/` | `dotnet test` | All backend tests |
+| `backend/` | `dotnet test` | All backend tests; the integration tests start their own SQL Server container, so Docker must be running |
+| `backend/` | `dotnet tool restore` | Install the local tools (`dotnet-ef`) from `dotnet-tools.json` |
+| `backend/` | `dotnet ef migrations add <Name> --project src/RentalMimic.Api --output-dir Infrastructure/Data/Migrations` | Add a migration; Development applies it on start |
 | `backend/` | `dotnet run --project src/RentalMimic.Api` | The API on `http://localhost:5180` |
 | `frontend/` | `pnpm install` | Install dependencies |
 | `frontend/` | `pnpm dev` | Vite on `http://localhost:5173`, with `/api` proxied to the API |

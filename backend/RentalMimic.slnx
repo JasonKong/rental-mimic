@@ -4,5 +4,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RentalMimic.IntegrationTests/RentalMimic.IntegrationTests.csproj" />
+    <Project Path="tests/RentalMimic.UnitTests/RentalMimic.UnitTests.csproj" />
   </Folder>
 </Solution>
