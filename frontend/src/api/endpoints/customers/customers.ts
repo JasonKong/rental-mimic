@@ -117,7 +117,7 @@ export const getListCustomersQueryKey = (params?: ListCustomersParams) => {
 
 export const getListCustomersQueryOptions = <
   TData = Awaited<ReturnType<typeof listCustomers>>,
-  TError = ErrorType<ProblemDetails>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
 >(
   params?: ListCustomersParams,
   options?: {
@@ -140,11 +140,11 @@ export const getListCustomersQueryOptions = <
 };
 
 export type ListCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomers>>>;
-export type ListCustomersQueryError = ErrorType<ProblemDetails>;
+export type ListCustomersQueryError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
 
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
-  TError = ErrorType<ProblemDetails>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
 >(
   params: undefined | ListCustomersParams,
   options: {
@@ -163,7 +163,7 @@ export function useListCustomers<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
-  TError = ErrorType<ProblemDetails>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
 >(
   params?: ListCustomersParams,
   options?: {
@@ -182,7 +182,7 @@ export function useListCustomers<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
-  TError = ErrorType<ProblemDetails>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
 >(
   params?: ListCustomersParams,
   options?: {
@@ -193,7 +193,7 @@ export function useListCustomers<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
-  TError = ErrorType<ProblemDetails>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
 >(
   params?: ListCustomersParams,
   options?: {

@@ -5,6 +5,7 @@ import {
   HomeOutlined,
   LogoutOutlined,
   ShopOutlined,
+  TeamOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,7 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/catalogue', icon: <AppstoreOutlined />, label: 'Catalogue' },
   { key: '/assets', icon: <ToolOutlined />, label: 'Assets' },
   { key: '/availability', icon: <CalendarOutlined />, label: 'Availability' },
+  { key: '/customers', icon: <TeamOutlined />, label: 'Customers' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */

@@ -501,7 +501,7 @@ Each line has its own chargeable time, because only a product with a half-day ra
 
 **API**
 
-- `GET /api/customers?q&type&active&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT` with `If-Match`. `q` matches part of the code, name, email or phone; the list is ordered by name.
+- `GET /api/customers?q&type&active&sort&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT` with `If-Match`. `q` matches part of the code, name, email or phone; `sort` is `name` (the default), `-name`, `code` or `-code`.
 - `GET /api/price-lists` (default lists first, then by region name, newest version first), `POST`, `GET /api/price-lists/{id}`, `PUT` for the name and `ValidFrom`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`. The changes need an admin; `PUT` needs `If-Match`.
 - `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing. The request has the branch, an optional customer, `pickupAt` and `returnAt` in the branch's local time (whole minutes, at most 365 days apart), and 1 to 50 lines of a product and 1 to 20 units, each product once. The branch, customer and products must exist and be active. Every signed-in user may get a quote at any branch. The answer gives every amount as money, and the times as instants at the branch's offset.
 - `POST /api/pricing/adjust-rates`: the price list editor's "+x %". It takes a percentage from -50 to 100, in hundredths, and rates, and returns each rate × (1 + x / 100), rounded to cents half away from zero. It saves nothing and needs an admin.

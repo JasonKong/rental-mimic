@@ -501,7 +501,7 @@ cost[n] = min(cost[n - 1] + DayRate,
 
 **API**
 
-- `GET /api/customers?q&type&active&page&pageSize`、`POST`、`GET /api/customers/{id}`、带 `If-Match` 的 `PUT`。`q` 匹配代码、名称、邮箱或电话的一部分；列表按名称排序。
+- `GET /api/customers?q&type&active&sort&page&pageSize`、`POST`、`GET /api/customers/{id}`、带 `If-Match` 的 `PUT`。`q` 匹配代码、名称、邮箱或电话的一部分；`sort` 是 `name`（默认）、`-name`、`code` 或 `-code`。
 - `GET /api/price-lists`（默认价格表在前，然后按区域名称，新版本在前）、`POST`、`GET /api/price-lists/{id}`、修改名称和 `ValidFrom` 的 `PUT`，`PUT /api/price-lists/{id}/rates` 一次更新全部租金标准，`POST /api/price-lists/{id}/copy` 以更晚的 `ValidFrom` 开始一个新版本。修改需要管理员；`PUT` 需要 `If-Match`。
 - `POST /api/pricing/quote`：返回带明细的 `PriceQuote`，不保存任何数据。请求包括分店、可选的客户、按分店当地时间给出的 `pickupAt` 和 `returnAt`（整分钟，相隔最多 365 天），以及 1 到 50 行，每行一个产品和 1 到 20 台，同一产品只出现一次。分店、客户和产品必须存在并且启用。所有已登录用户都可以在任何分店获取报价。响应里所有金额都是货币对象，时间是带分店偏移的时刻。
 - `POST /api/pricing/adjust-rates`：价格表编辑器的“+x %”。它接收 -50 到 100 之间、精确到百分之一的百分比和租金标准，返回每个租金标准 × (1 + x / 100)，用 `MidpointRounding.AwayFromZero` 舍入到分。它不保存任何数据，需要管理员。

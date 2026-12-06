@@ -14,6 +14,8 @@ export type ListCustomersParams = {
   type?: CustomerType;
   /** Only active (true) or inactive (false) customers. */
   active?: boolean;
+  /** name (the default), -name, code or -code; a leading minus sorts in descending order. */
+  sort?: string;
   /** Page number, from 1. Values out of range are clamped. */
   page?: number;
   /** Items per page, 1 to 100, default 20. Values out of range are clamped. */

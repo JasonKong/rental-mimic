@@ -111,11 +111,13 @@ public sealed class UpdateCustomerRequestValidator : AbstractValidator<UpdateCus
 /// </summary>
 public static class CustomerEndpoints
 {
+    private static readonly string[] SortOptions = ["name", "-name", "code", "-code"];
+
     public static RouteGroupBuilder MapCustomers(this RouteGroupBuilder api)
     {
         var customers = api.MapGroup("/customers").WithTags("Customers");
 
-        customers.MapGet("", ListAsync).WithName("ListCustomers");
+        customers.MapGet("", ListAsync).WithName("ListCustomers").ProducesValidationProblem();
         customers.MapGet("/{id:int}", GetAsync).WithName("GetCustomer").WritesETag().ProducesProblem(StatusCodes.Status404NotFound);
         customers.MapPost("", CreateAsync)
             .WithName("CreateCustomer")
@@ -136,16 +138,26 @@ public static class CustomerEndpoints
     private static readonly Expression<Func<Customer, CustomerSummary>> ToSummary =
         c => new CustomerSummary(c.Id, c.Code, c.Name, c.Type, c.DiscountPercent, c.Email, c.Phone, c.IsActive);
 
-    /// <summary>Customers by name. <c>q</c> matches part of the code, name, email or phone.</summary>
-    private static async Task<Ok<PagedResult<CustomerSummary>>> ListAsync(
+    /// <summary>
+    /// Customers by name, or by code. <c>q</c> matches part of the code, name, email or phone.
+    /// The code follows the ID, so sorting by code sorts by ID, which stays right past CUS-99999.
+    /// </summary>
+    private static async Task<Results<Ok<PagedResult<CustomerSummary>>, ValidationProblem>> ListAsync(
         [Description("Part of a customer code, name, email or phone number; case does not matter.")] string? q,
         [Description("Only walk-in or only account customers.")] CustomerType? type,
         [Description("Only active (true) or inactive (false) customers.")] bool? active,
+        [Description("name (the default), -name, code or -code; a leading minus sorts in descending order.")] string? sort,
         [Description("Page number, from 1. Values out of range are clamped.")] int? page,
         [Description("Items per page, 1 to 100, default 20. Values out of range are clamped.")] int? pageSize,
         AppDbContext db,
         CancellationToken ct)
     {
+        var order = string.IsNullOrEmpty(sort) ? "name" : sort;
+        if (!SortOptions.Contains(order, StringComparer.Ordinal))
+        {
+            return ApiProblem.Validation("sort", "Sort by name, -name, code or -code.");
+        }
+
         var query = db.Customers().AsNoTracking();
         if (type is { } customerType)
         {
@@ -164,8 +176,15 @@ public static class CustomerEndpoints
                 c.Code.Contains(term) || c.Name.Contains(term) || c.Email!.Contains(term) || c.Phone!.Contains(term));
         }
 
+        query = order switch
+        {
+            "-name" => query.OrderByDescending(c => c.Name).ThenBy(c => c.Id),
+            "code" => query.OrderBy(c => c.Id),
+            "-code" => query.OrderByDescending(c => c.Id),
+            _ => query.OrderBy(c => c.Name).ThenBy(c => c.Id),
+        };
+
         return TypedResults.Ok(await query
-            .OrderBy(c => c.Name).ThenBy(c => c.Id)
             .Select(ToSummary)
             .ToPagedResultAsync(page, pageSize, ct));
     }
