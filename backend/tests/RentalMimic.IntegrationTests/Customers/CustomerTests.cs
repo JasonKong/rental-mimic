@@ -158,6 +158,34 @@ public sealed class CustomerTests(ApiFactory api) : ApiTest(api)
         Assert.Empty(await SearchAsync("?q=nobody"));
     }
 
+    [Theory]
+    [InlineData("?sort=name", "Ana Lee,Harbour Builders,Ridge Farms")]
+    [InlineData("?sort=-name", "Ridge Farms,Harbour Builders,Ana Lee")]
+    [InlineData("?sort=code", "Ridge Farms,Ana Lee,Harbour Builders")]
+    [InlineData("?sort=-code", "Harbour Builders,Ana Lee,Ridge Farms")]
+    public async Task Customers_sort_by_name_or_code_either_way(string query, string expected)
+    {
+        await Api.CreateWorldAsync();
+        await Api.CreateAccountAsync("Ridge Farms", "ops@ridge.example");
+        await Api.CreateWalkInAsync("Ana Lee");
+        await Api.CreateAccountAsync("Harbour Builders", "accounts@harbour.example");
+        using var client = await SignedInClientAsync(TestData.AucklandStaffEmail);
+
+        var list = await (await client.SendJsonAsync(HttpMethod.Get, $"/api/customers{query}"))
+            .ReadOkJsonAsync<PagedResult<CustomerSummary>>();
+
+        Assert.Equal(expected, string.Join(',', list.Items.Select(c => c.Name)));
+    }
+
+    [Fact]
+    public async Task An_unknown_sort_is_a_field_error()
+    {
+        await Api.CreateWorldAsync();
+        using var client = await SignedInClientAsync(TestData.AucklandStaffEmail);
+
+        await AssertFieldError(await client.SendJsonAsync(HttpMethod.Get, "/api/customers?sort=discount"), "sort");
+    }
+
     [Fact]
     public async Task The_list_filters_by_type_and_active_and_pages()
     {

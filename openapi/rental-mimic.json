@@ -3102,6 +3102,14 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "name (the default), -name, code or -code; a leading minus sorts in descending order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Page number, from 1. Values out of range are clamped.",
@@ -3127,6 +3135,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PagedResultOfCustomerSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }

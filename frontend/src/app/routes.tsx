@@ -12,6 +12,9 @@ import { CategoriesPage } from '../features/catalogue/CategoriesPage';
 import { NewProductPage } from '../features/catalogue/NewProductPage';
 import { ProductPage } from '../features/catalogue/ProductPage';
 import { NewBranchPage } from '../features/branches/NewBranchPage';
+import { CustomerListPage } from '../features/customers/CustomerListPage';
+import { CustomerPage } from '../features/customers/CustomerPage';
+import { NewCustomerPage } from '../features/customers/NewCustomerPage';
 import { RegionListPage } from '../features/regions/RegionListPage';
 import { AppShell } from './AppShell';
 import { ForbiddenPage, NotFoundPage } from './ErrorPages';
@@ -46,6 +49,9 @@ export const routes: RouteObject[] = [
               { path: 'availability', element: <AvailabilitySearchPage /> },
               { path: 'availability/calendar', element: <AvailabilityCalendarPage /> },
               { path: 'availability/timeline', element: <TimelinePage /> },
+              { path: 'customers', element: <CustomerListPage /> },
+              { path: 'customers/new', element: <NewCustomerPage /> },
+              { path: 'customers/:id', element: <CustomerPage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],

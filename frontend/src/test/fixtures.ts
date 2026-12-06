@@ -5,6 +5,8 @@ import type {
   BranchSummary,
   CategoryTreeNode,
   ClosureResponse,
+  CustomerResponse,
+  CustomerSummary,
   MeResponse,
   ProductResponse,
   ProductSummary,
@@ -210,4 +212,34 @@ export function assetSummaryOf(asset: AssetResponse): AssetSummary {
     serialNumber,
     status,
   };
+}
+
+/** An account customer with a discount. */
+export const harbourBuilders: CustomerResponse = {
+  id: 42,
+  code: 'CUS-00042',
+  name: 'Harbour Builders Ltd',
+  type: 'Account',
+  discountPercent: 12.5,
+  email: 'accounts@harbour-builders.example',
+  phone: null,
+  isActive: true,
+  version: 'AAAAAAAAE9E=',
+};
+
+/** A walk-in customer, inactive. */
+export const anaLee: CustomerSummary = {
+  id: 43,
+  code: 'CUS-00043',
+  name: 'Ana Lee',
+  type: 'WalkIn',
+  discountPercent: 0,
+  email: null,
+  phone: '021 555 0111',
+  isActive: false,
+};
+
+export function customerSummaryOf(customer: CustomerResponse): CustomerSummary {
+  const { id, code, name, type, discountPercent, email, phone, isActive } = customer;
+  return { id, code, name, type, discountPercent, email, phone, isActive };
 }

@@ -5,6 +5,13 @@ export function formatRate(rate: number): string {
   return percent.format(rate);
 }
 
+const plainNumber = new Intl.NumberFormat('en-NZ', { maximumFractionDigits: 2 });
+
+/** A percentage the API gives in percent: 12.5 becomes "12.5%". Formatting only. */
+export function formatPercent(percent: number): string {
+  return `${plainNumber.format(percent)}%`;
+}
+
 /** 90 becomes "1 h 30 min"; 0 becomes "None". */
 export function formatMinutes(minutes: number): string {
   if (minutes === 0) {

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatInstant, formatMinutes, formatRate } from './format';
+import { formatInstant, formatMinutes, formatPercent, formatRate } from './format';
 
 describe('formatting', () => {
   it('shows a rate as a percentage', () => {
     expect(formatRate(0.15)).toBe('15%');
     expect(formatRate(0.0825)).toBe('8.25%');
+  });
+
+  it('shows a percentage given in percent', () => {
+    expect(formatPercent(0)).toBe('0%');
+    expect(formatPercent(12.5)).toBe('12.5%');
+    expect(formatPercent(7.25)).toBe('7.25%');
   });
 
   it.each([
