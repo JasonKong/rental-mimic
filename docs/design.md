@@ -169,7 +169,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, a maintenance block over assets booked in its period, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A request body that is not JSON |
-| 422 | `NO_PRICE` | The product has no rate in the price list that applies |
+| 422 | `NO_PRICE` | No price list applies, the default list is in another currency than the region, or a product has no rate in the list that applies |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | The same `Idempotency-Key` was sent with a different request: another method, path, query or body |
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
 | 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
@@ -460,6 +460,8 @@ Customers belong to the whole company, not to a branch:
 
 For a branch and a pickup date, use the region's list with the latest `ValidFrom` on or before that date. If the region has none, use the default list chosen the same way. A list's currency must match its region's currency, so the Australian region needs its own list. A product with no rate in the chosen list cannot be priced: 422 `NO_PRICE`.
 
+The pickup date is the branch's local date. Only regional lists in the region's currency count, so if a region's currency changes, its older lists stop applying. The default list applies only when it is in the region's currency; otherwise there is no price either.
+
 **Chargeable time**
 
 Measured on the branch's local wall clock, so a day across a daylight saving change is still one day:
@@ -493,7 +495,7 @@ Rounding happens at steps 2 and 4 only.
 
 **Pure calculator**
 
-`PriceCalculator.Calculate(PricingInput) → PriceQuote`. The input holds the local pickup and return times, the lines (each with its product's rates and a quantity), the discount and the tax rate; there is no database and no clock. A separate loader resolves the price list and the customer.
+`PriceCalculator.Calculate(PricingInput) → PriceQuote`. The input holds the local pickup and return times, the lines (each with its product's rates and a quantity), the discount and the tax rate; there is no database and no clock. A separate loader resolves the price list and the customer: `IPricingService.QuoteAsync`, which the orders in M5 use too. It returns the quote with the branch, the customer, the price list, each product's rates, the discount and the tax rate it used, so an order can keep them.
 
 Each line has its own chargeable time, because only a product with a half-day rate can be billed a half day. The quote holds each line's chargeable time, units, rental charge for one unit, whether the minimum charge applied, gross, discount and net; then the gross, discount, subtotal, tax and total of the whole quote.
 
@@ -501,7 +503,8 @@ Each line has its own chargeable time, because only a product with a half-day ra
 
 - `GET /api/customers?q&type&active&page&pageSize`, `POST`, `GET /api/customers/{id}`, `PUT` with `If-Match`. `q` matches part of the code, name, email or phone; the list is ordered by name.
 - `GET /api/price-lists` (default lists first, then by region name, newest version first), `POST`, `GET /api/price-lists/{id}`, `PUT` for the name and `ValidFrom`, `PUT /api/price-lists/{id}/rates` for all rates at once, and `POST /api/price-lists/{id}/copy` to start a new version with a later `ValidFrom`. The changes need an admin; `PUT` needs `If-Match`.
-- `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing.
+- `POST /api/pricing/quote`: returns a `PriceQuote` with the breakdown and saves nothing. The request has the branch, an optional customer, `pickupAt` and `returnAt` in the branch's local time (whole minutes, at most 365 days apart), and 1 to 50 lines of a product and 1 to 20 units, each product once. The branch, customer and products must exist and be active. Every signed-in user may get a quote at any branch. The answer gives every amount as money, and the times as instants at the branch's offset.
+- `POST /api/pricing/adjust-rates`: the price list editor's "+x %". It takes a percentage from -50 to 100, in hundredths, and rates, and returns each rate × (1 + x / 100), rounded to cents half away from zero. It saves nothing and needs an admin.
 
 **UI**
 

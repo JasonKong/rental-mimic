@@ -4,8 +4,11 @@ using static RentalMimic.IntegrationTests.Infrastructure.PricingTestData;
 
 namespace RentalMimic.IntegrationTests.Pricing;
 
-/// <summary>Every role against every price list endpoint: everyone signed in reads, only admins write.</summary>
-public sealed class PriceListAuthorizationTests(ApiFactory api) : ApiTest(api)
+/// <summary>
+/// Every role against every pricing endpoint: everyone signed in reads price lists and gets
+/// quotes; only admins change price lists or adjust rates.
+/// </summary>
+public sealed class PricingAuthorizationTests(ApiFactory api) : ApiTest(api)
 {
     private static readonly (string Endpoint, int[] Expected)[] Rows =
     [
@@ -16,6 +19,8 @@ public sealed class PriceListAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("PUT /price-lists/north",          [200, 403, 403, 403, 401]),
         ("PUT /price-lists/north/rates",    [200, 403, 403, 403, 401]),
         ("POST /price-lists/north/copy",    [201, 403, 403, 403, 401]),
+        ("POST /pricing/quote",             [200, 200, 200, 200, 401]),
+        ("POST /pricing/adjust-rates",      [200, 403, 403, 403, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -47,6 +52,14 @@ public sealed class PriceListAuthorizationTests(ApiFactory api) : ApiTest(api)
                 etag),
             "POST /price-lists/north/copy" => await client.SendJsonAsync(
                 HttpMethod.Post, $"{url}/copy", new { name = "North 2028", validFrom = "2028-01-01" }),
+            "POST /pricing/quote" => await client.SendJsonAsync(
+                HttpMethod.Post,
+                "/api/pricing/quote",
+                new { branchId = world.Auckland.Id, pickupAt = "2027-03-02T08:00", returnAt = "2027-03-03T08:00", lines = new[] { new { productId = mini.Id, quantity = 1 } } }),
+            "POST /pricing/adjust-rates" => await client.SendJsonAsync(
+                HttpMethod.Post,
+                "/api/pricing/adjust-rates",
+                new { percent = 10, rates = new[] { new { productId = mini.Id, dayRate = "180", weekRate = "720", monthRate = "2160", minimumCharge = "0" } } }),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

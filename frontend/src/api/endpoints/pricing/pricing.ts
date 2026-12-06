@@ -22,12 +22,16 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdjustRatesRequest,
+  AdjustRatesResponse,
   CopyPriceListRequest,
   CreatePriceListRequest,
   HttpValidationProblemDetails,
   PriceListResponse,
   PriceListSummary,
   ProblemDetails,
+  QuoteRequest,
+  QuoteResponse,
   UpdatePriceListHeaders,
   UpdatePriceListRequest,
   UpdatePriceRatesHeaders,
@@ -656,4 +660,166 @@ export const useCopyPriceList = <
   TContext
 > => {
   return useMutation(getCopyPriceListMutationOptions(options), queryClient);
+};
+export const getGetQuoteUrl = () => {
+  return `/api/pricing/quote`;
+};
+
+export const getQuote = async (
+  quoteRequest: QuoteRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<QuoteResponse> => {
+  return apiFetch<QuoteResponse>(getGetQuoteUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(quoteRequest),
+  });
+};
+
+export const getGetQuoteMutationKey = () => ['getQuote'] as const;
+
+export const getGetQuoteMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof getQuote>>,
+    TError,
+    GetQuoteMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof getQuote>>,
+  TError,
+  GetQuoteMutationVariables,
+  TContext
+> => {
+  const mutationKey = getGetQuoteMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof getQuote>>,
+    GetQuoteMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return getQuote(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GetQuoteMutationResult = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
+export type GetQuoteMutationBody = QuoteRequest;
+export type GetQuoteMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type GetQuoteMutationVariables = { data: QuoteRequest };
+
+export const useGetQuote = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof getQuote>>,
+      TError,
+      GetQuoteMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof getQuote>>,
+  TError,
+  GetQuoteMutationVariables,
+  TContext
+> => {
+  return useMutation(getGetQuoteMutationOptions(options), queryClient);
+};
+export const getAdjustRatesUrl = () => {
+  return `/api/pricing/adjust-rates`;
+};
+
+export const adjustRates = async (
+  adjustRatesRequest: AdjustRatesRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AdjustRatesResponse> => {
+  return apiFetch<AdjustRatesResponse>(getAdjustRatesUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adjustRatesRequest),
+  });
+};
+
+export const getAdjustRatesMutationKey = () => ['adjustRates'] as const;
+
+export const getAdjustRatesMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adjustRates>>,
+    TError,
+    AdjustRatesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adjustRates>>,
+  TError,
+  AdjustRatesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAdjustRatesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adjustRates>>,
+    AdjustRatesMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adjustRates(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdjustRatesMutationResult = NonNullable<Awaited<ReturnType<typeof adjustRates>>>;
+export type AdjustRatesMutationBody = AdjustRatesRequest;
+export type AdjustRatesMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type AdjustRatesMutationVariables = { data: AdjustRatesRequest };
+
+export const useAdjustRates = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof adjustRates>>,
+      TError,
+      AdjustRatesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof adjustRates>>,
+  TError,
+  AdjustRatesMutationVariables,
+  TContext
+> => {
+  return useMutation(getAdjustRatesMutationOptions(options), queryClient);
 };
