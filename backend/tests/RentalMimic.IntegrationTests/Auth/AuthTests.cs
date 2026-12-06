@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Auth;
+using RentalMimic.Api.Modules.Branches;
 using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests.Auth;
@@ -18,7 +19,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task Signing_in_returns_the_user_and_a_strict_http_only_secure_session_cookie()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        var branch = await CreateStaffAsync();
         using var client = CreateClient();
 
         var response = await LoginAsync(client, StaffEmail, TestUsers.Password);
@@ -26,7 +27,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var me = await response.Content.ReadFromJsonAsync<MeResponse>(Json, Ct);
         Assert.NotNull(me);
-        Assert.Equal((StaffEmail, UserRole.Staff, 10, (int?)null), (me.Email, me.Role, me.HomeBranchId, me.RegionId));
+        Assert.Equal((StaffEmail, UserRole.Staff, branch.Id, (int?)null), (me.Email, me.Role, me.HomeBranchId, me.RegionId));
 
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         var attributes = cookie.Split(';', StringSplitOptions.TrimEntries).Skip(1).Select(a => a.ToLowerInvariant()).ToList();
@@ -40,19 +41,20 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task Me_returns_the_signed_in_user()
     {
-        await Api.CreateUserAsync("manager@example.test", UserRole.RegionManager, regionId: 1);
+        var region = await Api.CreateRegionAsync("NTH", "North");
+        await Api.CreateUserAsync("manager@example.test", UserRole.RegionManager, regionId: region.Id);
         using var client = await SignedInClientAsync("manager@example.test");
 
         var me = await client.GetFromJsonAsync<MeResponse>("/api/auth/me", Json, Ct);
 
         Assert.NotNull(me);
-        Assert.Equal(("manager", UserRole.RegionManager, (int?)null, 1), (me.DisplayName, me.Role, me.HomeBranchId, me.RegionId));
+        Assert.Equal(("manager", UserRole.RegionManager, (int?)null, region.Id), (me.DisplayName, me.Role, me.HomeBranchId, me.RegionId));
     }
 
     [Fact]
     public async Task Roles_are_sent_as_names()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = await SignedInClientAsync(StaffEmail);
 
         using var json = JsonDocument.Parse(await client.GetStringAsync(new Uri("/api/auth/me", UriKind.Relative), Ct));
@@ -73,7 +75,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task Signing_out_ends_the_session()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = await SignedInClientAsync(StaffEmail);
 
         var logout = await client.PostAsync(new Uri("/api/auth/logout", UriKind.Relative), content: null, Ct);
@@ -88,7 +90,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [InlineData("nobody@example.test", TestUsers.Password)]
     public async Task A_wrong_password_and_an_unknown_email_get_the_same_401(string email, string password)
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = CreateClient();
 
         var response = await LoginAsync(client, email, password);
@@ -100,7 +102,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task Five_wrong_passwords_lock_the_account_for_five_minutes()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = CreateClient();
         var before = DateTimeOffset.UtcNow;
         for (var attempt = 0; attempt < 5; attempt++)
@@ -122,7 +124,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task A_right_password_before_the_fifth_failure_signs_in_and_clears_the_count()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = CreateClient();
         for (var attempt = 0; attempt < 4; attempt++)
         {
@@ -152,7 +154,7 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task A_form_post_is_refused_with_415()
     {
-        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
+        await CreateStaffAsync();
         using var client = CreateClient();
         using var form = new FormUrlEncodedContent(
             new Dictionary<string, string> { ["email"] = StaffEmail, ["password"] = TestUsers.Password });
@@ -176,21 +178,29 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task The_policies_read_the_scope_that_sign_in_puts_in_the_cookie()
     {
-        var admin = await Api.CreateUserAsync("admin@example.test", UserRole.Admin);
-        var manager = await Api.CreateUserAsync("manager@example.test", UserRole.RegionManager, regionId: 1);
-        var staff = await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: 10);
-        BranchRef inRegion1 = new(10, 1), inRegion2 = new(20, 2);
+        var world = await Api.CreateWorldAsync();
+        BranchRef auckland = new(world.Auckland.Id, world.North.Id),
+            hamilton = new(world.Hamilton.Id, world.North.Id),
+            sydney = new(world.Sydney.Id, world.Australia.Id);
 
-        Assert.True(await AuthorizeAsync(admin, null, Policies.Admin));
-        Assert.False(await AuthorizeAsync(manager, null, Policies.Admin));
+        Assert.True(await AuthorizeAsync(world.Admin, null, Policies.Admin));
+        Assert.False(await AuthorizeAsync(world.NorthManager, null, Policies.Admin));
 
-        Assert.True(await AuthorizeAsync(manager, inRegion1, Policies.ManageBranch));
-        Assert.False(await AuthorizeAsync(manager, inRegion2, Policies.ManageBranch));
-        Assert.True(await AuthorizeAsync(manager, new RegionRef(1), Policies.ManageRegion));
+        Assert.True(await AuthorizeAsync(world.NorthManager, auckland, Policies.ManageBranch));
+        Assert.False(await AuthorizeAsync(world.NorthManager, sydney, Policies.ManageBranch));
+        Assert.True(await AuthorizeAsync(world.NorthManager, new RegionRef(world.North.Id), Policies.ManageRegion));
 
-        Assert.True(await AuthorizeAsync(staff, inRegion1, Policies.WorkAtBranch));
-        Assert.False(await AuthorizeAsync(staff, new BranchRef(11, 1), Policies.WorkAtBranch));
-        Assert.False(await AuthorizeAsync(staff, inRegion1, Policies.ManageBranch));
+        Assert.True(await AuthorizeAsync(world.AucklandStaff, auckland, Policies.WorkAtBranch));
+        Assert.False(await AuthorizeAsync(world.AucklandStaff, hamilton, Policies.WorkAtBranch));
+        Assert.False(await AuthorizeAsync(world.AucklandStaff, auckland, Policies.ManageBranch));
+    }
+
+    private async Task<Branch> CreateStaffAsync()
+    {
+        var region = await Api.CreateRegionAsync("NTH", "North");
+        var branch = await Api.CreateBranchAsync(region, "AKL01", "Auckland");
+        await Api.CreateUserAsync(StaffEmail, UserRole.Staff, homeBranchId: branch.Id);
+        return branch;
     }
 
     private static Task<HttpResponseMessage> LoginAsync(HttpClient client, string email, string password) =>

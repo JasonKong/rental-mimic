@@ -16,7 +16,14 @@ public static class ApiSetup
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddApiProblemDetails();
         services.ConfigureHttpJsonOptions(options =>
-            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        {
+            var json = options.SerializerOptions;
+            json.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+            // A request that leaves out a field, or sends null where the contract has none, is a
+            // 400 before validation runs; validators then check the values.
+            json.RespectRequiredConstructorParameters = true;
+            json.RespectNullableAnnotations = true;
+        });
         services.AddValidatorsFromAssemblyContaining<AppDbContext>(includeInternalTypes: true);
         services.AddData(configuration);
         services.AddAuth(environment);

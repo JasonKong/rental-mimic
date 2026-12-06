@@ -156,7 +156,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `BAD_REQUEST` | The request body could not be read, for example malformed JSON |
+| 400 | `BAD_REQUEST` | The request could not be read: malformed JSON, a missing field, `null` where the contract has none, an unknown enum name, or a query value of the wrong type |
 | 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by camelCase field path |
 | 401 | `UNAUTHENTICATED` | No valid session |
 | 401 | `INVALID_CREDENTIALS` | Sign-in failed: unknown email, wrong password or a locked account, all answered alike |
@@ -243,19 +243,21 @@ A deterministic seed (`dotnet run -- seed`, a fixed random seed, Bogus) creates 
 **API**
 
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`: thin endpoints over `SignInManager`. There is no public registration.
-- `GET /api/regions`, `POST /api/regions`, `PUT /api/regions/{id}`.
+- `GET /api/regions` (with each region's branch count), `GET /api/regions/{id}`, `POST /api/regions`, `PUT /api/regions/{id}`.
 - `GET /api/branches?regionId&q&active&page&pageSize`, `GET /api/branches/{id}`, `POST /api/branches`, `PUT /api/branches/{id}`.
 - `GET /api/branches/{id}/opening-hours` and `PUT` for the whole week at once.
 - `GET /api/branches/{id}/closures`, `POST`, and `DELETE /api/branches/{id}/closures/{closureId}`.
-- `POST /api/regions/{id}/closures`: adds one closure to every branch in the region, for public holidays.
-- `GET /api/branches/{id}/calendar?from&to`: for each date, open or closed, the hours, and the reason. M3 and M5 use it.
+- `POST /api/regions/{id}/closures`: adds one closure to every branch in the region, for public holidays. Branches already closed that day keep their closure; the answer lists the closures added and the branches skipped.
+- `GET /api/branches/{id}/calendar?from&to`: for each date, open or closed, the hours, and the reason; one day to 366 days. M3 and M5 use it through `IBranchCalendar`.
 
 **Rules**
 
-- Branch codes are unique and match `^[A-Z]{3}[0-9]{2}$`.
-- `TimeZoneId` must resolve with `TimeZoneInfo.FindSystemTimeZoneById`.
-- Opening hours: `OpensAt < ClosesAt`, one range per day.
+- Branch codes are unique and match `^[A-Z]{3}[0-9]{2}$`. Region codes are unique and are three capital letters. Neither changes after creation, because order numbers include the branch code.
+- `TimeZoneId` must be an IANA name, written exactly, that `TimeZoneInfo` knows. Windows names are refused.
+- A tax rate is a fraction from 0 to 0.9999 with at most four decimal places.
+- Opening hours: `OpensAt < ClosesAt`, whole minutes, one range per day.
 - A branch has at most one closure per date.
+- A duplicate code or closure date is a field error (400 `VALIDATION_FAILED`), so the form can show it. A unique index backs each check, and a request that races past the check gets the same answer.
 - From M3 on, a branch with future bookings cannot be deactivated.
 
 **UI**

@@ -104,3 +104,10 @@ public sealed class BranchScopeHandler : AuthorizationHandler<ScopeRequirement>
         return Task.CompletedTask;
     }
 }
+
+public static class AuthorizationServiceExtensions
+{
+    public static async Task<bool> IsAllowedAsync(
+        this IAuthorizationService authorization, ClaimsPrincipal user, object resource, string policy) =>
+        (await authorization.AuthorizeAsync(user, resource, policy)).Succeeded;
+}

@@ -7,12 +7,12 @@ namespace RentalMimic.IntegrationTests.Infrastructure;
 
 public sealed class ProblemDetailsTests(ApiFactory api) : ApiTest(api)
 {
-    private const string Email = "staff@example.test";
+    private const string Email = "admin@example.test";
 
     [Fact]
     public async Task An_unknown_route_is_a_404_problem_with_a_code()
     {
-        await Api.CreateUserAsync(Email, UserRole.Staff, homeBranchId: 10);
+        await Api.CreateUserAsync(Email, UserRole.Admin);
         using var client = await SignedInClientAsync(Email);
 
         var response = await client.GetAsync(new Uri("/api/no-such-thing", UriKind.Relative), Ct);
@@ -23,7 +23,7 @@ public sealed class ProblemDetailsTests(ApiFactory api) : ApiTest(api)
     [Fact]
     public async Task A_wrong_method_is_a_405_problem_with_a_code()
     {
-        await Api.CreateUserAsync(Email, UserRole.Staff, homeBranchId: 10);
+        await Api.CreateUserAsync(Email, UserRole.Admin);
         using var client = await SignedInClientAsync(Email);
 
         var response = await client.PostAsJsonAsync("/api/health", new { }, Ct);
@@ -43,10 +43,20 @@ public sealed class ProblemDetailsTests(ApiFactory api) : ApiTest(api)
 
     internal static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
     {
-        Assert.Equal(status, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.StatusCode == status, $"Expected {(int)status}, got {(int)response.StatusCode}: {body}");
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var json = JsonDocument.Parse(body);
         Assert.Equal((int)status, json.RootElement.GetProperty("status").GetInt32());
         Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
+    }
+
+    /// <summary>A 400 VALIDATION_FAILED with an error for <paramref name="field"/> (a camelCase path).</summary>
+    internal static async Task AssertFieldError(HttpResponseMessage response, string field)
+    {
+        await AssertProblem(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var errors = json.RootElement.GetProperty("errors");
+        Assert.True(errors.TryGetProperty(field, out _), $"Expected an error for '{field}', got {errors}");
     }
 }

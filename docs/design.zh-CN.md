@@ -156,7 +156,7 @@ rental-mimic/
 
 | 状态码 | `code` | 何时出现 |
 | --- | --- | --- |
-| 400 | `BAD_REQUEST` | 请求体无法读取，例如 JSON 格式错误 |
+| 400 | `BAD_REQUEST` | 请求无法读取：JSON 格式错误、缺少字段、契约不允许 `null` 的地方出现了 `null`、未知的枚举名，或查询参数类型不对 |
 | 400 | `VALIDATION_FAILED` | 字段错误放在 `errors` 里，按 camelCase 字段路径分组 |
 | 401 | `UNAUTHENTICATED` | 没有有效的登录会话 |
 | 401 | `INVALID_CREDENTIALS` | 登录失败：邮箱不存在、密码错误或账户被锁定，三者的回应完全相同 |
@@ -243,19 +243,21 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 **API**
 
 - `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`：基于 `SignInManager` 的轻量端点。没有公开注册。
-- `GET /api/regions`、`POST /api/regions`、`PUT /api/regions/{id}`。
+- `GET /api/regions`（附带每个区域的分店数）、`GET /api/regions/{id}`、`POST /api/regions`、`PUT /api/regions/{id}`。
 - `GET /api/branches?regionId&q&active&page&pageSize`、`GET /api/branches/{id}`、`POST /api/branches`、`PUT /api/branches/{id}`。
 - `GET /api/branches/{id}/opening-hours`，以及一次更新整周的 `PUT`。
 - `GET /api/branches/{id}/closures`、`POST`，以及 `DELETE /api/branches/{id}/closures/{closureId}`。
-- `POST /api/regions/{id}/closures`：给区域内每家分店添加同一个停业日，用于公共假日。
-- `GET /api/branches/{id}/calendar?from&to`：每个日期是否营业、营业时间和停业原因。M3 和 M5 会用到。
+- `POST /api/regions/{id}/closures`：给区域内每家分店添加同一个停业日，用于公共假日。当天已有停业记录的分店保留原记录；响应列出新增的停业日和被跳过的分店。
+- `GET /api/branches/{id}/calendar?from&to`：每个日期是否营业、营业时间和停业原因；范围为 1 到 366 天。M3 和 M5 通过 `IBranchCalendar` 使用它。
 
 **规则**
 
-- 分店编码唯一，并匹配 `^[A-Z]{3}[0-9]{2}$`。
-- `TimeZoneId` 必须能被 `TimeZoneInfo.FindSystemTimeZoneById` 识别。
-- 营业时间：`OpensAt < ClosesAt`，每天只有一个时段。
+- 分店编码唯一，并匹配 `^[A-Z]{3}[0-9]{2}$`。区域编码唯一，为三个大写字母。两者创建后都不能修改，因为订单号里包含分店编码。
+- `TimeZoneId` 必须是 `TimeZoneInfo` 能识别的 IANA 名称，大小写完全一致。不接受 Windows 时区名。
+- 税率是 0 到 0.9999 之间的小数，最多四位小数。
+- 营业时间：`OpensAt < ClosesAt`，精确到整分钟，每天只有一个时段。
 - 每家分店每个日期最多一条停业记录。
+- 重复的编码或停业日期属于字段错误（400 `VALIDATION_FAILED`），这样表单可以显示在对应字段上。每项检查背后都有唯一索引；如果两个请求同时通过了检查，后到的一个会得到同样的回应。
 - 从 M3 起，有未来占用的分店不能停用。
 
 **界面**
