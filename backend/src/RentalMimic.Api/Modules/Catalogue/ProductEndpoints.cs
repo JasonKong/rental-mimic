@@ -77,7 +77,7 @@ internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetail
     {
         RuleFor(p => p.Sku).NotEmpty().WithMessage("Enter a SKU.")
             .MaximumLength(20).WithMessage("Use at most 20 characters.")
-            .Matches(@"^[A-Z0-9]+(-[A-Z0-9]+)*\z").WithMessage("Use capital letters and digits, with single hyphens between them, such as EXC-17.");
+            .Must(CatalogueRules.IsSku).WithMessage("Use capital letters and digits, with single hyphens between them, such as EXC-17.");
         RuleFor(p => p.Name).NotEmpty().WithMessage("Enter a name.")
             .MaximumLength(100).WithMessage("Use at most 100 characters.");
         RuleFor(p => p.Description).MaximumLength(2000).WithMessage("Use at most 2,000 characters.");

@@ -18,6 +18,9 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("DELETE /categories/empty",       [204, 403, 403, 403, 401]),
         ("POST /products",                 [201, 403, 403, 403, 401]),
         ("PUT /products/mini",             [200, 403, 403, 403, 401]),
+        ("POST /assets",                   [201, 403, 403, 403, 401]),
+        ("PUT /assets/auckland",           [200, 403, 403, 403, 401]),
+        ("POST /assets/auckland/status",   [200, 200, 403, 403, 401]),
     ];
 
     private static readonly string[] Reads =
@@ -27,6 +30,9 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
         "/api/products",
         "/api/products/{mini}",
         "/api/products/{mini}/stock",
+        "/api/assets",
+        "/api/assets/{auckland}",
+        "/api/assets/{auckland}/status-changes",
     ];
 
     public static TheoryData<string, Actor, int> WriteCases() => MatrixAssert.Cases(Writes);
@@ -47,8 +53,8 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
     [MemberData(nameof(WriteCases))]
     public async Task Each_role_may_change_exactly_what_the_design_allows(string endpoint, Actor actor, int expected)
     {
-        await Api.CreateWorldAsync();
-        var stock = await CreateStockAsync();
+        var world = await Api.CreateWorldAsync();
+        var stock = await CreateStockAsync(world);
         using var client = await ClientForAsync(actor);
 
         var response = endpoint switch
@@ -64,6 +70,18 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
                 $"/api/products/{stock.Mini.Id}",
                 ProductTests.Update(stock.Excavators.Id, "EXC-18"),
                 HttpTestExtensions.ETagOf(stock.Mini.RowVersion)),
+            "POST /assets" => await client.SendJsonAsync(
+                HttpMethod.Post, "/api/assets", AssetTests.NewAsset(stock.Mini.Id, world.Auckland.Id)),
+            "PUT /assets/auckland" => await client.SendJsonAsync(
+                HttpMethod.Put,
+                $"/api/assets/{stock.AucklandAsset.Id}",
+                new { serialNumber = "SN-2", acquiredOn = "2026-01-01" },
+                HttpTestExtensions.ETagOf(stock.AucklandAsset.RowVersion)),
+            "POST /assets/auckland/status" => await client.SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/assets/{stock.AucklandAsset.Id}/status",
+                new { status = "UnderRepair", reason = "Leak" },
+                HttpTestExtensions.ETagOf(stock.AucklandAsset.RowVersion)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 
@@ -74,12 +92,13 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
     [MemberData(nameof(ReadCases))]
     public async Task Every_signed_in_user_may_read_the_catalogue_and_nobody_else(string path, Actor actor, int expected)
     {
-        await Api.CreateWorldAsync();
-        var stock = await CreateStockAsync();
+        var world = await Api.CreateWorldAsync();
+        var stock = await CreateStockAsync(world);
         using var client = await ClientForAsync(actor);
         var url = path
             .Replace("{excavators}", Id(stock.Excavators.Id), StringComparison.Ordinal)
-            .Replace("{mini}", Id(stock.Mini.Id), StringComparison.Ordinal);
+            .Replace("{mini}", Id(stock.Mini.Id), StringComparison.Ordinal)
+            .Replace("{auckland}", Id(stock.AucklandAsset.Id), StringComparison.Ordinal);
 
         var response = await client.SendJsonAsync(HttpMethod.Get, url);
 
@@ -88,14 +107,15 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
 
     private static string Id(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private sealed record Stock(Category Earthmoving, Category Excavators, Category Empty, Product Mini);
+    private sealed record Stock(Category Earthmoving, Category Excavators, Category Empty, Product Mini, Asset AucklandAsset);
 
-    private async Task<Stock> CreateStockAsync()
+    private async Task<Stock> CreateStockAsync(World world)
     {
         var earthmoving = await Api.CreateCategoryAsync("Earthmoving");
         var excavators = await Api.CreateCategoryAsync("Excavators", earthmoving);
         var empty = await Api.CreateCategoryAsync("Empty", earthmoving, sortOrder: 1);
         var mini = await Api.CreateProductAsync(excavators, "EXC-17", "Mini excavator");
-        return new Stock(earthmoving, excavators, empty, mini);
+        var asset = await Api.CreateAssetAsync(mini, world.Auckland, "EXC-0001");
+        return new Stock(earthmoving, excavators, empty, mini, asset);
     }
 }

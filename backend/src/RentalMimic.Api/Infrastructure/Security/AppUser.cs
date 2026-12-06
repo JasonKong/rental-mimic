@@ -30,10 +30,10 @@ public static class AppClaims
 
 public static class Policies
 {
-    /// <summary>Admin only: regions, branch details, and later the catalogue and price lists.</summary>
+    /// <summary>Admin only: regions, branch details, the catalogue, and later price lists.</summary>
     public const string Admin = "admin";
 
-    /// <summary>Opening hours and closures of one branch. Resource: <see cref="BranchRef"/>.</summary>
+    /// <summary>Opening hours and closures of one branch, and the status of its assets. Resource: <see cref="BranchRef"/>.</summary>
     public const string ManageBranch = "manage-branch";
 
     /// <summary>Closures for a whole region. Resource: <see cref="RegionRef"/>.</summary>

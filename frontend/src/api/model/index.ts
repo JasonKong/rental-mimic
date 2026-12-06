@@ -6,14 +6,21 @@
  * OpenAPI spec version: v1
  */
 
+export * from './assetResponse';
+export * from './assetStatus';
+export * from './assetStatusChangeResponse';
+export * from './assetSummary';
 export * from './branchResponse';
 export * from './branchStock';
 export * from './branchSummary';
 export * from './calendarDay';
 export * from './categoryResponse';
 export * from './categoryTreeNode';
+export * from './changeAssetStatusHeaders';
+export * from './changeAssetStatusRequest';
 export * from './closureRequest';
 export * from './closureResponse';
+export * from './createAssetRequest';
 export * from './createBranchRequest';
 export * from './createCategoryRequest';
 export * from './createProductRequest';
@@ -25,11 +32,13 @@ export * from './getBranchCalendarParams';
 export * from './healthResponse';
 export * from './httpValidationProblemDetails';
 export * from './httpValidationProblemDetailsErrors';
+export * from './listAssetsParams';
 export * from './listBranchesParams';
 export * from './listClosuresParams';
 export * from './listProductsParams';
 export * from './loginRequest';
 export * from './meResponse';
+export * from './pagedResultOfAssetSummary';
 export * from './pagedResultOfBranchSummary';
 export * from './pagedResultOfProductSummary';
 export * from './problemDetails';
@@ -38,6 +47,8 @@ export * from './productSpec';
 export * from './productSummary';
 export * from './regionClosureResponse';
 export * from './regionResponse';
+export * from './updateAssetHeaders';
+export * from './updateAssetRequest';
 export * from './updateBranchHeaders';
 export * from './updateBranchRequest';
 export * from './updateCategoryRequest';

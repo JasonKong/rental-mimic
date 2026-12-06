@@ -164,7 +164,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
 | 409 | `NOT_AVAILABLE` | Not enough free units for the requested period |
-| 409 | `INVALID_TRANSITION` | The order's status does not allow this action |
+| 409 | `INVALID_TRANSITION` | The status of the order, or of the asset, does not allow this action |
 | 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, or two changes racing over the same rows |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A request body that is not JSON |
@@ -304,15 +304,16 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 - `GET /api/categories` returns the tree: top-level categories with their subcategories, by sort order and then name, each with a product count. `GET /api/categories/{id}` returns one category. Admins create categories (`POST`: a name and an optional top-level parent), rename and move them (`PUT`: a name and a position among the categories with the same parent), and delete them (`DELETE`: only a category with no subcategories and no products; otherwise 409 `CONFLICT`). A category keeps its parent.
 - `GET /api/products?q&categoryId&active&sort&page&pageSize`, `GET /api/products/{id}`, `POST`, `PUT`. `q` matches part of the SKU or name; a top-level `categoryId` includes its subcategories; `sort` is `name` (the default), `-name`, `sku` or `-sku`. Each product in the list carries the number of its assets that are not retired.
 - `GET /api/products/{id}/stock`: for each branch that holds the product's assets, the count per status.
-- `GET /api/assets?productId&branchId&status&q&page&pageSize`, `GET /api/assets/{id}`, `POST`, `PUT`.
-- `POST /api/assets/{id}/status` with a reason; `GET /api/assets/{id}/status-changes`.
+- `GET /api/assets?productId&branchId&status&q&page&pageSize`, `GET /api/assets/{id}`, `POST`, `PUT`. `q` matches part of the tag or serial number, and the list is ordered by tag. Admins add assets (`POST`: tag, product, branch, serial number and acquisition date; a new asset is in service) and correct them (`PUT` with `If-Match`: the serial number and acquisition date only).
+- `POST /api/assets/{id}/status` with the new status, a reason and `If-Match`: admins anywhere, region managers in their region. The change and its `AssetStatusChanges` row are saved together. `GET /api/assets/{id}/status-changes` returns the history, newest first, with who made each change.
 
 **Rules**
 
 - Categories are two levels deep, and products belong to a second-level category. A category's name is unique among the categories with the same parent, ignoring case.
 - `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
 - A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week).
-- `Retired` is final.
+- `Retired` is final (409 `INVALID_TRANSITION`), and a status change must change the status (a field error otherwise).
+- An asset cannot have been acquired after today in its branch's time zone.
 - An asset's branch is set when it is created. Moving assets between branches is a later idea.
 - From M5 on, an asset that is out on rent cannot change status.
 

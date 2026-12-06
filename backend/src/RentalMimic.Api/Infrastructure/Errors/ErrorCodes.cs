@@ -10,6 +10,7 @@ public static class ErrorCodes
     public const string NotFound = "NOT_FOUND";
     public const string MethodNotAllowed = "METHOD_NOT_ALLOWED";
     public const string Conflict = "CONFLICT";
+    public const string InvalidTransition = "INVALID_TRANSITION";
     public const string StaleVersion = "STALE_VERSION";
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string VersionRequired = "VERSION_REQUIRED";

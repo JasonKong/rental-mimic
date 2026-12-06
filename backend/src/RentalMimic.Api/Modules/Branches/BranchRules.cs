@@ -22,6 +22,10 @@ public static partial class BranchRules
         && zone.HasIanaId
         && string.Equals(zone.Id, id, StringComparison.Ordinal);
 
+    /// <summary>The calendar date at <paramref name="instant"/> in the branch's time zone, such as "today".</summary>
+    public static DateOnly LocalDate(DateTimeOffset instant, string timeZoneId) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.FindSystemTimeZoneById(timeZoneId)).DateTime);
+
     /// <summary>Opening times are whole minutes; the database keeps no seconds.</summary>
     public static bool IsWholeMinute(TimeOnly time) => time.Second == 0 && time.Millisecond == 0 && time.Microsecond == 0;
 
