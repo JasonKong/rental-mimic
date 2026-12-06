@@ -1,4 +1,11 @@
-import type { BranchResponse, MeResponse, RegionResponse } from '../api/model';
+import type {
+  BranchResponse,
+  BranchSummary,
+  ClosureResponse,
+  MeResponse,
+  RegionResponse,
+  WeekHours,
+} from '../api/model';
 
 export const north: RegionResponse = {
   id: 1,
@@ -7,6 +14,15 @@ export const north: RegionResponse = {
   currency: 'NZD',
   taxRate: 0.15,
   branchCount: 2,
+};
+
+export const australia: RegionResponse = {
+  id: 4,
+  code: 'AUS',
+  name: 'Australia',
+  currency: 'AUD',
+  taxRate: 0.1,
+  branchCount: 1,
 };
 
 export const auckland: BranchResponse = {
@@ -51,4 +67,48 @@ export const aucklandStaff: MeResponse = {
   role: 'Staff',
   homeBranchId: auckland.id,
   regionId: null,
+};
+
+export const australiaManager: MeResponse = {
+  id: 4,
+  email: 'aus.manager@example.test',
+  displayName: 'Ari Australia',
+  role: 'RegionManager',
+  homeBranchId: null,
+  regionId: australia.id,
+};
+
+export const hamilton: BranchSummary = {
+  id: 11,
+  code: 'HLZ01',
+  name: 'Hamilton',
+  regionId: north.id,
+  regionName: 'North',
+  city: 'Hamilton',
+  timeZoneId: 'Pacific/Auckland',
+  isActive: false,
+};
+
+export function summaryOf(branch: BranchResponse): BranchSummary {
+  const { id, code, name, regionId, regionName, city, timeZoneId, isActive } = branch;
+  return { id, code, name, regionId, regionName, city, timeZoneId, isActive };
+}
+
+/** Weekdays 07:30 to 17:00 and Saturday morning; closed on Sunday. */
+export const standardWeek: WeekHours = {
+  days: [
+    ...(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const).map((dayOfWeek) => ({
+      dayOfWeek,
+      opensAt: '07:30:00',
+      closesAt: '17:00:00',
+    })),
+    { dayOfWeek: 'Saturday', opensAt: '08:00:00', closesAt: '12:00:00' },
+  ],
+};
+
+export const anniversaryDay: ClosureResponse = {
+  id: 100,
+  branchId: auckland.id,
+  date: '2027-01-25',
+  reason: 'Anniversary Day',
 };

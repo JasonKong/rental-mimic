@@ -44,12 +44,24 @@ export function describeError(error: unknown): { title: string; detail?: string 
   return { title: 'Something went wrong.' };
 }
 
+export interface FieldErrorOptions {
+  /**
+   * Turns the field path the API named into the form's own, when the form does not send its
+   * fields as they are: a grid of seven days that sends only the open ones, for example.
+   */
+  mapField?: (path: FieldNamePath) => FieldNamePath;
+}
+
 /**
  * Puts the field errors of a VALIDATION_FAILED response on the form fields they name.
  * Returns the messages for fields the form does not show, or null if the error is not a
  * validation problem at all.
  */
-export function applyFieldErrors(form: FormInstance, error: unknown): string[] | null {
+export function applyFieldErrors(
+  form: FormInstance,
+  error: unknown,
+  { mapField = (path) => path }: FieldErrorOptions = {},
+): string[] | null {
   if (!(error instanceof ApiError) || error.code !== 'VALIDATION_FAILED') {
     return null;
   }
@@ -58,7 +70,7 @@ export function applyFieldErrors(form: FormInstance, error: unknown): string[] |
   const fields: { name: FieldNamePath; errors: string[] }[] = [];
   const leftover: string[] = [];
   for (const [key, messages] of Object.entries(error.fieldErrors)) {
-    const name = toNamePath(key);
+    const name = mapField(toNamePath(key));
     if (shown.has(JSON.stringify(name))) {
       fields.push({ name, errors: messages });
     } else {

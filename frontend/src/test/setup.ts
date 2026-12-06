@@ -1,7 +1,12 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { server } from './server';
+
+// A page renders after the session check and its own requests, and antd styles each
+// component on first use. With every test file running at once (and on CI's smaller
+// machines) that can take longer than Testing Library's default wait of one second.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom lacks what antd's responsive and resize-aware components use.
 Object.defineProperty(window, 'matchMedia', {

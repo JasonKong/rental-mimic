@@ -1,4 +1,4 @@
-import { HomeOutlined, LogoutOutlined } from '@ant-design/icons';
+import { GlobalOutlined, HomeOutlined, LogoutOutlined, ShopOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Layout, Menu, Space, Tag, Typography, type MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router';
@@ -7,6 +7,8 @@ import { roleLabels, useSession } from './session';
 
 const navigation: NonNullable<MenuProps['items']> = [
   { key: '/', icon: <HomeOutlined />, label: 'Home' },
+  { key: '/branches', icon: <ShopOutlined />, label: 'Branches' },
+  { key: '/regions', icon: <GlobalOutlined />, label: 'Regions' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */
