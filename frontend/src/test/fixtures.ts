@@ -1,8 +1,11 @@
 import type {
   BranchResponse,
   BranchSummary,
+  CategoryTreeNode,
   ClosureResponse,
   MeResponse,
+  ProductResponse,
+  ProductSummary,
   RegionResponse,
   WeekHours,
 } from '../api/model';
@@ -112,3 +115,54 @@ export const anniversaryDay: ClosureResponse = {
   date: '2027-01-25',
   reason: 'Anniversary Day',
 };
+
+/** Earthmoving (Excavators, Loaders) and Lifting (Scissor lifts, empty). */
+export const categoryTree: CategoryTreeNode[] = [
+  {
+    id: 20,
+    name: 'Earthmoving',
+    sortOrder: 0,
+    productCount: 3,
+    children: [
+      { id: 21, parentId: 20, name: 'Excavators', sortOrder: 0, productCount: 2 },
+      { id: 22, parentId: 20, name: 'Loaders', sortOrder: 1, productCount: 1 },
+    ],
+  },
+  {
+    id: 30,
+    name: 'Lifting',
+    sortOrder: 1,
+    productCount: 0,
+    children: [{ id: 31, parentId: 30, name: 'Scissor lifts', sortOrder: 0, productCount: 0 }],
+  },
+];
+
+export const miniExcavator: ProductResponse = {
+  id: 50,
+  sku: 'EXC-17',
+  name: 'Mini excavator',
+  description: 'A small excavator for tight sites.',
+  categoryId: 21,
+  categoryName: 'Excavators',
+  parentCategoryId: 20,
+  parentCategoryName: 'Earthmoving',
+  specs: [{ name: 'Operating weight', value: '1.7 t' }],
+  turnaroundMinutes: 90,
+  isActive: true,
+  version: 'AAAAAAAAC9E=',
+};
+
+export const compactLoader: ProductSummary = {
+  id: 51,
+  sku: 'LDR-1',
+  name: 'Compact loader',
+  categoryId: 22,
+  categoryName: 'Loaders',
+  isActive: false,
+  unitCount: 4,
+};
+
+export function productSummaryOf(product: ProductResponse, unitCount = 3): ProductSummary {
+  const { id, sku, name, categoryId, categoryName, isActive } = product;
+  return { id, sku, name, categoryId, categoryName, isActive, unitCount };
+}

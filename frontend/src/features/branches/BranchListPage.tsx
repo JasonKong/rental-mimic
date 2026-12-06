@@ -7,8 +7,8 @@ import { useListRegions } from '../../api/endpoints/regions/regions';
 import type { BranchSummary } from '../../api/model';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
+import { pageSizes } from '../../app/listParams';
 import {
-  pageSizes,
   readBranchFilters,
   toListParams,
   writeBranchFilters,

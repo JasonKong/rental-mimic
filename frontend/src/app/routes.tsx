@@ -1,6 +1,10 @@
 import type { RouteObject } from 'react-router';
 import { BranchListPage } from '../features/branches/BranchListPage';
 import { BranchPage } from '../features/branches/BranchPage';
+import { CatalogueBrowserPage } from '../features/catalogue/CatalogueBrowserPage';
+import { CategoriesPage } from '../features/catalogue/CategoriesPage';
+import { NewProductPage } from '../features/catalogue/NewProductPage';
+import { ProductPage } from '../features/catalogue/ProductPage';
 import { NewBranchPage } from '../features/branches/NewBranchPage';
 import { RegionListPage } from '../features/regions/RegionListPage';
 import { AppShell } from './AppShell';
@@ -26,6 +30,10 @@ export const routes: RouteObject[] = [
               { path: 'branches/new', element: <NewBranchPage /> },
               { path: 'branches/:id', element: <BranchPage /> },
               { path: 'regions', element: <RegionListPage /> },
+              { path: 'catalogue', element: <CatalogueBrowserPage /> },
+              { path: 'catalogue/categories', element: <CategoriesPage /> },
+              { path: 'catalogue/products/new', element: <NewProductPage /> },
+              { path: 'catalogue/products/:id', element: <ProductPage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
