@@ -299,6 +299,8 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 | Assets | Id, ProductId, BranchId, AssetTag, SerialNumber, Status (`InService`, `UnderRepair`, `Retired`), AcquiredOn, RowVersion |
 | AssetStatusChanges | Id, AssetId, FromStatus, ToStatus, Reason, At, By |
 
+The indexes follow the list queries. Products are indexed by (Name, Sku) and (CategoryId, Name, Sku), so a page in the default order is read in index order instead of sorting every match. Assets are indexed by tag, by (ProductId, BranchId, Status) for stock and, from M3, availability, and by (BranchId, Status, AssetTag) for a branch's list.
+
 **API**
 
 - `GET /api/categories` returns the tree: top-level categories with their subcategories, by sort order and then name, each with a product count. `GET /api/categories/{id}` returns one category. Admins create categories (`POST`: a name and an optional top-level parent), rename and move them (`PUT`: a name and a position among the categories with the same parent), and delete them (`DELETE`: only a category with no subcategories and no products; otherwise 409 `CONFLICT`). A category keeps its parent.
@@ -323,7 +325,7 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 - Product page: details, specs, and assets grouped by branch with counts per status.
 - Asset list and form; a status change dialog with a reason; the status history.
 
-**Seed**: about 12 categories, 60 products and 600 assets spread over the branches, a few of them under repair.
+**Seed**: 12 categories (four top-level ones with two subcategories each), 60 products in families of generic equipment in a few sizes, two of them inactive, and 600 assets spread over the branches by weight. About one asset in twenty-five is under repair and one in a hundred retired, each with the status change that put it there.
 
 **Tests**: search, paging and sorting; uniqueness; status rules; authorization (a region manager changes asset status only in their region).
 

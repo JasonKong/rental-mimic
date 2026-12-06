@@ -72,9 +72,12 @@ public static class SeedData
         new("AUS", "SYD01", new(2027, 3, 12), "Stocktake"),
     ];
 
+    /// <summary>The admin, who is recorded as having made the seeded asset status changes.</summary>
+    public const string AdminEmail = "admin@example.test";
+
     public static readonly IReadOnlyList<UserSeed> Users =
     [
-        new("admin@example.test", "Avery Admin", UserRole.Admin),
+        new(AdminEmail, "Avery Admin", UserRole.Admin),
         new("north.manager@example.test", "Noa North", UserRole.RegionManager, RegionCode: "NTH"),
         new("central.manager@example.test", "Cam Central", UserRole.RegionManager, RegionCode: "CEN"),
         new("south.manager@example.test", "Sol South", UserRole.RegionManager, RegionCode: "STH"),

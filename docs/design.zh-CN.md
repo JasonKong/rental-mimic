@@ -299,6 +299,8 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 | Assets | Id, ProductId, BranchId, AssetTag, SerialNumber, Status（`InService`、`UnderRepair`、`Retired`）, AcquiredOn, RowVersion |
 | AssetStatusChanges | Id, AssetId, FromStatus, ToStatus, Reason, At, By |
 
+索引按列表查询设计。产品按 (Name, Sku) 和 (CategoryId, Name, Sku) 建索引，默认排序的一页按索引顺序读取，不必先把所有匹配项排序。设备按标签、按 (ProductId, BranchId, Status)（用于库存，M3 起也用于可用性）以及按 (BranchId, Status, AssetTag)（用于分店的设备列表）建索引。
+
 **API**
 
 - `GET /api/categories` 返回分类树：顶层分类及其子分类，先按排序值再按名称排列，每个都带产品数量。`GET /api/categories/{id}` 返回单个分类。管理员可以新建分类（`POST`：名称和可选的顶层父分类）、改名和移动分类（`PUT`：名称，以及在同一父分类下的位置），以及删除分类（`DELETE`：只能删除没有子分类也没有产品的分类，否则返回 409 `CONFLICT`）。分类不能更换父分类。
@@ -323,7 +325,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - 产品页：基本信息、规格，以及按分店分组的设备和各状态数量。
 - 设备列表和表单；带原因的状态变更对话框；状态历史。
 
-**种子数据**：约 12 个分类、60 个产品、600 台设备分布在各分店，其中少数在维修中。
+**种子数据**：12 个分类（四个顶级分类，各有两个子分类），60 个产品，按通用设备的系列和几种规格生成，其中两个停用；600 台设备按权重分布在各分店。约每 25 台设备中有一台在维修中，每 100 台中有一台已报废，每台都有把它置于该状态的状态变更记录。
 
 **测试**：搜索、分页和排序；唯一性；状态规则；授权（区域经理只能修改本区域设备的状态）。
 

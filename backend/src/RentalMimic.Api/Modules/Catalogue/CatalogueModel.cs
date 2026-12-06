@@ -42,8 +42,11 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         product.Property(p => p.Sku).HasMaxLength(20).IsUnicode(false);
         product.HasIndex(p => p.Sku).IsUnique();
         product.Property(p => p.Name).HasMaxLength(100);
-        product.HasIndex(p => p.Name);
-        product.HasIndex(p => new { p.CategoryId, p.Name });
+
+        // The product list is ordered by name and then SKU, so both indexes carry the SKU too: a
+        // page is then read in index order, without sorting every matching product first.
+        product.HasIndex(p => new { p.Name, p.Sku });
+        product.HasIndex(p => new { p.CategoryId, p.Name, p.Sku });
         product.Property(p => p.Description).HasMaxLength(2000);
         product.Property(p => p.RowVersion).IsRowVersion();
 
@@ -74,7 +77,8 @@ internal sealed class AssetConfiguration : IEntityTypeConfiguration<Asset>
 
         // Stock per product, branch and status (the product page, and availability from M3 on).
         asset.HasIndex(a => new { a.ProductId, a.BranchId, a.Status });
-        asset.HasIndex(a => new { a.BranchId, a.Status });
+        // The asset list at a branch, by status and in tag order, without reading the tag index whole.
+        asset.HasIndex(a => new { a.BranchId, a.Status, a.AssetTag });
 
         asset.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Restrict);
         asset.HasOne<Branch>().WithMany().HasForeignKey(a => a.BranchId).OnDelete(DeleteBehavior.Restrict);
