@@ -3,6 +3,7 @@ using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Modules.Auth;
+using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Seed;
@@ -13,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApiInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddBranchesModule();
 builder.Services.AddCatalogueModule();
+builder.Services.AddAvailabilityModule();
 
 var app = builder.Build();
 
@@ -33,6 +35,7 @@ api.MapHealth();
 api.MapAuth();
 api.MapBranchesModule();
 api.MapCatalogueModule();
+api.MapAvailabilityModule();
 
 await app.MigrateDatabaseIfConfiguredAsync();
 

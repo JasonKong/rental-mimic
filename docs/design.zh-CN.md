@@ -339,10 +339,10 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 | 表 | 列 |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note, CreatedAt, CreatedBy |
+| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放是占用唯一的一种更新） |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode, ResponseBody, CreatedAt |
 
-同一个请求创建的占用共用一个 `GroupId`。索引：`Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`，并以 `Status = 'Active'` 过滤。
+同一个请求创建的占用共用一个 `GroupId`，它是按时间排序的 GUID。索引：`Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`，并以 `Status = 'Active'` 过滤；查询里的状态要写成字面量，因为参数无法匹配过滤索引。另一个按 `ExpiresAt` 的过滤索引用来找出已过期的有效暂留。检查约束保证 `EndAt > StartAt`、`BlockedUntil >= EndAt`，并且只有暂留、且所有暂留都设置了 `ExpiresAt`。
 
 **规则**
 
@@ -350,8 +350,8 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 2. `BlockedUntil = EndAt + 产品的周转时间`。同一台设备的两条占用在 `a.StartAt < b.BlockedUntil AND b.StartAt < a.BlockedUntil` 时冲突。
 3. 占用的状态为 `Active` 时有效；如果是暂留，还要求 `ExpiresAt` 在未来。过期的暂留立即不再计入；后台服务每分钟把它们标记为 `Released`。
 4. 设备在该分店、状态为 `InService`、且没有冲突的有效占用时，才可以分配。
-5. 暂留和订单占用的开始和结束时间，必须落在分店营业日的营业时间内（用 M1 的日历判断）。维护占用可以是任何时间。
-6. 请求里带的是分店当地的日期时间。API 按分店时区转换，并应用“约定”里的夏令时规则。
+5. 暂留和订单占用的开始和结束时间，必须落在分店营业日的营业时间内（用 M1 的日历判断）：开始时间从开门到关门之前，结束时间从开门到关门为止。中间的日子可以不营业，所以周末租用可以从周五到周一。维护占用可以是任何时间。
+6. 请求里带的是分店当地的日期时间，精确到分钟，不带时区偏移（`2027-03-01T08:00`）。API 按分店时区转换，并应用“约定”里的夏令时规则。响应里的时刻带有分店在该时刻的偏移。
 7. 分配时按资产编号顺序挑选空闲设备。
 8. 暂留持续 15 分钟，可以提前释放。
 

@@ -339,10 +339,10 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 
 | Table | Columns |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, CreatedAt, CreatedBy |
+| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking is its only update) |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode, ResponseBody, CreatedAt |
 
-Bookings created by one request share a `GroupId`. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`.
+Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`; queries name the status as a literal, because a parameter cannot match a filtered index. A second filtered index on `ExpiresAt` finds the active holds that have expired. Check constraints keep `EndAt > StartAt` and `BlockedUntil >= EndAt`, and `ExpiresAt` set for holds and only for holds.
 
 **Rules**
 
@@ -350,8 +350,8 @@ Bookings created by one request share a `GroupId`. Index: `Bookings (AssetId, St
 2. `BlockedUntil = EndAt + the product's turnaround`. Two bookings of the same asset conflict when `a.StartAt < b.BlockedUntil AND b.StartAt < a.BlockedUntil`.
 3. A booking is live when its status is `Active` and, for a hold, `ExpiresAt` is in the future. An expired hold stops counting at once; a background service marks it `Released` every minute.
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
-5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar. Maintenance blocks may cover any time.
-6. Requests carry branch-local date-times. The API converts them with the branch's zone and applies the daylight saving rules from Conventions.
+5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time.
+6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant.
 7. Allocation picks free assets in asset-tag order.
 8. A hold lasts 15 minutes and can be released early.
 
