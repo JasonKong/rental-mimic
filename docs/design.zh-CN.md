@@ -435,6 +435,15 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 所有租金标准和金额都不含税。
 
+**客户**
+
+客户属于整个公司，而不属于某家分店：
+
+- 所有已登录用户都可以查找、添加和修改客户。只有管理员可以给出或修改折扣：其他人新建折扣不为 0 的客户，或者在更新时改变已保存的折扣，会得到 403。
+- `Code` 是 `CUS-` 加上补足五位的 ID，例如 `CUS-00042`，ID 更长时位数随之增加。它由数据库计算。
+- 散客需要电话号码，没有折扣。账户客户需要邮箱，折扣可以是 0 到 50%，精确到百分之一。数据库里的检查约束也保证折扣规则。
+- 客户不会被删除。停用的客户保留历史记录，但不能用于新订单（M5）。
+
 **选择价格表**
 
 给定分店和取货日期，使用该区域 `ValidFrom` 不晚于该日期的最新价格表。如果该区域没有，就用同样方法选默认价格表。价格表的货币必须与其区域的货币一致，所以澳大利亚区域需要自己的价格表。所选价格表里没有某产品的租金标准时，该产品无法计价：422 `NO_PRICE`。
@@ -476,7 +485,7 @@ cost[n] = min(cost[n - 1] + DayRate,
 
 **API**
 
-- `GET /api/customers?q&type&page&pageSize`、`POST`、`GET /api/customers/{id}`、`PUT`。
+- `GET /api/customers?q&type&active&page&pageSize`、`POST`、`GET /api/customers/{id}`、带 `If-Match` 的 `PUT`。`q` 匹配代码、名称、邮箱或电话的一部分；列表按名称排序。
 - `GET /api/price-lists`、`POST`、`GET /api/price-lists/{id}`、`PUT`，`PUT /api/price-lists/{id}/rates` 一次更新全部租金标准，`POST /api/price-lists/{id}/copy` 以更晚的 `ValidFrom` 开始一个新版本。
 - `POST /api/pricing/quote`：返回带明细的 `PriceQuote`，不保存任何数据。
 
