@@ -553,12 +553,17 @@ Central 和 South 使用默认价格表。产品的日租由它的子分类和�
 
 | 表 | 列 |
 | --- | --- |
-| Orders | Id, Number, BranchId, CustomerId, Status, PickupAt, ReturnAt, ActualPickupAt, ActualReturnAt, QuoteValidUntil, Currency, Subtotal, Discount, Tax, Total, Notes, RowVersion, 审计列 |
-| OrderLines | Id, OrderId, ProductId, Quantity, RatesSnapshot（JSON）, ChargeableDays, Breakdown（JSON）, Gross, Discount, Net |
-| OrderLineAssets | OrderLineId, AssetId, BookingId, PickedUpAt, ReturnedAt, ReturnCondition |
+| Orders | Id, Number, BranchId, CustomerId, Status, PickupAt, ReturnAt, PickupDate, ReturnDate, ActualPickupAt, ActualReturnAt, QuoteValidUntil, PriceListId, Currency, DiscountPercent, TaxRate, Gross, Discount, Subtotal, Tax, Total, Notes, RowVersion, 审计列 |
+| OrderLines | Id, OrderId, ProductId, Quantity, RatesSnapshot（JSON）, IsHalfDay, ChargeableDays, Breakdown（JSON）, Gross, Discount, Net |
+| OrderLineAssets | Id, OrderLineId, AssetId, BookingId, PickedUpAt, ReturnedAt, ReturnCondition, ReturnNote |
 | OrderEvents | Id, OrderId, Type, FromStatus, ToStatus, At, By, Data（JSON）；只插入 |
 
-订单号来自 SQL Server 的 `SEQUENCE`，格式为 `<BranchCode>-<000000>`。
+订单号来自 SQL Server 的 `SEQUENCE`，格式为 `<BranchCode>-<000000>`；被回滚的事务取走的号码不会再用，所以号码可能有空缺。
+
+- `PickupDate` 和 `ReturnDate` 是计划时间在分店当地的日期，供订单列表筛选和分店看板使用。
+- 订单保存上一次计价所用的一切：价格表、客户折扣、地区税率，以及每一行的租金标准。归还时按这些给实际租期计价。
+- 检查约束守住数据库能看到的规则：状态名称；实际时间只出现在记录它们的状态里，且归还晚于取货；金额能对上；数量为 1 到 20；每个产品一行；存 JSON 的地方必须是 JSON；已归还的设备带有状况。
+- 事件只插入：保存对事件的修改或删除会在到达数据库之前抛出异常。
 
 **状态机**
 

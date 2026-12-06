@@ -13,6 +13,9 @@ public abstract class AuditableEntity
     public int? UpdatedBy { get; set; }
 }
 
+/// <summary>A record that is only ever added: <see cref="AuditInterceptor"/> refuses to save a change to one or its removal.</summary>
+public interface IInsertOnly;
+
 public sealed class AuditInterceptor(TimeProvider time, ICurrentUser currentUser) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
@@ -37,6 +40,14 @@ public sealed class AuditInterceptor(TimeProvider time, ICurrentUser currentUser
 
         var now = time.GetUtcNow();
         var userId = currentUser.UserId;
+        foreach (var entry in context.ChangeTracker.Entries<IInsertOnly>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} records are insert only; they are never changed or deleted.");
+            }
+        }
+
         foreach (var entry in context.ChangeTracker.Entries<AuditableEntity>())
         {
             switch (entry.State)
