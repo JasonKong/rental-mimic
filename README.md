@@ -4,7 +4,7 @@ A simplified back office for an equipment rental company: branches, an equipment
 
 - **[Design](docs/design.md)** ([中文版](docs/design.zh-CN.md)): the domain, the architecture and the plan, milestone by milestone.
 
-> Status: M1 (foundations and branches) is done: sign-in, regions, branches, opening hours and closures, with seed data. See the [M1 delivery report](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)). M2 (catalogue) is next.
+> Status: M1 (foundations and branches) and M2 (catalogue) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)) and [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)). M3 (availability) is next.
 
 ## Milestones
 
