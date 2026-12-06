@@ -17,6 +17,7 @@ export interface AssetResponse {
   branchCode: string;
   branchName: string;
   regionId: number;
+  timeZoneId: string;
   serialNumber: string;
   status: AssetStatus;
   acquiredOn: string;

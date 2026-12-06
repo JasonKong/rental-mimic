@@ -4,6 +4,7 @@ import {
   HomeOutlined,
   LogoutOutlined,
   ShopOutlined,
+  ToolOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Layout, Menu, Space, Tag, Typography, type MenuProps } from 'antd';
@@ -16,6 +17,7 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/branches', icon: <ShopOutlined />, label: 'Branches' },
   { key: '/regions', icon: <GlobalOutlined />, label: 'Regions' },
   { key: '/catalogue', icon: <AppstoreOutlined />, label: 'Catalogue' },
+  { key: '/assets', icon: <ToolOutlined />, label: 'Assets' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */

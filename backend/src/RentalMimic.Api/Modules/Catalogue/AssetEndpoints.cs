@@ -25,7 +25,10 @@ public sealed record AssetSummary(
     string SerialNumber,
     AssetStatus Status);
 
-/// <summary>An asset, with the region of its branch so a client can tell who may change its status.</summary>
+/// <summary>
+/// An asset, with its branch's region (so a client can tell who may change its status) and time
+/// zone (to show times as the branch sees them).
+/// </summary>
 public sealed record AssetResponse(
     int Id,
     string AssetTag,
@@ -36,6 +39,7 @@ public sealed record AssetResponse(
     string BranchCode,
     string BranchName,
     int RegionId,
+    string TimeZoneId,
     string SerialNumber,
     AssetStatus Status,
     DateOnly AcquiredOn,
@@ -371,6 +375,7 @@ public static class AssetEndpoints
             b.Code,
             b.Name,
             b.RegionId,
+            b.TimeZoneId,
             a.SerialNumber,
             a.Status,
             a.AcquiredOn,

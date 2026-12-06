@@ -76,6 +76,10 @@ describe('product page', () => {
       'SYD01 Sydney201',
       'All branches511',
     ]);
+    expect(screen.getByRole('link', { name: 'AKL01 Auckland' })).toHaveAttribute(
+      'href',
+      `/assets?productId=${miniExcavator.id}&branchId=${auckland.id}`,
+    );
   });
 
   it('saves with the version that was loaded', async () => {

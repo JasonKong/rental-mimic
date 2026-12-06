@@ -1,4 +1,7 @@
 import type { RouteObject } from 'react-router';
+import { AssetListPage } from '../features/assets/AssetListPage';
+import { AssetPage } from '../features/assets/AssetPage';
+import { NewAssetPage } from '../features/assets/NewAssetPage';
 import { BranchListPage } from '../features/branches/BranchListPage';
 import { BranchPage } from '../features/branches/BranchPage';
 import { CatalogueBrowserPage } from '../features/catalogue/CatalogueBrowserPage';
@@ -34,6 +37,9 @@ export const routes: RouteObject[] = [
               { path: 'catalogue/categories', element: <CategoriesPage /> },
               { path: 'catalogue/products/new', element: <NewProductPage /> },
               { path: 'catalogue/products/:id', element: <ProductPage /> },
+              { path: 'assets', element: <AssetListPage /> },
+              { path: 'assets/new', element: <NewAssetPage /> },
+              { path: 'assets/:id', element: <AssetPage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
