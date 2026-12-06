@@ -16,8 +16,11 @@ import type {
 import type {
   CreateHoldHeaders,
   CreateHoldRequest,
+  CreateMaintenanceBlockHeaders,
+  CreateMaintenanceRequest,
   HoldResponse,
   HttpValidationProblemDetails,
+  MaintenanceResponse,
   ProblemDetails,
 } from '../../model';
 
@@ -218,4 +221,171 @@ export const useReleaseHold = <TError = ErrorType<ProblemDetails>, TContext = un
   TContext
 > => {
   return useMutation(getReleaseHoldMutationOptions(options), queryClient);
+};
+export const getCreateMaintenanceBlockUrl = () => {
+  return `/api/availability/maintenance`;
+};
+
+export const createMaintenanceBlock = async (
+  createMaintenanceRequest: CreateMaintenanceRequest,
+  headers?: CreateMaintenanceBlockHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<MaintenanceResponse> => {
+  return apiFetch<MaintenanceResponse>(getCreateMaintenanceBlockUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(createMaintenanceRequest),
+  });
+};
+
+export const getCreateMaintenanceBlockMutationKey = () => ['createMaintenanceBlock'] as const;
+
+export const getCreateMaintenanceBlockMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createMaintenanceBlock>>,
+    TError,
+    CreateMaintenanceBlockMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createMaintenanceBlock>>,
+  TError,
+  CreateMaintenanceBlockMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateMaintenanceBlockMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createMaintenanceBlock>>,
+    CreateMaintenanceBlockMutationVariables
+  > = (props) => {
+    const { data, headers } = props ?? {};
+
+    return createMaintenanceBlock(data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateMaintenanceBlockMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createMaintenanceBlock>>
+>;
+export type CreateMaintenanceBlockMutationBody = CreateMaintenanceRequest;
+export type CreateMaintenanceBlockMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type CreateMaintenanceBlockMutationVariables = {
+  data: CreateMaintenanceRequest;
+  headers?: CreateMaintenanceBlockHeaders;
+};
+
+export const useCreateMaintenanceBlock = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createMaintenanceBlock>>,
+      TError,
+      CreateMaintenanceBlockMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createMaintenanceBlock>>,
+  TError,
+  CreateMaintenanceBlockMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateMaintenanceBlockMutationOptions(options), queryClient);
+};
+export const getReleaseMaintenanceBlockUrl = (groupId: string) => {
+  return `/api/availability/maintenance/${groupId}`;
+};
+
+export const releaseMaintenanceBlock = async (
+  groupId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getReleaseMaintenanceBlockUrl(groupId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getReleaseMaintenanceBlockMutationKey = () => ['releaseMaintenanceBlock'] as const;
+
+export const getReleaseMaintenanceBlockMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof releaseMaintenanceBlock>>,
+    TError,
+    ReleaseMaintenanceBlockMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof releaseMaintenanceBlock>>,
+  TError,
+  ReleaseMaintenanceBlockMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReleaseMaintenanceBlockMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof releaseMaintenanceBlock>>,
+    ReleaseMaintenanceBlockMutationVariables
+  > = (props) => {
+    const { groupId } = props ?? {};
+
+    return releaseMaintenanceBlock(groupId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReleaseMaintenanceBlockMutationResult = NonNullable<
+  Awaited<ReturnType<typeof releaseMaintenanceBlock>>
+>;
+
+export type ReleaseMaintenanceBlockMutationError = ErrorType<ProblemDetails>;
+export type ReleaseMaintenanceBlockMutationVariables = { groupId: string };
+
+export const useReleaseMaintenanceBlock = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof releaseMaintenanceBlock>>,
+      TError,
+      ReleaseMaintenanceBlockMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof releaseMaintenanceBlock>>,
+  TError,
+  ReleaseMaintenanceBlockMutationVariables,
+  TContext
+> => {
+  return useMutation(getReleaseMaintenanceBlockMutationOptions(options), queryClient);
 };

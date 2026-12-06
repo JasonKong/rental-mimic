@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 
@@ -17,18 +18,21 @@ public sealed record SeedResult(
     int Categories,
     int Products,
     int Assets,
-    int StatusChanges)
+    int StatusChanges,
+    int MaintenanceBlocks)
 {
     public bool AddedNothing =>
-        Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges == 0;
+        Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
+        + MaintenanceBlocks == 0;
 }
 
 /// <summary>
-/// Adds the records of <see cref="SeedData"/> and <see cref="CatalogueSeedData"/> that are
-/// missing, matched by region code, branch code, email, category name under its parent, SKU and
-/// asset tag. What exists is left as it is: a branch that is already there keeps its own details,
-/// hours and closures, and a product keeps its own details and assets. Everything is written in one
-/// transaction.
+/// Adds the records of <see cref="SeedData"/>, <see cref="CatalogueSeedData"/> and
+/// <see cref="AvailabilitySeedData"/> that are missing, matched by region code, branch code, email,
+/// category name under its parent, SKU and asset tag. What exists is left as it is: a branch that is
+/// already there keeps its own details, hours and closures, and a product keeps its own details and
+/// assets. A maintenance block is added to an asset in service that has never had one, when nothing
+/// else is booked then. Everything is written in one transaction.
 /// </summary>
 public sealed class DevSeeder(
     AppDbContext db,
@@ -79,6 +83,7 @@ public sealed class DevSeeder(
         var branchIds = await db.Branches().ToDictionaryAsync(b => b.Code, b => b.Id, ct);
         var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds);
         var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
+        var maintenance = await AddMissingMaintenanceAsync(ct);
 
         return new SeedResult(
             newRegions.Count,
@@ -89,7 +94,60 @@ public sealed class DevSeeder(
             catalogue.Categories,
             catalogue.Products,
             catalogue.Assets,
-            catalogue.StatusChanges);
+            catalogue.StatusChanges,
+            maintenance);
+    }
+
+    private async Task<int> AddMissingMaintenanceAsync(CancellationToken ct)
+    {
+        var tags = AvailabilitySeedData.Maintenance.Select(m => m.AssetTag).ToList();
+        var assets = await (
+            from a in db.Assets()
+            join b in db.Branches() on a.BranchId equals b.Id
+            where tags.Contains(a.AssetTag) && a.Status == AssetStatus.InService
+            select new { a.Id, a.AssetTag, b.TimeZoneId }).ToDictionaryAsync(a => a.AssetTag, StringComparer.OrdinalIgnoreCase, ct);
+        var ids = assets.Values.Select(a => a.Id).ToList();
+        var blockedBefore = (await db.Bookings()
+            .Where(b => ids.Contains(b.AssetId) && b.Kind == BookingKind.Maintenance)
+            .Select(b => b.AssetId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
+        var now = time.GetUtcNow();
+        var added = 0;
+        foreach (var seed in AvailabilitySeedData.Maintenance)
+        {
+            if (!assets.TryGetValue(seed.AssetTag, out var asset) || blockedBefore.Contains(asset.Id))
+            {
+                continue;
+            }
+
+            var today = DateOnly.FromDateTime(BranchTime.AtBranch(now, asset.TimeZoneId).DateTime);
+            var firstDay = today.AddDays(seed.DaysAhead);
+            var startAt = BranchTime.ToInstant(firstDay.ToDateTime(AvailabilitySeedData.StartsAt), asset.TimeZoneId)!.Value;
+            var endAt = BranchTime.ToInstant(
+                firstDay.AddDays(seed.Days - 1).ToDateTime(AvailabilitySeedData.EndsAt), asset.TimeZoneId)!.Value;
+            if (await db.Bookings().Live(now).Overlapping(startAt, endAt).AnyAsync(b => b.AssetId == asset.Id, ct))
+            {
+                continue;
+            }
+
+            db.Add(new Booking
+            {
+                GroupId = Guid.CreateVersion7(now),
+                AssetId = asset.Id,
+                Kind = BookingKind.Maintenance,
+                StartAt = startAt,
+                EndAt = endAt,
+                BlockedUntil = endAt,
+                Status = BookingStatus.Active,
+                Note = seed.Note,
+            });
+            added++;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return added;
     }
 
     private async Task<(int Categories, int Products, int Assets, int StatusChanges)> AddMissingCatalogueAsync(

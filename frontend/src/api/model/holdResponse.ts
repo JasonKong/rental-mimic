@@ -5,7 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
-import type { HeldAsset } from './heldAsset';
+import type { BookedAsset } from './bookedAsset';
 
 export interface HoldResponse {
   groupId: string;
@@ -15,5 +15,5 @@ export interface HoldResponse {
   endAt: string;
   blockedUntil: string;
   expiresAt: string;
-  assets: HeldAsset[];
+  assets: BookedAsset[];
 }

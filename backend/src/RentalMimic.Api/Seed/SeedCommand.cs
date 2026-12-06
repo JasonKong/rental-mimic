@@ -32,7 +32,8 @@ public static class SeedCommand
             ? "Nothing to add: the database is already seeded."
             : $"Added {result.Regions} regions, {result.Branches} branches, {result.OpeningHours} opening hours, "
               + $"{result.Closures} closures, {result.Users} users, {result.Categories} categories, "
-              + $"{result.Products} products, {result.Assets} assets and {result.StatusChanges} asset status changes. "
+              + $"{result.Products} products, {result.Assets} assets, {result.StatusChanges} asset status changes "
+              + $"and {result.MaintenanceBlocks} maintenance blocks. "
               + $"Every user's password is {PasswordKey} in appsettings.Development.json.");
         return 0;
     }

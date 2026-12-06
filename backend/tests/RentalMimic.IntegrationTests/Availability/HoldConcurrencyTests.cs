@@ -48,6 +48,26 @@ public sealed class HoldConcurrencyTests(ApiFactory api) : HoldTestBase(api)
     }
 
     [Fact]
+    public async Task A_maintenance_block_and_holds_racing_for_one_unit_never_both_take_it()
+    {
+        var product = await ProductAsync();
+        var asset = await AssetAsync(product, "EXC-0001");
+        using var staff = await ClientForAsync(Actor.Staff);
+        using var manager = await ClientForAsync(Actor.OwnManager);
+
+        var block = manager.SendJsonAsync(
+            HttpMethod.Post,
+            "/api/availability/maintenance",
+            new { assetIds = new[] { asset.Id }, startAt = Tomorrow8, endAt = Tomorrow17, note = "Annual service" });
+        var holds = Enumerable.Range(0, 20).Select(_ => PostHoldAsync(staff, Hold(World.Auckland.Id, product.Id))).ToList();
+        var responses = await Task.WhenAll([block, .. holds]);
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.Created), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+        Assert.Single(await BookingsAsync());
+    }
+
+    [Fact]
     public async Task Holds_for_two_products_at_the_same_branch_both_succeed()
     {
         var mini = await ProductAsync("EXC-17");
