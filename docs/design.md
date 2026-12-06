@@ -549,6 +549,7 @@ Order numbers come from a SQL Server `SEQUENCE` and are formatted as `<BranchCod
 ```mermaid
 stateDiagram-v2
     [*] --> Quote
+    Quote --> Quote: edit
     Quote --> Reserved: confirm
     Quote --> Cancelled: cancel
     Reserved --> Reserved: edit
@@ -561,14 +562,15 @@ stateDiagram-v2
 | Action | From → to | Rules |
 | --- | --- | --- |
 | create | → Quote | Priced with the current list; holds no stock; valid until 14 days later (branch-local date) |
-| confirm | Quote → Reserved | The quote is still valid; allocates units, or converts holds the caller placed; re-prices with the current list and stores the rates snapshot |
+| confirm | Quote → Reserved | The quote is still valid and its pickup date has not passed (branch-local); allocates units, or converts holds the caller placed; re-prices with the current list and stores the rates snapshot |
+| edit | Quote → Quote | Re-priced with the current list; valid for 14 days again. An expired quote is edited to price it again |
 | edit | Reserved → Reserved | New dates or quantities are reallocated and re-priced in one transaction; if that fails, nothing changes |
 | check out | Reserved → OnRent | Not before the pickup date (branch-local); staff confirm the asset tag of each unit and may swap in another free unit of the same product; records the actual pickup |
 | check in | OnRent → Returned | Records the actual return and each unit's condition; a damaged unit goes to `UnderRepair`. Re-priced on the actual period with the rates snapshot; the booking's end moves to the actual return |
 | close | Returned → Closed | Totals become final |
 | cancel | Quote or Reserved → Cancelled | Releases the bookings |
 
-`OrderStateMachine` is a pure class holding these rules: given the order, the action and the time, it returns the new state or the reason for refusing (409 `INVALID_TRANSITION`). Every action needs `If-Match`, accepts `Idempotency-Key`, and writes an `OrderEvents` row in the same transaction. Order responses include `allowedActions`, and the UI shows buttons from it instead of repeating the rules.
+`OrderStateMachine` is a pure class holding these rules: given the status, the action and the dates at the branch (today, the quote's last valid day and the pickup date), it returns the new status or the reason for refusing (409 `INVALID_TRANSITION`), and lists the actions allowed now. Every action needs `If-Match`, accepts `Idempotency-Key`, and writes an `OrderEvents` row in the same transaction. Order responses include `allowedActions`, and the UI shows buttons from it instead of repeating the rules.
 
 **Late and early returns**
 
