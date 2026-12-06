@@ -22,6 +22,10 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CancelOrderHeaders,
+  CancelOrderRequest,
+  ConfirmOrderHeaders,
+  ConfirmOrderRequest,
   CreateOrderHeaders,
   CreateOrderRequest,
   HttpValidationProblemDetails,
@@ -30,6 +34,8 @@ import type {
   OrderResponse,
   PagedResultOfOrderSummary,
   ProblemDetails,
+  UpdateOrderHeaders,
+  UpdateOrderRequest,
 } from '../../model';
 
 import { apiFetch } from '../../../app/http';
@@ -413,6 +419,93 @@ export function useGetOrder<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getUpdateOrderUrl = (id: number) => {
+  return `/api/orders/${id}`;
+};
+
+export const updateOrder = async (
+  id: number,
+  updateOrderRequest: UpdateOrderRequest,
+  headers: UpdateOrderHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<OrderResponse> => {
+  return apiFetch<OrderResponse>(getUpdateOrderUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(updateOrderRequest),
+  });
+};
+
+export const getUpdateOrderMutationKey = () => ['updateOrder'] as const;
+
+export const getUpdateOrderMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateOrder>>,
+    TError,
+    UpdateOrderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateOrder>>,
+  TError,
+  UpdateOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateOrderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateOrder>>,
+    UpdateOrderMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return updateOrder(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateOrderMutationResult = NonNullable<Awaited<ReturnType<typeof updateOrder>>>;
+export type UpdateOrderMutationBody = UpdateOrderRequest;
+export type UpdateOrderMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type UpdateOrderMutationVariables = {
+  id: number;
+  data: UpdateOrderRequest;
+  headers: UpdateOrderHeaders;
+};
+
+export const useUpdateOrder = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateOrder>>,
+      TError,
+      UpdateOrderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateOrder>>,
+  TError,
+  UpdateOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateOrderMutationOptions(options), queryClient);
+};
 export const getListOrderEventsUrl = (id: number) => {
   return `/api/orders/${id}/events`;
 };
@@ -529,3 +622,178 @@ export function useListOrderEvents<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getConfirmOrderUrl = (id: number) => {
+  return `/api/orders/${id}/confirm`;
+};
+
+export const confirmOrder = async (
+  id: number,
+  confirmOrderRequest: ConfirmOrderRequest,
+  headers: ConfirmOrderHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<OrderResponse> => {
+  return apiFetch<OrderResponse>(getConfirmOrderUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(confirmOrderRequest),
+  });
+};
+
+export const getConfirmOrderMutationKey = () => ['confirmOrder'] as const;
+
+export const getConfirmOrderMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmOrder>>,
+    TError,
+    ConfirmOrderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmOrder>>,
+  TError,
+  ConfirmOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getConfirmOrderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmOrder>>,
+    ConfirmOrderMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return confirmOrder(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmOrderMutationResult = NonNullable<Awaited<ReturnType<typeof confirmOrder>>>;
+export type ConfirmOrderMutationBody = ConfirmOrderRequest;
+export type ConfirmOrderMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type ConfirmOrderMutationVariables = {
+  id: number;
+  data: ConfirmOrderRequest;
+  headers: ConfirmOrderHeaders;
+};
+
+export const useConfirmOrder = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof confirmOrder>>,
+      TError,
+      ConfirmOrderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof confirmOrder>>,
+  TError,
+  ConfirmOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getConfirmOrderMutationOptions(options), queryClient);
+};
+export const getCancelOrderUrl = (id: number) => {
+  return `/api/orders/${id}/cancel`;
+};
+
+export const cancelOrder = async (
+  id: number,
+  cancelOrderRequest: CancelOrderRequest,
+  headers: CancelOrderHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<OrderResponse> => {
+  return apiFetch<OrderResponse>(getCancelOrderUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(cancelOrderRequest),
+  });
+};
+
+export const getCancelOrderMutationKey = () => ['cancelOrder'] as const;
+
+export const getCancelOrderMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelOrder>>,
+    TError,
+    CancelOrderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelOrder>>,
+  TError,
+  CancelOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCancelOrderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelOrder>>,
+    CancelOrderMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return cancelOrder(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CancelOrderMutationResult = NonNullable<Awaited<ReturnType<typeof cancelOrder>>>;
+export type CancelOrderMutationBody = CancelOrderRequest;
+export type CancelOrderMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type CancelOrderMutationVariables = {
+  id: number;
+  data: CancelOrderRequest;
+  headers: CancelOrderHeaders;
+};
+
+export const useCancelOrder = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof cancelOrder>>,
+      TError,
+      CancelOrderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof cancelOrder>>,
+  TError,
+  CancelOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getCancelOrderMutationOptions(options), queryClient);
+};

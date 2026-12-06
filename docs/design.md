@@ -164,7 +164,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 403 | `FORBIDDEN` | The user can see the resource but may not do this |
 | 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
-| 409 | `NOT_AVAILABLE` | Not enough free units for the requested period; `free` says how many are free |
+| 409 | `NOT_AVAILABLE` | Not enough free units for the requested period; `free` says how many are free, and for an order `productId` says which line |
 | 409 | `INVALID_TRANSITION` | The status of the order, or of the asset, does not allow this action |
 | 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, a maintenance block over assets booked in its period, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
@@ -360,7 +360,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
 5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time.
 6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold, an order or a maintenance block starts no earlier than the current minute and no more than 365 days ahead, and covers at most 365 days.
-7. Allocation picks free assets in asset-tag order.
+7. Allocation picks free assets in asset-tag order, after any the caller prefers: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts.
 8. A hold lasts 15 minutes and can be released early.
 
 **Allocation under concurrency**
@@ -379,7 +379,7 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 - `HoldAsync` places a hold in a transaction of its own, run through the execution strategy.
 - `AllocateAsync` runs steps 1 to 4 inside the caller's transaction, short of the commit. Orders use it in M5 to allocate and save the order in one transaction.
 - `BlockAsync` blocks chosen assets for maintenance. It locks them the same way, so a block and a hold for one asset never both succeed. A block has no turnaround and is refused when any of the assets has a conflicting live booking.
-- `ReleaseAsync` releases a group's active bookings.
+- `ReleaseAsync` releases a group's active bookings, and `ReleaseBookingsAsync` releases chosen bookings, such as an order's.
 
 **API**
 
@@ -583,15 +583,15 @@ stateDiagram-v2
 | Action | From → to | Rules |
 | --- | --- | --- |
 | create | → Quote | Priced with the current list; holds no stock; valid until 14 days later (branch-local date) |
-| confirm | Quote → Reserved | The quote is still valid and its pickup date has not passed (branch-local); allocates units, or converts holds the caller placed; re-prices with the current list and stores the rates snapshot |
+| confirm | Quote → Reserved | The quote is still valid and its pickup date has not passed (branch-local). Re-prices with the current list and stores the rates snapshot, then allocates every line in one transaction. Holds the caller placed at the branch for the order's products are converted: released, and their units preferred. If a line cannot have its units, 409 `NOT_AVAILABLE` leaves the order a quote and the holds as they were |
 | edit | Quote → Quote | Re-priced with the current list; valid for 14 days again. An expired quote is edited to price it again |
-| edit | Reserved → Reserved | New dates or quantities are reallocated and re-priced in one transaction; if that fails, nothing changes |
+| edit | Reserved → Reserved | Re-priced with the current list; the order gives up its units and is allocated again, preferring the same units, in one transaction; if any line cannot be allocated, nothing changes |
 | check out | Reserved → OnRent | Not before the pickup date (branch-local); staff confirm the asset tag of each unit and may swap in another free unit of the same product; records the actual pickup |
 | check in | OnRent → Returned | Records the actual return and each unit's condition; a damaged unit goes to `UnderRepair`. Re-priced on the actual period with the rates snapshot; the booking's end moves to the actual return |
 | close | Returned → Closed | Totals become final |
-| cancel | Quote or Reserved → Cancelled | Releases the bookings |
+| cancel | Quote or Reserved → Cancelled | Releases the bookings; an optional reason is kept in the event |
 
-`OrderStateMachine` is a pure class holding these rules: given the status, the action and the dates at the branch (today, the quote's last valid day and the pickup date), it returns the new status or the reason for refusing (409 `INVALID_TRANSITION`), and lists the actions allowed now. Every action needs `If-Match`, accepts `Idempotency-Key`, and writes an `OrderEvents` row in the same transaction. Order responses include `allowedActions`, and the UI shows buttons from it instead of repeating the rules.
+`OrderStateMachine` is a pure class holding these rules: given the status, the action and the dates at the branch (today, the quote's last valid day and the pickup date), it returns the new status or the reason for refusing (409 `INVALID_TRANSITION`), and lists the actions allowed now. Every action needs `If-Match`, accepts `Idempotency-Key`, writes an `OrderEvents` row in the same transaction, and gives the order a new version, even when only the event is new. Order responses include `allowedActions`, and the UI shows buttons from it instead of repeating the rules.
 
 **Late and early returns**
 
@@ -606,11 +606,12 @@ stateDiagram-v2
 **API**
 
 - `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`: latest pickup first. `from` and `to` are branch-local pickup dates; `q` matches part of the order number or the customer's code or name. Only orders in the user's scope are listed.
-- `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order).
-- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`.
+- `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order: the customer, the period, the lines and the notes; the branch stays).
+- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`. `confirm` takes optional `holdGroupIds`, the holds to convert; `cancel` takes an optional `reason` of up to 200 characters. Each answers with the order.
 - `GET /api/orders/{id}/events`: oldest first, with who did each and, where it applies, the new total, the units, swaps, damaged units or a reason.
 - An order response carries the branch, the customer, the price list, each line with its rates, working and units, the totals as money, `allowedActions` and `version`. Times are instants at the branch's offset.
-- A quote is created with the same period rules as a hold: the pickup is not in the past and both ends fall in opening hours. The customer, branch and products must be active, as for a quote. Creating an order at a branch outside the user's scope is 403, since branches are visible to everyone; reading one is 404.
+- A quote is created with the same period rules as a hold: the pickup is not in the past and both ends fall in opening hours. The customer, branch and products must be active, as for a quote. Creating an order at a branch outside the user's scope is 403, since branches are visible to everyone; reading one, or acting on it, is 404.
+- An edit, and the re-pricing at confirm, follow the same period rules, except that the pickup must not be earlier than the order's current pickup rather than now: an order whose pickup time has passed can still be edited without moving it.
 - `GET /api/branches/{id}/board?date=`.
 
 **UI**

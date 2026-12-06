@@ -7,7 +7,17 @@ using RentalMimic.Api.Modules.Catalogue;
 namespace RentalMimic.Api.Modules.Availability;
 
 /// <summary>Units of one product at one branch, for a period given as instants.</summary>
-public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity, DateTimeOffset StartAt, DateTimeOffset EndAt);
+public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity, DateTimeOffset StartAt, DateTimeOffset EndAt)
+{
+    /// <summary>
+    /// Units to take first when they are free, such as those a hold had or those an order had
+    /// before an edit; the rest are taken in asset-tag order.
+    /// </summary>
+    public IReadOnlyCollection<int> Preferred { get; init; } = [];
+
+    /// <summary>The order line the bookings are for: set for order bookings, and only for them.</summary>
+    public int? OrderLineId { get; init; }
+}
 
 /// <summary>Chosen assets blocked for maintenance over a period given as instants.</summary>
 public sealed record BlockRequest(IReadOnlyList<int> AssetIds, DateTimeOffset StartAt, DateTimeOffset EndAt, string Note);
@@ -63,6 +73,12 @@ public interface IAvailabilityService
 
     /// <summary>Releases the active bookings of a group; returns how many.</summary>
     Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
+
+    /// <summary>
+    /// Releases the active bookings among <paramref name="bookingIds"/>, inside the caller's
+    /// transaction when one is open; returns how many.
+    /// </summary>
+    Task<int> ReleaseBookingsAsync(IReadOnlyCollection<int> bookingIds, CancellationToken ct);
 }
 
 internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, ICurrentUser currentUser) : IAvailabilityService
@@ -94,6 +110,11 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
             throw new InvalidOperationException("Allocation locks its candidates, so it needs an open transaction.");
         }
 
+        if ((kind == BookingKind.Order) != (request.OrderLineId is not null))
+        {
+            throw new ArgumentException("Order bookings, and only they, name their order line.", nameof(request));
+        }
+
         var now = time.GetUtcNow();
         var turnaround = await db.Products()
             .Where(p => p.Id == request.ProductId)
@@ -119,7 +140,8 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
 
         var free = candidates
             .Where(c => !busy.Contains(c.Id))
-            .OrderBy(c => c.AssetTag, StringComparer.Ordinal)
+            .OrderBy(c => request.Preferred.Contains(c.Id) ? 0 : 1)
+            .ThenBy(c => c.AssetTag, StringComparer.Ordinal)
             .ToList();
         if (free.Count < request.Quantity)
         {
@@ -138,6 +160,7 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
             BlockedUntil = blockedUntil,
             Status = BookingStatus.Active,
             ExpiresAt = expiresAt,
+            OrderLineId = request.OrderLineId,
         })).ToList();
         db.Bookings().AddRange(bookings.Select(b => b.booking));
         try
@@ -226,12 +249,18 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
                     .Select(b => new AllocatedAsset(b.asset.Id, b.asset.AssetTag, b.booking.Id))]);
         });
 
-    public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct)
+    public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct) =>
+        ReleaseWhereAsync(db.Bookings().Where(b => b.GroupId == groupId), ct);
+
+    public Task<int> ReleaseBookingsAsync(IReadOnlyCollection<int> bookingIds, CancellationToken ct) =>
+        bookingIds.Count == 0 ? Task.FromResult(0) : ReleaseWhereAsync(db.Bookings().Where(b => bookingIds.Contains(b.Id)), ct);
+
+    private Task<int> ReleaseWhereAsync(IQueryable<Booking> bookings, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var userId = currentUser.UserId;
-        return db.Bookings()
-            .Where(b => b.GroupId == groupId && b.Status == BookingStatus.Active)
+        return bookings
+            .Where(b => b.Status == BookingStatus.Active)
             .ExecuteUpdateAsync(
                 set => set
                     .SetProperty(b => b.Status, BookingStatus.Released)
