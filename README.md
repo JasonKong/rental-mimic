@@ -59,10 +59,10 @@ In the app from [Try it](#try-it), on the day it first started: the seeded order
 
 1. Sign in as `akl.staff@example.test`, a staff member at Auckland.
 2. **Branch board**: today's pickups and returns at Auckland, the overdue order, the conflict it makes with tomorrow's pickup of the same unit, and a quote about to expire.
-3. **Availability**: choose a period in the next few days and search for `excavator`. Each product shows how many of its units are free; one with none offers nearby branches that have one. Open a product's timeline to see each unit's bookings.
-4. **Orders**, then **New order**: choose a customer, the pickup and the return, then a product or two; the free count and the price follow each change. Opening the review holds the units, and **Confirm** turns them into the order's bookings.
+3. **Availability**: choose a period in the next few days and search for `excavator`. Each product shows how many of its units are free; one with none free offers the nearby branches that have one. Open a product's timeline to see each unit's bookings.
+4. **Orders**, then **New order**: choose a customer, the pickup and the return, then a product or two; the free count and the price follow each change. Opening the review holds the units, and **Confirm order** turns them into the order's bookings.
 5. From the board, open today's pickup and **Check out**: type the asset tag shown, in any case.
-6. Open the overdue order and **Check in**, marking a unit damaged. The order is priced again for the time it was out. Then **Close** it.
+6. Open the overdue order and **Check in**, marking its unit damaged and saying what is damaged; the unit goes for repair. The order is priced again for the time it was out. Then **Close** it.
 7. Sign in as `hlz.staff@example.test`, at Hamilton. Auckland's orders are not in the list, and opening one by its address shows *Not found*.
 8. Open the Aspire dashboard on http://localhost:18888 to see those requests, each with the SQL it sent.
 
