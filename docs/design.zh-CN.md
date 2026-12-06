@@ -93,7 +93,7 @@ flowchart LR
 | UI 组件库 | Ant Design | 表格、表单和日期选择器很适合后台界面 |
 | 服务端数据 | TanStack Query | 由 orval 根据 OpenAPI 文档生成 hooks 和类型 |
 | 路由 | React Router | 筛选条件和分页放在 URL 里 |
-| 后端测试 | xUnit、FsCheck、Testcontainers（SQL Server）、Respawn、`FakeTimeProvider` | |
+| 后端测试 | 基于 Microsoft.Testing.Platform 的 xUnit v3、FsCheck、Testcontainers（SQL Server）、Respawn、`FakeTimeProvider` | 由 `global.json` 选择测试运行器 |
 | 前端测试 | Vitest、React Testing Library、MSW | |
 | 端到端测试 | Playwright（M6） | |
 | CI | GitHub Actions | |
@@ -124,6 +124,7 @@ rental-mimic/
 │       └── features/<module>/     # pages and components per module
 ├── openapi/rental-mimic.json      # generated from the API at build time
 ├── compose.yaml                   # SQL Server for development
+├── global.json                    # pins the .NET SDK and the test runner
 ├── docs/
 └── .github/workflows/ci.yml
 ```
@@ -545,6 +546,8 @@ stateDiagram-v2
 | M6 | 加固与演示 | 容器、端到端测试、性能、可观测性 |
 
 每个里程碑开始时，会变成一个 GitHub milestone，每项任务一个 issue。
+
+每个里程碑结束时，在 `docs/reports/M<n>.md` 写一份交付报告，旁边放中文译本。报告列出做了什么（issue 和 pull request）、如何验证（命令、测试数量、CI 运行）、每条完成标准及其证据、与本设计的偏差，以及发现的问题和遗留事项。同一个 pull request 把本设计更新为实际做出来的样子。之后关闭对应的 GitHub milestone。
 
 ## 以后的想法
 

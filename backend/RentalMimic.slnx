@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RentalMimic.Api/RentalMimic.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RentalMimic.IntegrationTests/RentalMimic.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

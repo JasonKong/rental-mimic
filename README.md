@@ -24,8 +24,20 @@ A simplified back office for an equipment rental company: branches, an equipment
 - Frontend: React 19, TypeScript, Vite, Ant Design, TanStack Query, client generated from OpenAPI with orval
 - Tests: xUnit, FsCheck, Testcontainers, Vitest, React Testing Library, Playwright
 
-## Prerequisites (from M1)
+## Prerequisites
 
-- .NET 10 SDK
-- Node.js 24 and pnpm
+- .NET 10 SDK (`global.json` pins 10.0.404 or a later feature band)
+- Node.js 24 and pnpm 12
 - Docker. On Apple Silicon, turn on Rosetta for x86_64/amd64 emulation in Docker Desktop: SQL Server images are amd64 only.
+
+## Run it locally
+
+From the repository root, each long-running command in its own terminal:
+
+```bash
+docker compose up -d --wait                              # SQL Server on 127.0.0.1:51433
+(cd backend && dotnet run --project src/RentalMimic.Api)  # API on http://localhost:5180
+(cd frontend && pnpm install && pnpm dev)                 # UI on http://localhost:5173
+```
+
+Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`.

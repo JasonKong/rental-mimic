@@ -4,13 +4,25 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 
 ## Environment
 
-- **.NET 10 SDK.** Check with `dotnet --list-sdks`.
-- **Node 24** through fnm (`fnm use`), and **pnpm**. The machine's default shell Node is older and cannot run the frontend toolchain.
-- **Docker** for SQL Server. On Apple Silicon, Docker Desktop needs Rosetta emulation turned on, because SQL Server images are amd64 only.
+- **.NET 10 SDK.** On this Mac it is installed in `~/.dotnet`; the system install in `/usr/local/share/dotnet` only has 6.0 and 7.0 and must stay as it is. Before any `dotnet` command: `export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1`.
+- `global.json` pins the SDK (10.0.404, later feature bands allowed) and makes `dotnet test` use Microsoft.Testing.Platform, which xUnit v3 needs.
+- **Node 24** through fnm (`fnm use` in `frontend/`, or `fnm exec --using=v24.14.0 pnpm ...`), and **pnpm 12** from the `packageManager` field. The machine's default shell Node is older and cannot run the frontend toolchain. `frontend/pnpm-workspace.yaml` sets `minimumReleaseAge` to 7 days; do not remove it.
+- **Docker** for SQL Server. On Apple Silicon, Docker Desktop needs Rosetta emulation turned on, because SQL Server images are amd64 only. `compose.yaml` pins the image tag; integration tests use the same tag.
 
 ## Commands
 
-Filled in during M1, when the projects exist. CI runs the same commands; run them before pushing.
+| Where | Command | What it does |
+| --- | --- | --- |
+| repo root | `docker compose up -d --wait` | Start SQL Server on `127.0.0.1:51433` |
+| repo root | `docker compose down` | Stop it; add `-v` to delete its data |
+| `backend/` | `dotnet build` | Build the solution |
+| `backend/` | `dotnet test` | All backend tests |
+| `backend/` | `dotnet run --project src/RentalMimic.Api` | The API on `http://localhost:5180` |
+| `frontend/` | `pnpm install` | Install dependencies |
+| `frontend/` | `pnpm dev` | Vite on `http://localhost:5173`, with `/api` proxied to the API |
+| `frontend/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The frontend checks |
+
+CI runs the backend build and tests and every frontend check. Run the same before pushing.
 
 ## Layout and rules
 
@@ -33,6 +45,7 @@ Filled in during M1, when the projects exist. CI runs the same commands; run the
 3. The PR description has a summary and a verification section and ends with `Closes #<issue>`.
 4. Squash-merge once CI is green.
 5. A change to the design updates `docs/design.md` and its translation in the same PR.
+6. A milestone ends with a delivery report, `docs/reports/M<n>.md` and `docs/reports/M<n>.zh-CN.md`, as the Roadmap section of the design describes. Then the GitHub milestone is closed.
 
 ## Data and sources
 
