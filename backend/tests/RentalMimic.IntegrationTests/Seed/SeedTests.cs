@@ -7,6 +7,8 @@ using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
 
@@ -28,7 +30,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             new SeedResult(
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
-                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count),
+                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4, PriceRates: 60 + 60 + 60 + 58),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 12), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -61,6 +63,59 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(
             CatalogueSeedData.Assets.CountBy(a => a.Status).OrderBy(kv => kv.Key),
             statuses.OrderBy(kv => kv.Key));
+    }
+
+    [Fact]
+    public async Task Seeding_an_empty_database_adds_customers_and_price_lists()
+    {
+        await SeedAsync();
+
+        var customers = await Api.QueryAsync(db => db.Set<Customer>().ToListAsync(Ct));
+        Assert.Equal(PricingSeedData.Customers.Select(c => c.Name).Order(), customers.Select(c => c.Name).Order());
+        Assert.All(customers, c => Assert.Equal($"CUS-{c.Id:D5}", c.Code));
+        Assert.Equal(2, customers.Count(c => !c.IsActive));
+
+        var lists = await Api.QueryAsync(db => db.Set<PriceList>().Include(l => l.Region).Include(l => l.Rates)
+            .OrderBy(l => l.Id).ToListAsync(Ct));
+        Assert.Equal(
+            [("Default 2026", null, Currency.NZD, 60), ("Australia 2026", "AUS", Currency.AUD, 60), ("North 2026", "NTH", Currency.NZD, 60), ("North from July 2027", "NTH", Currency.NZD, 58)],
+            lists.Select(l => (l.Name, l.Region?.Code, l.Currency, l.Rates.Count)));
+        var mini = await Api.QueryAsync(db => db.Set<Product>().Where(p => p.Sku == "EXC-17").Select(p => p.Id).SingleAsync(Ct));
+        var northRate = lists[2].Rates.Single(r => r.ProductId == mini);
+        Assert.Equal((168m, 672m, 2016m), (northRate.DayRate, northRate.WeekRate, northRate.MonthRate));
+    }
+
+    [Fact]
+    public async Task Every_active_product_has_a_price_at_every_active_branch()
+    {
+        await SeedAsync();
+        var branches = await Api.QueryAsync(db => db.Set<Branch>().Where(b => b.IsActive).Select(b => b.Id).ToListAsync(Ct));
+        var products = await Api.QueryAsync(db => db.Set<Product>().Where(p => p.IsActive).Select(p => p.Id).ToListAsync(Ct));
+        var customer = await Api.QueryAsync(db => db.Set<Customer>().Where(c => c.IsActive && c.DiscountPercent > 0).Select(c => c.Id).FirstAsync(Ct));
+        var today = DateOnly.FromDateTime(Api.Time.GetUtcNow().UtcDateTime);
+
+        await using var scope = Api.Services.CreateAsyncScope();
+        var pricing = scope.ServiceProvider.GetRequiredService<IPricingService>();
+        foreach (var branch in branches)
+        {
+            foreach (var chunk in products.Chunk(QuoteRules.MaxLines))
+            {
+                var result = await pricing.QuoteAsync(
+                    new QuoteQuery(
+                        branch,
+                        today.AddDays(1).ToDateTime(new TimeOnly(8, 0)),
+                        today.AddDays(3).ToDateTime(new TimeOnly(17, 0)),
+                        [.. chunk.Select(id => new QuoteLineRequest(id, 1))],
+                        customer),
+                    Ct);
+
+                var priced = Assert.IsType<QuoteResult.Priced>(result);
+                Assert.True(priced.Quote.Quote.Total > 0);
+                Assert.True(priced.Quote.Quote.Discount > 0);
+            }
+        }
+
+        Assert.Equal(7, branches.Count);
     }
 
     [Fact]
@@ -165,6 +220,23 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(auckland.Id, staff.HomeBranchId);
     }
 
+    [Fact]
+    public async Task Seeding_leaves_existing_customers_and_price_lists_as_they_are()
+    {
+        var north = await Api.CreateRegionAsync("NTH", "North");
+        var ownList = await Api.CreatePriceListAsync("Our North list", north, new DateOnly(2026, 1, 1));
+        var seededName = PricingSeedData.Customers[0].Name;
+        var ownCustomer = await Api.CreateWalkInAsync(seededName.ToUpperInvariant(), "09 000 0001");
+
+        var result = await SeedAsync();
+
+        Assert.Equal((47, 3, 60 + 60 + 58), (result.Customers, result.PriceLists, result.PriceRates));
+        var kept = await Api.QueryAsync(db => db.Set<Customer>().SingleAsync(c => c.Id == ownCustomer.Id, Ct));
+        Assert.Equal("09 000 0001", kept.Phone);
+        Assert.Equal(0, await Api.QueryAsync(db => db.Set<PriceRate>().CountAsync(r => r.PriceListId == ownList.Id, Ct)));
+        Assert.Equal(1, await Api.QueryAsync(db => db.Set<PriceList>().CountAsync(l => l.RegionId == north.Id && l.ValidFrom == new DateOnly(2026, 1, 1), Ct)));
+    }
+
     [Theory]
     [InlineData("admin@example.test", UserRole.Admin, null, null)]
     [InlineData("north.manager@example.test", UserRole.RegionManager, "NTH", null)]
@@ -241,12 +313,20 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 .Select(c => $"{c.Id}:{c.AssetId}:{c.ToStatus}:{c.At}").ToListAsync(Ct);
             var bookings = await db.Set<Booking>().OrderBy(b => b.Id)
                 .Select(b => $"{b.Id}:{b.AssetId}:{b.Kind}:{b.Status}:{b.StartAt}:{b.EndAt}").ToListAsync(Ct);
+            var customers = await db.Set<Customer>().OrderBy(c => c.Id)
+                .Select(c => new { c.Id, c.Name, c.RowVersion }).ToListAsync(Ct);
+            var lists = await db.Set<PriceList>().OrderBy(l => l.Id)
+                .Select(l => new { l.Id, l.Name, l.RowVersion }).ToListAsync(Ct);
+            var rates = await db.Set<PriceRate>().OrderBy(r => r.PriceListId).ThenBy(r => r.ProductId)
+                .Select(r => $"{r.PriceListId}:{r.ProductId}:{r.DayRate}").ToListAsync(Ct);
             return string.Join("\n",
                 [
                     .. regions, .. branches.Select(b => $"{b.Id}:{b.Code}:{Convert.ToBase64String(b.RowVersion)}"), .. hours,
                     .. closures, .. users, .. roles, .. categories,
                     .. products.Select(p => $"{p.Id}:{p.Sku}:{Convert.ToBase64String(p.RowVersion)}"),
                     .. assets.Select(a => $"{a.Id}:{a.AssetTag}:{Convert.ToBase64String(a.RowVersion)}"), .. changes, .. bookings,
+                    .. customers.Select(c => $"{c.Id}:{c.Name}:{Convert.ToBase64String(c.RowVersion)}"),
+                    .. lists.Select(l => $"{l.Id}:{l.Name}:{Convert.ToBase64String(l.RowVersion)}"), .. rates,
                 ]);
         });
 }

@@ -519,6 +519,14 @@ Each line has its own chargeable time, because only a product with a half-day ra
 - Price list choice: region against default list, `ValidFrom` boundaries, currency mismatch rejected.
 - Authorization: only admins edit price lists and everyone signed in can get a quote.
 
+**Seed**: 48 made-up customers. 24 are walk-ins with names from Bogus. 24 are account customers named from generic words and native trees, never places; 15 of them have discounts from 5 to 20 %. One customer of each type is inactive. Four price lists:
+
+- the default NZD list and the Australian list, both from 1 January 2026;
+- North's own list from the same day, 5 % above the default;
+- North's next version from 1 July 2027, 3 % above that, without the inactive products.
+
+Central and South use the default list. A product's day rate follows from its subcategory and its size. A week costs four days and a month twelve. Products up to 150 a day have a half day at 60 % of a day, and products under 80 a day have a minimum charge of 40. Customers are matched by name, and lists by region and start date.
+
 **Exit criteria**: every rule has tests that name it; the property tests run in CI; the calculator page shows the same numbers as the API.
 
 ## M5 Orders

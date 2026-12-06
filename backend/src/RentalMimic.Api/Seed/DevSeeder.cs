@@ -5,6 +5,8 @@ using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Seed;
 
@@ -19,20 +21,25 @@ public sealed record SeedResult(
     int Products,
     int Assets,
     int StatusChanges,
-    int MaintenanceBlocks)
+    int MaintenanceBlocks,
+    int Customers,
+    int PriceLists,
+    int PriceRates)
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks == 0;
+        + MaintenanceBlocks + Customers + PriceLists + PriceRates == 0;
 }
 
 /// <summary>
-/// Adds the records of <see cref="SeedData"/>, <see cref="CatalogueSeedData"/> and
-/// <see cref="AvailabilitySeedData"/> that are missing, matched by region code, branch code, email,
-/// category name under its parent, SKU and asset tag. What exists is left as it is: a branch that is
-/// already there keeps its own details, hours and closures, and a product keeps its own details and
-/// assets. A maintenance block is added to an asset in service that has never had one, when nothing
-/// else is booked then. Everything is written in one transaction.
+/// Adds the records of <see cref="SeedData"/>, <see cref="CatalogueSeedData"/>,
+/// <see cref="AvailabilitySeedData"/> and <see cref="PricingSeedData"/> that are missing, matched by
+/// region code, branch code, email, category name under its parent, SKU, asset tag, customer name,
+/// and a price list's region and start date. What exists is left as it is: a branch that is
+/// already there keeps its own details, hours and closures, a product keeps its own details and
+/// assets, and a price list keeps its own rates. A maintenance block is added to an asset in
+/// service that has never had one, when nothing else is booked then. Everything is written in one
+/// transaction.
 /// </summary>
 public sealed class DevSeeder(
     AppDbContext db,
@@ -84,6 +91,8 @@ public sealed class DevSeeder(
         var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds);
         var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
         var maintenance = await AddMissingMaintenanceAsync(ct);
+        var customers = await AddMissingCustomersAsync(ct);
+        var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
 
         return new SeedResult(
             newRegions.Count,
@@ -95,7 +104,72 @@ public sealed class DevSeeder(
             catalogue.Products,
             catalogue.Assets,
             catalogue.StatusChanges,
-            maintenance);
+            maintenance,
+            customers,
+            priceLists,
+            priceRates);
+    }
+
+    private async Task<int> AddMissingCustomersAsync(CancellationToken ct)
+    {
+        var existing = (await db.Customers().Select(c => c.Name).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = PricingSeedData.Customers
+            .Where(c => !existing.Contains(c.Name))
+            .Select(c => new Customer
+            {
+                Name = c.Name,
+                Type = c.Type,
+                Email = c.Email,
+                Phone = c.Phone,
+                DiscountPercent = c.DiscountPercent,
+                IsActive = c.IsActive,
+            })
+            .ToList();
+        db.AddRange(added);
+        await db.SaveChangesAsync(ct);
+        return added.Count;
+    }
+
+    /// <summary>
+    /// A list is added only when its region exists, in the list's currency, and has no list from
+    /// the same date; rates only for products that exist.
+    /// </summary>
+    private async Task<(int Lists, int Rates)> AddMissingPriceListsAsync(Dictionary<string, int> regionIds, CancellationToken ct)
+    {
+        var existing = (await db.PriceLists().Select(l => new { l.RegionId, l.ValidFrom }).ToListAsync(ct))
+            .Select(l => (l.RegionId, l.ValidFrom))
+            .ToHashSet();
+        var productIds = await db.Products().ToDictionaryAsync(p => p.Sku, p => p.Id, StringComparer.OrdinalIgnoreCase, ct);
+        var currencies = await db.Regions().ToDictionaryAsync(r => r.Id, r => r.Currency, ct);
+        var lists = new List<PriceList>();
+        foreach (var seed in PricingSeedData.PriceLists)
+        {
+            int? regionId = seed.RegionCode is null ? null : regionIds.GetValueOrDefault(seed.RegionCode);
+            if (regionId == 0
+                || (regionId is { } id && currencies[id] != seed.Currency)
+                || existing.Contains((regionId, seed.ValidFrom)))
+            {
+                continue;
+            }
+
+            var list = new PriceList { Name = seed.Name, RegionId = regionId, Currency = seed.Currency, ValidFrom = seed.ValidFrom };
+            list.Rates.AddRange(seed.Rates
+                .Where(r => productIds.ContainsKey(r.Sku))
+                .Select(r => new PriceRate
+                {
+                    ProductId = productIds[r.Sku],
+                    HalfDayRate = r.Rates.HalfDayRate,
+                    DayRate = r.Rates.DayRate,
+                    WeekRate = r.Rates.WeekRate,
+                    MonthRate = r.Rates.MonthRate,
+                    MinimumCharge = r.Rates.MinimumCharge,
+                }));
+            lists.Add(list);
+        }
+
+        db.AddRange(lists);
+        await db.SaveChangesAsync(ct);
+        return (lists.Count, lists.Sum(l => l.Rates.Count));
     }
 
     private async Task<int> AddMissingMaintenanceAsync(CancellationToken ct)
