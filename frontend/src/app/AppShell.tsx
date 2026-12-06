@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  CalculatorOutlined,
   CalendarOutlined,
   DollarOutlined,
   GlobalOutlined,
@@ -24,6 +25,7 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/availability', icon: <CalendarOutlined />, label: 'Availability' },
   { key: '/customers', icon: <TeamOutlined />, label: 'Customers' },
   { key: '/price-lists', icon: <DollarOutlined />, label: 'Price lists' },
+  { key: '/quote', icon: <CalculatorOutlined />, label: 'Quote' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */

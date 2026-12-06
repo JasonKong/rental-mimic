@@ -17,6 +17,7 @@ import { CustomerPage } from '../features/customers/CustomerPage';
 import { NewCustomerPage } from '../features/customers/NewCustomerPage';
 import { PriceListPage } from '../features/pricing/PriceListPage';
 import { PriceListsPage } from '../features/pricing/PriceListsPage';
+import { QuotePage } from '../features/quotes/QuotePage';
 import { RegionListPage } from '../features/regions/RegionListPage';
 import { AppShell } from './AppShell';
 import { ForbiddenPage, NotFoundPage } from './ErrorPages';
@@ -56,6 +57,7 @@ export const routes: RouteObject[] = [
               { path: 'customers/:id', element: <CustomerPage /> },
               { path: 'price-lists', element: <PriceListsPage /> },
               { path: 'price-lists/:id', element: <PriceListPage /> },
+              { path: 'quote', element: <QuotePage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
