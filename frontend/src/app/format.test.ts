@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinutes, formatRate } from './format';
+import { formatInstant, formatMinutes, formatRate } from './format';
 
 describe('formatting', () => {
   it('shows a rate as a percentage', () => {
@@ -15,5 +15,14 @@ describe('formatting', () => {
     [10_080, '168 h'],
   ])('shows %i minutes as %s', (minutes, expected) => {
     expect(formatMinutes(minutes)).toBe(expected);
+  });
+
+  it("shows an instant in the given zone, not the browser's", () => {
+    expect(formatInstant('2027-03-01T21:00:00Z', 'Pacific/Auckland')).toBe(
+      '2 Mar 2027, 10:00 am (Pacific/Auckland)',
+    );
+    expect(formatInstant('2027-03-01T21:00:00Z', 'Australia/Sydney')).toBe(
+      '2 Mar 2027, 8:00 am (Australia/Sydney)',
+    );
   });
 });

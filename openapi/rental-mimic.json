@@ -2367,6 +2367,7 @@
           "branchCode",
           "branchName",
           "regionId",
+          "timeZoneId",
           "serialNumber",
           "status",
           "acquiredOn",
@@ -2404,6 +2405,9 @@
           "regionId": {
             "type": "integer",
             "format": "int32"
+          },
+          "timeZoneId": {
+            "type": "string"
           },
           "serialNumber": {
             "type": "string"

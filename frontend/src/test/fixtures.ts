@@ -1,4 +1,6 @@
 import type {
+  AssetResponse,
+  AssetSummary,
   BranchResponse,
   BranchSummary,
   CategoryTreeNode,
@@ -165,4 +167,47 @@ export const compactLoader: ProductSummary = {
 export function productSummaryOf(product: ProductResponse, unitCount = 3): ProductSummary {
   const { id, sku, name, categoryId, categoryName, isActive } = product;
   return { id, sku, name, categoryId, categoryName, isActive, unitCount };
+}
+
+/** A mini excavator at Auckland, in service. */
+export const aucklandExcavator: AssetResponse = {
+  id: 70,
+  assetTag: 'EXC-0001',
+  productId: miniExcavator.id,
+  productSku: miniExcavator.sku,
+  productName: miniExcavator.name,
+  branchId: auckland.id,
+  branchCode: auckland.code,
+  branchName: auckland.name,
+  regionId: north.id,
+  timeZoneId: 'Pacific/Auckland',
+  serialNumber: 'ME17-2026-001',
+  status: 'InService',
+  acquiredOn: '2026-06-01',
+  version: 'AAAAAAAAD9E=',
+};
+
+export function assetSummaryOf(asset: AssetResponse): AssetSummary {
+  const {
+    id,
+    assetTag,
+    productId,
+    productSku,
+    productName,
+    branchId,
+    branchCode,
+    serialNumber,
+    status,
+  } = asset;
+  return {
+    id,
+    assetTag,
+    productId,
+    productSku,
+    productName,
+    branchId,
+    branchCode,
+    serialNumber,
+    status,
+  };
 }

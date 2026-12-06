@@ -181,7 +181,11 @@ function StockTab({ product }: { product: ProductResponse }) {
         {
           key: 'branch',
           title: 'Branch',
-          render: (_, row) => `${row.branchCode} ${row.branchName}`,
+          render: (_, row) => (
+            <Link to={`/assets?productId=${product.id}&branchId=${row.branchId}`}>
+              {row.branchCode} {row.branchName}
+            </Link>
+          ),
         },
         { key: 'inService', title: 'In service', dataIndex: 'inService', align: 'right' },
         { key: 'underRepair', title: 'Under repair', dataIndex: 'underRepair', align: 'right' },

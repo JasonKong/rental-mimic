@@ -15,3 +15,16 @@ export function formatMinutes(minutes: number): string {
   const rest = minutes % 60;
   return [hours > 0 ? `${hours} h` : '', rest > 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
 }
+
+/**
+ * An instant as the clock on the wall at `timeZone` shows it, with the zone, for example
+ * "2 Mar 2027, 10:00 am (Pacific/Auckland)". The UI shows a branch's times in its own zone.
+ */
+export function formatInstant(instant: string, timeZone: string): string {
+  const local = new Intl.DateTimeFormat('en-NZ', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(instant));
+  return `${local} (${timeZone})`;
+}

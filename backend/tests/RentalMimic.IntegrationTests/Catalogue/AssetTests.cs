@@ -62,7 +62,7 @@ public sealed class AssetTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(
             new AssetResponse(
                 s.Loader.Id, "LDR-0001", s.Loader.ProductId, "LDR-1", "Compact loader", s.World.Sydney.Id, "SYD01", "Sydney",
-                s.World.Australia.Id, "SN-LDR-0001", AssetStatus.InService, new DateOnly(2026, 6, 1), Convert.ToBase64String(s.Loader.RowVersion)),
+                s.World.Australia.Id, "Australia/Sydney", "SN-LDR-0001", AssetStatus.InService, new DateOnly(2026, 6, 1), Convert.ToBase64String(s.Loader.RowVersion)),
             asset);
     }
 
