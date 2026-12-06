@@ -1,0 +1,367 @@
+using Bogus;
+using Microsoft.EntityFrameworkCore;
+using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Pricing;
+
+namespace RentalMimic.Api.Seed;
+
+/// <summary>
+/// Adds <see cref="OrderSeedData"/>'s orders to every active branch that has no orders yet, inside
+/// the seed's transaction. Each order is priced by the pricing service and its units allocated by
+/// the availability service, as the API would; its events are written at plausible times before
+/// the seed runs, by the branch's staff member. An order that cannot be placed, because a day has
+/// no open day near it, no price applies or too few units are free, is left out.
+/// </summary>
+internal sealed class OrderSeeder(
+    AppDbContext db, IPricingService pricing, IAvailabilityService availability, IBranchCalendar calendar, TimeProvider time)
+{
+    private sealed record BranchInfo(int Id, string Code, string TimeZoneId);
+
+    private sealed record ProductInfo(int Id, int TurnaroundMinutes);
+
+    private sealed record Placed(Order Order, int ProductId, int AssetId);
+
+    public async Task<int> AddMissingAsync(int adminId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var withOrders = await db.Orders().Select(o => o.BranchId).Distinct().ToListAsync(ct);
+        var branches = await db.Branches()
+            .Where(b => b.IsActive && !withOrders.Contains(b.Id))
+            .OrderBy(b => b.Code)
+            .Select(b => new BranchInfo(b.Id, b.Code, b.TimeZoneId))
+            .ToListAsync(ct);
+        var customers = await db.Customers().Where(c => c.IsActive).OrderBy(c => c.Id).Select(c => c.Id).ToListAsync(ct);
+        var staff = (await db.Users.Where(u => u.HomeBranchId != null).OrderBy(u => u.Id).Select(u => new { u.Id, u.HomeBranchId }).ToListAsync(ct))
+            .GroupBy(u => u.HomeBranchId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().Id);
+        if (customers.Count == 0)
+        {
+            return 0;
+        }
+
+        var added = 0;
+        foreach (var branch in branches)
+        {
+            var products = await (
+                from p in db.Products()
+                where p.IsActive
+                    && db.Assets().Count(a => a.ProductId == p.Id && a.BranchId == branch.Id && a.Status == AssetStatus.InService) >= 2
+                orderby p.Sku
+                select new ProductInfo(p.Id, p.TurnaroundMinutes)).ToListAsync(ct);
+            if (products.Count < 2)
+            {
+                continue;
+            }
+
+            var today = BranchRules.LocalDate(now, branch.TimeZoneId);
+            var days = (await calendar.GetAsync(branch.Id, today.AddDays(-30), today.AddDays(30), ct) ?? [])
+                .Where(d => d.IsOpen)
+                .ToDictionary(d => d.Date);
+            var place = new Placement(branch, today, days, products, customers, staff.GetValueOrDefault(branch.Id, adminId), now);
+            var placed = new List<Placed?>();
+            foreach (var seed in OrderSeedData.Orders)
+            {
+                var order = await AddAsync(place, seed, placed, ct);
+                placed.Add(order);
+                added += order is null ? 0 : 1;
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>What every order of one branch is placed with; <c>Random</c> is seeded per branch, so a run is repeatable.</summary>
+    private sealed record Placement(
+        BranchInfo Branch,
+        DateOnly Today,
+        Dictionary<DateOnly, CalendarDay> OpenDays,
+        IReadOnlyList<ProductInfo> Products,
+        IReadOnlyList<int> Customers,
+        int By,
+        DateTimeOffset Now)
+    {
+        public Randomizer Random { get; } = new(CatalogueSeedData.RandomSeed + 3 + Branch.Id);
+    }
+
+    private async Task<Placed?> AddAsync(Placement place, OrderSeed seed, List<Placed?> placed, CancellationToken ct)
+    {
+        var (branch, now, by) = (place.Branch, place.Now, place.By);
+        var pickupDate = OpenDay(place, place.Today.AddDays(seed.PickupDay), seed.PickupDay >= 0 ? 1 : -1);
+        if (pickupDate is not { } pickupDay)
+        {
+            return null;
+        }
+
+        var returnDate = seed.ReturnDay >= 0
+            ? OpenDay(place, Later(place.Today.AddDays(seed.ReturnDay), pickupDay), 1)
+            : OpenDay(place, place.Today.AddDays(seed.ReturnDay), -1);
+        if (returnDate is not { } returnDay || returnDay < pickupDay)
+        {
+            return null;
+        }
+
+        var localPickup = pickupDay.ToDateTime(place.OpenDays[pickupDay].OpensAt!.Value.AddHours(1));
+        var localReturn = returnDay.ToDateTime(place.OpenDays[returnDay].ClosesAt!.Value.AddHours(-1));
+        if (localReturn <= localPickup
+            || BranchTime.ToInstant(localPickup, branch.TimeZoneId) is not { } pickupAt
+            || BranchTime.ToInstant(localReturn, branch.TimeZoneId) is not { } returnAt)
+        {
+            return null;
+        }
+
+        var allocates = seed.Stage is not (SeedOrderStage.Quote or SeedOrderStage.CancelledQuote);
+        var preferred = seed.SameUnitAs is { } index ? placed[index] : null;
+        var lines = await ChooseLinesAsync(place, seed, preferred, pickupAt, returnAt, allocates, ct);
+        if (lines is null)
+        {
+            return null;
+        }
+
+        var customerId = place.Customers[place.Random.Number(0, place.Customers.Count - 1)];
+        var quote = await pricing.QuoteAsync(
+            new QuoteQuery(branch.Id, localPickup, localReturn, [.. lines.Select(l => new QuoteLineRequest(l.Id, l.Quantity))], customerId), ct);
+        if (quote is not QuoteResult.Priced priced)
+        {
+            return null;
+        }
+
+        var createdAt = allocates
+            ? Earlier(now.AddHours(-2), pickupAt.AddDays(-5))
+            : now.AddDays(-seed.QuoteAgeDays).AddHours(-1);
+        var order = new Order
+        {
+            Number = OrderNumber.For(branch.Code, await db.NextOrderNumberAsync(ct)),
+            BranchId = branch.Id,
+            Status = OrderStatus.Quote,
+            QuoteValidUntil = OrderStateMachine.QuoteValidUntil(BranchRules.LocalDate(createdAt, branch.TimeZoneId)),
+            Notes = seed.Notes,
+        };
+        OrderPricing.Reprice(order, priced.Quote, localPickup, localReturn);
+        order.Events.Add(OrderEndpoints.Event(OrderEventType.Created, null, OrderStatus.Quote, createdAt, by, new(Total: OrderPricing.TotalOf(order))));
+        db.Add(order);
+        await db.SaveChangesAsync(ct);
+
+        var at = createdAt;
+        var result = new Placed(order, lines[0].Id, 0);
+        if (seed.Stage == SeedOrderStage.CancelledQuote)
+        {
+            at = Earlier(at.AddDays(1), now.AddMinutes(-10));
+            Cancel(order, OrderStatus.Quote, at, by, seed.Reason);
+        }
+
+        if (allocates)
+        {
+            at = at.AddHours(1);
+            var units = await AllocateAsync(order, branch, preferred?.AssetId, ct);
+            order.Status = OrderStatus.Reserved;
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.Confirmed, OrderStatus.Quote, OrderStatus.Reserved, at, by, new(Total: OrderPricing.TotalOf(order), Units: units)));
+            result = result with { AssetId = order.Lines.OrderBy(l => l.Id).First().Assets[0].AssetId };
+        }
+
+        if (seed.Stage == SeedOrderStage.CancelledReservation)
+        {
+            at = Earlier(at.AddDays(1), now.AddMinutes(-10));
+            await availability.ReleaseBookingsAsync([.. order.Lines.SelectMany(l => l.Assets).Select(a => a.BookingId)], ct);
+            Cancel(order, OrderStatus.Reserved, at, by, seed.Reason);
+        }
+
+        if (seed.Stage is SeedOrderStage.OnRent or SeedOrderStage.Returned or SeedOrderStage.Closed)
+        {
+            at = order.PickupAt.AddMinutes(10);
+            CheckOut(order, at, by, await TagsAsync(order, ct));
+        }
+
+        if (seed.Stage is SeedOrderStage.Returned or SeedOrderStage.Closed)
+        {
+            var late = order.ReturnAt.AddDays(1);
+            at = seed.ReturnedLate && late < now.AddHours(-1) ? late : order.ReturnAt.AddMinutes(-20);
+            await CheckInAsync(order, branch, at, by, seed.DamageNote, ct);
+        }
+
+        if (seed.Stage == SeedOrderStage.Closed)
+        {
+            at = Earlier(at.AddDays(1), now.AddMinutes(-10));
+            order.Status = OrderStatus.Closed;
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.Closed, OrderStatus.Returned, OrderStatus.Closed, at, by, new(Total: OrderPricing.TotalOf(order))));
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        // The audit columns record when the seed ran; the order was made when its story began.
+        await db.Orders()
+            .Where(o => o.Id == order.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, createdAt).SetProperty(o => o.CreatedBy, by), ct);
+        return result;
+    }
+
+    /// <summary>
+    /// The seed's number of products, different ones, each with enough units free for the period
+    /// when the order will hold units. An order that prefers another's unit takes that product.
+    /// </summary>
+    private async Task<List<(int Id, int Quantity)>?> ChooseLinesAsync(
+        Placement place, OrderSeed seed, Placed? preferred, DateTimeOffset pickupAt, DateTimeOffset returnAt, bool allocates, CancellationToken ct)
+    {
+        if (preferred is not null)
+        {
+            return [(preferred.ProductId, seed.Quantity)];
+        }
+
+        var lines = new List<(int Id, int Quantity)>();
+        var start = place.Random.Number(0, place.Products.Count - 1);
+        for (var i = 0; i < place.Products.Count && lines.Count < seed.Lines; i++)
+        {
+            var product = place.Products[(start + i) % place.Products.Count];
+            if (!allocates || await FreeAsync(place, product, pickupAt, returnAt, ct) >= seed.Quantity)
+            {
+                lines.Add((product.Id, seed.Quantity));
+            }
+        }
+
+        return lines.Count == seed.Lines ? lines : null;
+    }
+
+    private async Task<int> FreeAsync(Placement place, ProductInfo product, DateTimeOffset pickupAt, DateTimeOffset returnAt, CancellationToken ct)
+    {
+        var blockedUntil = BookingOverlap.BlockedUntil(returnAt, product.TurnaroundMinutes);
+        var ids = await db.Assets()
+            .Where(a => a.ProductId == product.Id && a.BranchId == place.Branch.Id && a.Status == AssetStatus.InService)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        var busy = await db.Bookings()
+            .Live(place.Now)
+            .Overlapping(pickupAt, blockedUntil)
+            .Where(b => ids.Contains(b.AssetId))
+            .Select(b => b.AssetId)
+            .Distinct()
+            .CountAsync(ct);
+        return ids.Count - busy;
+    }
+
+    private async Task<IReadOnlyList<string>> AllocateAsync(Order order, BranchInfo branch, int? preferredAsset, CancellationToken ct)
+    {
+        var tags = new List<string>();
+        foreach (var line in order.Lines.OrderBy(l => l.Id))
+        {
+            var result = await availability.AllocateAsync(
+                new AllocationRequest(branch.Id, line.ProductId, line.Quantity, order.PickupAt, order.ReturnAt)
+                {
+                    Preferred = preferredAsset is { } asset ? [asset] : [],
+                    OrderLineId = line.Id,
+                },
+                BookingKind.Order,
+                ct);
+            if (result is not AllocationResult.Allocated allocated)
+            {
+                throw new InvalidOperationException($"Seeding {order.Number}: units were free a moment ago.");
+            }
+
+            line.Assets.AddRange(allocated.Assets.Select(a => new OrderLineAsset { AssetId = a.AssetId, BookingId = a.BookingId }));
+            tags.AddRange(allocated.Assets.Select(a => a.AssetTag));
+        }
+
+        return [.. tags.Order(StringComparer.Ordinal)];
+    }
+
+    private static void CheckOut(Order order, DateTimeOffset at, int by, IReadOnlyList<string> tags)
+    {
+        foreach (var unit in order.Lines.SelectMany(l => l.Assets))
+        {
+            unit.PickedUpAt = at;
+        }
+
+        order.ActualPickupAt = at;
+        order.Status = OrderStatus.OnRent;
+        order.Events.Add(OrderEndpoints.Event(OrderEventType.CheckedOut, OrderStatus.Reserved, OrderStatus.OnRent, at, by, new(Units: tags)));
+    }
+
+    /// <summary>
+    /// As check-in does: prices the actual period with the snapshot and ends the bookings. With a
+    /// note, the first unit that has nothing else booked comes back damaged, so its repair
+    /// strands no booking.
+    /// </summary>
+    private async Task CheckInAsync(Order order, BranchInfo branch, DateTimeOffset at, int by, string? damageNote, CancellationToken ct)
+    {
+        var units = order.Lines.OrderBy(l => l.Id).SelectMany(l => l.Assets).ToList();
+        OrderLineAsset? damaged = null;
+        foreach (var unit in damageNote is null ? [] : units)
+        {
+            if (!await db.Bookings().Live(time.GetUtcNow()).AnyAsync(b => b.AssetId == unit.AssetId && b.Id != unit.BookingId && b.BlockedUntil > at, ct))
+            {
+                damaged = unit;
+                break;
+            }
+        }
+
+        foreach (var unit in units)
+        {
+            unit.ReturnedAt = at;
+            unit.ReturnCondition = unit == damaged ? ReturnCondition.Damaged : ReturnCondition.Good;
+            unit.ReturnNote = unit == damaged ? damageNote : null;
+        }
+
+        order.ActualReturnAt = at;
+        order.Status = OrderStatus.Returned;
+        OrderPricing.SetAmounts(order, OrderPricing.PriceWithSnapshot(
+            order,
+            BranchTime.AtBranch(order.ActualPickupAt!.Value, branch.TimeZoneId).DateTime,
+            BranchTime.AtBranch(at, branch.TimeZoneId).DateTime));
+        await availability.EndBookingsAsync([.. units.Select(u => u.BookingId)], at, ct);
+
+        IReadOnlyList<string>? damagedTags = null;
+        if (damaged is not null)
+        {
+            var asset = await db.Assets().SingleAsync(a => a.Id == damaged.AssetId, ct);
+            db.AssetStatusChanges().Add(new AssetStatusChange
+            {
+                AssetId = asset.Id,
+                FromStatus = asset.Status,
+                ToStatus = AssetStatus.UnderRepair,
+                Reason = $"Returned damaged on {order.Number}: {damageNote}",
+                At = at,
+                By = by,
+            });
+            asset.Status = AssetStatus.UnderRepair;
+            damagedTags = [asset.AssetTag];
+        }
+
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.CheckedIn, OrderStatus.OnRent, OrderStatus.Returned, at, by, new(Total: OrderPricing.TotalOf(order), Damaged: damagedTags)));
+    }
+
+    private static void Cancel(Order order, OrderStatus from, DateTimeOffset at, int by, string? reason)
+    {
+        order.Status = OrderStatus.Cancelled;
+        order.Events.Add(OrderEndpoints.Event(OrderEventType.Cancelled, from, OrderStatus.Cancelled, at, by, new(Reason: reason)));
+    }
+
+    private async Task<IReadOnlyList<string>> TagsAsync(Order order, CancellationToken ct)
+    {
+        var ids = order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetId).ToList();
+        return await db.Assets().Where(a => ids.Contains(a.Id)).OrderBy(a => a.AssetTag).Select(a => a.AssetTag).ToListAsync(ct);
+    }
+
+    /// <summary>The first open day from <paramref name="date"/> in the direction of <paramref name="step"/>, within the calendar read.</summary>
+    private static DateOnly? OpenDay(Placement place, DateOnly date, int step)
+    {
+        for (var i = 0; i < 14; i++, date = date.AddDays(step))
+        {
+            if (place.OpenDays.ContainsKey(date))
+            {
+                return date;
+            }
+        }
+
+        return null;
+    }
+
+    private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    private static DateTimeOffset Earlier(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+}

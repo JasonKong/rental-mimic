@@ -24,18 +24,20 @@ public sealed record SeedResult(
     int MaintenanceBlocks,
     int Customers,
     int PriceLists,
-    int PriceRates)
+    int PriceRates,
+    int Orders)
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks + Customers + PriceLists + PriceRates == 0;
+        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders == 0;
 }
 
 /// <summary>
 /// Adds the records of <see cref="SeedData"/>, <see cref="CatalogueSeedData"/>,
-/// <see cref="AvailabilitySeedData"/> and <see cref="PricingSeedData"/> that are missing, matched by
-/// region code, branch code, email, category name under its parent, SKU, asset tag, customer name,
-/// and a price list's region and start date. What exists is left as it is: a branch that is
+/// <see cref="AvailabilitySeedData"/>, <see cref="PricingSeedData"/> and <see cref="OrderSeedData"/> that
+/// are missing, matched by region code, branch code, email, category name under its parent, SKU,
+/// asset tag, customer name, and a price list's region and start date; a branch with no orders gets
+/// the seeded orders. What exists is left as it is: a branch that is
 /// already there keeps its own details, hours and closures, a product keeps its own details and
 /// assets, and a price list keeps its own rates. A maintenance block is added to an asset in
 /// service that has never had one, when nothing else is booked then. Everything is written in one
@@ -45,6 +47,9 @@ public sealed class DevSeeder(
     AppDbContext db,
     UserManager<AppUser> users,
     RoleManager<IdentityRole<int>> roles,
+    IPricingService pricing,
+    IAvailabilityService availability,
+    IBranchCalendar calendar,
     TimeProvider time)
 {
     public Task<SeedResult> SeedAsync(string password, CancellationToken ct = default) =>
@@ -93,6 +98,9 @@ public sealed class DevSeeder(
         var maintenance = await AddMissingMaintenanceAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
         var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
+        var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
+            ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
+        var orders = await new OrderSeeder(db, pricing, availability, calendar, time).AddMissingAsync(adminId, ct);
 
         return new SeedResult(
             newRegions.Count,
@@ -107,7 +115,8 @@ public sealed class DevSeeder(
             maintenance,
             customers,
             priceLists,
-            priceRates);
+            priceRates,
+            orders);
     }
 
     private async Task<int> AddMissingCustomersAsync(CancellationToken ct)

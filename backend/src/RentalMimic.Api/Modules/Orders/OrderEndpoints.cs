@@ -254,13 +254,16 @@ public static class OrderEndpoints
     internal static string? NotesOf(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
 
     internal static OrderEvent Event(
-        OrderEventType type, OrderStatus? from, OrderStatus to, DateTimeOffset at, ICurrentUser currentUser, OrderEventData? data) => new()
+        OrderEventType type, OrderStatus? from, OrderStatus to, DateTimeOffset at, ICurrentUser currentUser, OrderEventData? data) =>
+        Event(type, from, to, at, currentUser.UserId ?? throw new InvalidOperationException("An order event needs a signed-in user."), data);
+
+    internal static OrderEvent Event(OrderEventType type, OrderStatus? from, OrderStatus to, DateTimeOffset at, int by, OrderEventData? data) => new()
     {
         Type = type,
         FromStatus = from,
         ToStatus = to,
         At = at,
-        By = currentUser.UserId ?? throw new InvalidOperationException("An order event needs a signed-in user."),
+        By = by,
         Data = data is null ? null : OrderJson.Write(data),
     };
 
