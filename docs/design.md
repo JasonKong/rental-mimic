@@ -280,7 +280,7 @@ A deterministic seed (`dotnet run -- seed`) creates the made-up company used in 
 - Closures per branch: list, add one, or add one to a whole region.
 - Pages for 403 and 404, and a global error notification.
 
-**Seed**: four regions (North, Central and South in NZD with 15 % tax; Australia in AUD with 10 % tax), seven branches (Auckland, Hamilton, Wellington, Palmerston North, Christchurch, Dunedin, Sydney), weekday and Saturday hours, a few closures per region, and users: one admin, one region manager per region, one staff member per branch. The development password is in `appsettings.Development.json`.
+**Seed**: four regions (North, Central and South in NZD with 15 % tax; Australia in AUD with 10 % tax), seven branches (Auckland, Hamilton, Wellington, Palmerston North, Christchurch, Dunedin, Sydney), weekday and Saturday hours, a few closures per region, and users: one admin, one region manager per region, one staff member per branch. The development password is in `appsettings.Development.json`, and the demo container's in `compose.yaml`.
 
 **Tests**
 
@@ -655,6 +655,9 @@ stateDiagram-v2
 **Goal**: anyone can run it, see it and trust it.
 
 - One command runs the whole stack: `docker compose --profile app up` builds an API image that also serves the SPA.
+  - The `Dockerfile` builds the SPA with Node and the API with the .NET SDK. The runtime image serves the SPA's files, and `index.html` for any other path outside `/api`, so client routes load the app; `/api` answers as it does without the SPA. Files under `assets/`, named by their content, may be cached for a year; `index.html` is checked every time.
+  - Compose runs it in the `Demo` environment on `http://localhost:8180`, beside SQL Server. On start it applies the migrations to its own database, `RentalMimicDemo`, and seeds it when it is new, before serving. The session cookie is not `Secure` there, since the demo is plain HTTP on localhost.
+  - CI builds the image on every push, starts it with SQL Server, and checks the SPA, a client route and a seeded user's sign-in.
 - Playwright tests for the main path (sign in, find equipment, quote, confirm, check out, check in, close) and for a staff member blocked from another branch.
 - A larger seed, about 10,000 assets and 100,000 bookings, to check query plans and indexes. The results go into this design.
 - OpenTelemetry traces and metrics for API requests and SQL, viewed locally in the standalone Aspire dashboard container.

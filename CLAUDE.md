@@ -15,6 +15,7 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | --- | --- | --- |
 | repo root | `docker compose up -d --wait` | Start SQL Server on `127.0.0.1:51433` |
 | repo root | `docker compose down` | Stop it; add `-v` to delete its data |
+| repo root | `docker compose --profile app up --build` | The whole app in one image on `http://localhost:8180`, migrated and seeded on start, in its own `RentalMimicDemo` database |
 | `backend/` | `dotnet build` | Build the solution; also writes `openapi/rental-mimic.json` |
 | `backend/` | `dotnet test` | All backend tests; the integration tests start their own SQL Server container, so Docker must be running |
 | `backend/` | `dotnet tool restore` | Install the local tools (`dotnet-ef`) from `dotnet-tools.json` |
@@ -26,7 +27,7 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | `frontend/` | `pnpm generate:api` | Regenerate `src/api/` from `openapi/rental-mimic.json`; build the backend first |
 | `frontend/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The frontend checks |
 
-CI runs the backend build and tests and every frontend check, and fails if `openapi/rental-mimic.json` or `frontend/src/api/` is not current. Run the same before pushing; after an API change, commit both.
+CI runs the backend build and tests and every frontend check, builds and starts the app image, and fails if `openapi/rental-mimic.json` or `frontend/src/api/` is not current. Run the same before pushing; after an API change, commit both.
 
 ## Layout and rules
 

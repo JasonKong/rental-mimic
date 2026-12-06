@@ -33,8 +33,9 @@ public static class AuthSetup
             options.Cookie.Name = CookieName;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            // In Development the browser reaches the API through Vite's proxy over plain HTTP.
-            options.Cookie.SecurePolicy = environment.IsDevelopment()
+            // In Development the browser reaches the API through Vite's proxy over plain HTTP, and
+            // the demo container serves http://localhost; anywhere else the cookie is HTTPS only.
+            options.Cookie.SecurePolicy = environment.IsDevelopment() || environment.IsDemo()
                 ? CookieSecurePolicy.SameAsRequest
                 : CookieSecurePolicy.Always;
             options.ExpireTimeSpan = TimeSpan.FromHours(10);
