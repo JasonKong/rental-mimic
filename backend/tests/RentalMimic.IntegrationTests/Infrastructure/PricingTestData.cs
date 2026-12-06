@@ -1,0 +1,35 @@
+using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Pricing;
+
+namespace RentalMimic.IntegrationTests.Infrastructure;
+
+/// <summary>Price lists written straight to the database.</summary>
+public static class PricingTestData
+{
+    public static async Task<PriceList> CreatePriceListAsync(
+        this ApiFactory api, string name, Region? region, DateOnly validFrom, Currency currency = Currency.NZD, params PriceRate[] rates)
+    {
+        var list = new PriceList
+        {
+            Name = name,
+            RegionId = region?.Id,
+            Currency = region?.Currency ?? currency,
+            ValidFrom = validFrom,
+        };
+        list.Rates.AddRange(rates);
+        await api.SaveAsync(list);
+        return list;
+    }
+
+    /// <summary>Rates for a product: a week costs four days and a month twelve.</summary>
+    public static PriceRate Rate(Product product, decimal day, decimal? halfDay = null, decimal minimum = 0) => new()
+    {
+        ProductId = product.Id,
+        HalfDayRate = halfDay,
+        DayRate = day,
+        WeekRate = day * 4,
+        MonthRate = day * 12,
+        MinimumCharge = minimum,
+    };
+}
