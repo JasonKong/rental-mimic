@@ -2,7 +2,7 @@
 
 Updated 2026-12-06 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue) and M3 (availability) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md) and [M3](reports/M3.md). M4 (customers and pricing) is next.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability) and M4 (customers and pricing) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md) and [M4](reports/M4.md). M5 (orders) is next.
 
 ## Overview
 
@@ -508,9 +508,25 @@ Each line has its own chargeable time, because only a product with a half-day ra
 
 **UI**
 
-- Customer list and form.
-- Price list editor: an editable grid of products by rates with changed cells highlighted, a "+x %" adjustment for selected rows, and saving with `If-Match`.
-- Quote calculator: branch, customer, products and period in, the breakdown table out, exactly as staff will see it on orders.
+- **Customers**:
+  - The list searches code, name, email and phone. It filters by type and status, sorts by code or name, and pages, with all of it kept in the URL.
+  - One form adds and changes a customer, saving with `If-Match`.
+  - Everyone sees the discount; only admins can change it. An admin who turns an account into a walk-in clears its discount.
+- **Price lists**:
+  - Every list, in the API's order. An admin makes a new version by copying one.
+  - The editor, for admins, is a grid of products by rates:
+    - Changed cells are highlighted, but the same amount typed another way, such as `168` for `168.00`, is no change.
+    - "+x %" adjusts the selected products through the API.
+    - Saving replaces all rates with `If-Match`. A product whose rates are all empty stops being priced.
+    - The API's field errors land on their cells.
+  - Everyone else reads the rates.
+- **Quote calculator**:
+  - In: a branch, a period on its clock, an optional customer, and products with quantities, all kept in the URL.
+  - Out, exactly as staff will see it on orders:
+    - the price list used;
+    - each line's chargeable time, units, rental and minimum charges, discount and net;
+    - the totals.
+  - Every amount is shown as the API sent it. `NO_PRICE` shows its reason.
 
 **Tests**
 

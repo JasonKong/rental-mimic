@@ -4,7 +4,7 @@ A simplified back office for an equipment rental company: branches, an equipment
 
 - **[Design](docs/design.md)** ([中文版](docs/design.zh-CN.md)): the domain, the architecture and the plan, milestone by milestone.
 
-> Status: M1 (foundations and branches), M2 (catalogue) and M3 (availability) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; holds, maintenance blocks and availability by search, calendar and timeline, with no unit booked twice under concurrency; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)), [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)) and [M3](docs/reports/M3.md) ([中文版](docs/reports/M3.zh-CN.md)). M4 (customers and pricing) is next.
+> Status: M1 (foundations and branches), M2 (catalogue), M3 (availability) and M4 (customers and pricing) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; holds, maintenance blocks and availability by search, calendar and timeline, with no unit booked twice under concurrency; customers, versioned price lists and quotes from a pure, property-tested calculator; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)), [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)), [M3](docs/reports/M3.md) ([中文版](docs/reports/M3.zh-CN.md)) and [M4](docs/reports/M4.md) ([中文版](docs/reports/M4.zh-CN.md)). M5 (orders) is next.
 
 ## Milestones
 
