@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  CalendarOutlined,
   GlobalOutlined,
   HomeOutlined,
   LogoutOutlined,
@@ -18,6 +19,7 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/regions', icon: <GlobalOutlined />, label: 'Regions' },
   { key: '/catalogue', icon: <AppstoreOutlined />, label: 'Catalogue' },
   { key: '/assets', icon: <ToolOutlined />, label: 'Assets' },
+  { key: '/availability', icon: <CalendarOutlined />, label: 'Availability' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */

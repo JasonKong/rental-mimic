@@ -2,6 +2,9 @@ import type { RouteObject } from 'react-router';
 import { AssetListPage } from '../features/assets/AssetListPage';
 import { AssetPage } from '../features/assets/AssetPage';
 import { NewAssetPage } from '../features/assets/NewAssetPage';
+import { AvailabilityCalendarPage } from '../features/availability/AvailabilityCalendarPage';
+import { AvailabilitySearchPage } from '../features/availability/AvailabilitySearchPage';
+import { TimelinePage } from '../features/availability/TimelinePage';
 import { BranchListPage } from '../features/branches/BranchListPage';
 import { BranchPage } from '../features/branches/BranchPage';
 import { CatalogueBrowserPage } from '../features/catalogue/CatalogueBrowserPage';
@@ -40,6 +43,9 @@ export const routes: RouteObject[] = [
               { path: 'assets', element: <AssetListPage /> },
               { path: 'assets/new', element: <NewAssetPage /> },
               { path: 'assets/:id', element: <AssetPage /> },
+              { path: 'availability', element: <AvailabilitySearchPage /> },
+              { path: 'availability/calendar', element: <AvailabilityCalendarPage /> },
+              { path: 'availability/timeline', element: <TimelinePage /> },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
