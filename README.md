@@ -59,7 +59,7 @@ Sign in with any of the seeded users. In development they all share the password
 | Region manager | `north.manager@example.test`, also `central.`, `south.` and `aus.manager@example.test` | Opening hours, closures and maintenance blocks of the branches in their region, and their holds, orders and boards |
 | Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Customers; holds, orders and the board at their home branch; read access to the rest |
 
-Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`.
+Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`; `scripts/e2e.sh` for the Playwright tests against the app image (once: `pnpm exec playwright install chromium` in `frontend/`).
 
 ## Licence
 
