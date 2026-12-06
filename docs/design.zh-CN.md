@@ -169,7 +169,7 @@ rental-mimic/
 | 409 | `CONFLICT` | 这个修改与其他记录冲突：分类下仍有子分类或产品，维护占用覆盖的设备在该时间段已被占用，两个修改同时作用于同一批记录，或者同一个 `Idempotency-Key` 的上一个请求还没执行完 |
 | 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致，或者别人的保存抢先了一步 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体不是 JSON |
-| 422 | `NO_PRICE` | 适用的价格表里没有这个产品的租金标准 |
+| 422 | `NO_PRICE` | 没有适用的价格表，默认价格表的货币与区域不同，或者适用的价格表里没有某个产品的租金标准 |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 `Idempotency-Key` 配了不同的请求：方法、路径、查询参数或请求体不同 |
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
 | 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
@@ -460,6 +460,8 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 给定分店和取货日期，使用该区域 `ValidFrom` 不晚于该日期的最新价格表。如果该区域没有，就用同样方法选默认价格表。价格表的货币必须与其区域的货币一致，所以澳大利亚区域需要自己的价格表。所选价格表里没有某产品的租金标准时，该产品无法计价：422 `NO_PRICE`。
 
+取货日期是分店当地的日期。只有货币与区域一致的区域价格表才算数，所以区域的货币改变后，它原来的价格表就不再适用。默认价格表只在货币与区域一致时适用；否则同样没有价格。
+
 **计费时长**
 
 按分店当地的挂钟时间计算，所以跨越夏令时切换的一天仍然算一天：
@@ -493,7 +495,7 @@ cost[n] = min(cost[n - 1] + DayRate,
 
 **纯计算器**
 
-`PriceCalculator.Calculate(PricingInput) → PriceQuote`。输入包括当地取货和归还时间、各行（每行带产品的租金标准和数量）、折扣和税率；不访问数据库，也不读时钟。价格表和客户由单独的加载器解析。
+`PriceCalculator.Calculate(PricingInput) → PriceQuote`。输入包括当地取货和归还时间、各行（每行带产品的租金标准和数量）、折扣和税率；不访问数据库，也不读时钟。价格表和客户由单独的加载器解析：`IPricingService.QuoteAsync`，M5 的订单也使用它。它返回报价，以及所用的分店、客户、价格表、每个产品的租金标准、折扣和税率，以便订单保存它们。
 
 每行有自己的计费时长，因为只有带半日租金的产品才能按半天计费。报价包括每行的计费时长、所用单位、一台的租金、是否用了最低收费、毛额、折扣和净额，以及整张报价的毛额、折扣、小计、税和总计。
 
@@ -501,7 +503,8 @@ cost[n] = min(cost[n - 1] + DayRate,
 
 - `GET /api/customers?q&type&active&page&pageSize`、`POST`、`GET /api/customers/{id}`、带 `If-Match` 的 `PUT`。`q` 匹配代码、名称、邮箱或电话的一部分；列表按名称排序。
 - `GET /api/price-lists`（默认价格表在前，然后按区域名称，新版本在前）、`POST`、`GET /api/price-lists/{id}`、修改名称和 `ValidFrom` 的 `PUT`，`PUT /api/price-lists/{id}/rates` 一次更新全部租金标准，`POST /api/price-lists/{id}/copy` 以更晚的 `ValidFrom` 开始一个新版本。修改需要管理员；`PUT` 需要 `If-Match`。
-- `POST /api/pricing/quote`：返回带明细的 `PriceQuote`，不保存任何数据。
+- `POST /api/pricing/quote`：返回带明细的 `PriceQuote`，不保存任何数据。请求包括分店、可选的客户、按分店当地时间给出的 `pickupAt` 和 `returnAt`（整分钟，相隔最多 365 天），以及 1 到 50 行，每行一个产品和 1 到 20 台，同一产品只出现一次。分店、客户和产品必须存在并且启用。所有已登录用户都可以在任何分店获取报价。响应里所有金额都是货币对象，时间是带分店偏移的时刻。
+- `POST /api/pricing/adjust-rates`：价格表编辑器的“+x %”。它接收 -50 到 100 之间、精确到百分之一的百分比和租金标准，返回每个租金标准 × (1 + x / 100)，用 `MidpointRounding.AwayFromZero` 舍入到分。它不保存任何数据，需要管理员。
 
 **界面**
 

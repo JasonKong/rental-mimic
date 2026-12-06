@@ -6,6 +6,8 @@
  * OpenAPI spec version: v1
  */
 
+export * from './adjustRatesRequest';
+export * from './adjustRatesResponse';
 export * from './assetResponse';
 export * from './assetStatus';
 export * from './assetStatusChangeResponse';
@@ -24,6 +26,7 @@ export * from './categoryResponse';
 export * from './categoryTreeNode';
 export * from './changeAssetStatusHeaders';
 export * from './changeAssetStatusRequest';
+export * from './chargeUnit';
 export * from './closureRequest';
 export * from './closureResponse';
 export * from './copyPriceListRequest';
@@ -61,6 +64,7 @@ export * from './listProductsParams';
 export * from './loginRequest';
 export * from './maintenanceResponse';
 export * from './meResponse';
+export * from './money';
 export * from './pagedResultOfAssetSummary';
 export * from './pagedResultOfBranchSummary';
 export * from './pagedResultOfCustomerSummary';
@@ -76,6 +80,12 @@ export * from './productRates';
 export * from './productResponse';
 export * from './productSpec';
 export * from './productSummary';
+export * from './quoteLine';
+export * from './quoteLineRequest';
+export * from './quotePriceList';
+export * from './quoteRequest';
+export * from './quoteResponse';
+export * from './quoteUnit';
 export * from './regionClosureResponse';
 export * from './regionResponse';
 export * from './searchAvailabilityParams';
