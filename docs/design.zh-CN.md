@@ -565,6 +565,7 @@ Central 和 South 使用默认价格表。产品的日租由它的子分类和�
 ```mermaid
 stateDiagram-v2
     [*] --> Quote
+    Quote --> Quote: edit
     Quote --> Reserved: confirm
     Quote --> Cancelled: cancel
     Reserved --> Reserved: edit
@@ -577,14 +578,15 @@ stateDiagram-v2
 | 操作 | 状态变化 | 规则 |
 | --- | --- | --- |
 | create（创建） | → Quote | 按当前价格表计价；不占用库存；有效期到 14 天后（分店当地日期） |
-| confirm（确认） | Quote → Reserved | 报价仍在有效期内；分配设备，或转换调用者放的暂留；按当前价格表重新计价，并保存租金标准快照 |
+| confirm（确认） | Quote → Reserved | 报价仍在有效期内，且取货日期还没过（分店当地）；分配设备，或转换调用者放的暂留；按当前价格表重新计价，并保存租金标准快照 |
+| edit（修改） | Quote → Quote | 按当前价格表重新计价；有效期重新算 14 天。过期的报价通过修改来重新计价 |
 | edit（修改） | Reserved → Reserved | 新的日期或数量在一个事务里重新分配、重新计价；失败则什么都不变 |
 | check out（出租） | Reserved → OnRent | 不早于取货日期（分店当地）；员工逐台确认资产编号，可以换成同产品的其他空闲设备；记录实际取货时间 |
 | check in（归还） | OnRent → Returned | 记录实际归还时间和每台设备的状况；损坏的设备转为 `UnderRepair`。按实际租期和租金标准快照重新计价；占用的结束时间改为实际归还时间 |
 | close（结单） | Returned → Closed | 金额最终确定 |
 | cancel（取消） | Quote 或 Reserved → Cancelled | 释放占用 |
 
-`OrderStateMachine` 是承载这些规则的纯类：给定订单、操作和时间，返回新状态或拒绝原因（409 `INVALID_TRANSITION`）。每个操作都要求 `If-Match`，接受 `Idempotency-Key`，并在同一个事务里写一条 `OrderEvents`。订单响应里带有 `allowedActions`，界面据此显示按钮，而不是把规则再写一遍。
+`OrderStateMachine` 是承载这些规则的纯类：给定状态、操作和分店当地的日期（今天、报价最后有效的一天和取货日期），返回新状态或拒绝原因（409 `INVALID_TRANSITION`），并列出当前允许的操作。每个操作都要求 `If-Match`，接受 `Idempotency-Key`，并在同一个事务里写一条 `OrderEvents`。订单响应里带有 `allowedActions`，界面据此显示按钮，而不是把规则再写一遍。
 
 **提前和逾期归还**
 
