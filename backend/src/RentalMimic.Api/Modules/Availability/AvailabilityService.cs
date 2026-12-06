@@ -1,0 +1,171 @@
+using Microsoft.EntityFrameworkCore;
+using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Catalogue;
+
+namespace RentalMimic.Api.Modules.Availability;
+
+/// <summary>Units of one product at one branch, for a period given as instants.</summary>
+public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity, DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+/// <summary>One allocated unit.</summary>
+public sealed record AllocatedAsset(int AssetId, string AssetTag, int BookingId);
+
+public abstract record AllocationResult
+{
+    /// <summary>The bookings were made; they share <paramref name="GroupId"/>.</summary>
+    public sealed record Allocated(
+        Guid GroupId, IReadOnlyList<AllocatedAsset> Assets, DateTimeOffset BlockedUntil, DateTimeOffset? ExpiresAt)
+        : AllocationResult;
+
+    /// <summary>Fewer units are free than were asked for; nothing was booked.</summary>
+    public sealed record NotAvailable(int Free) : AllocationResult;
+}
+
+/// <summary>
+/// Books units without ever booking one twice. Holds are placed here; from M5 on, orders allocate
+/// inside their own transactions through <see cref="AllocateAsync"/>.
+/// </summary>
+public interface IAvailabilityService
+{
+    /// <summary>
+    /// Places a hold that lasts <see cref="HoldRules.Lifetime"/>, in a transaction of
+    /// its own that is retried when SQL Server picks it as a deadlock victim.
+    /// </summary>
+    Task<AllocationResult> HoldAsync(AllocationRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// Allocates free units in asset-tag order and saves their bookings, inside the caller's
+    /// transaction, which must be open and run through the execution strategy. The candidates stay
+    /// locked until it ends, so the caller commits or rolls back soon after.
+    /// </summary>
+    Task<AllocationResult> AllocateAsync(AllocationRequest request, BookingKind kind, CancellationToken ct);
+
+    /// <summary>Releases the active bookings of a group; returns how many.</summary>
+    Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
+}
+
+internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, ICurrentUser currentUser) : IAvailabilityService
+{
+    private sealed record Candidate(int Id, string AssetTag);
+
+    public Task<AllocationResult> HoldAsync(AllocationRequest request, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var result = await AllocateAsync(request, BookingKind.Hold, ct);
+            if (result is AllocationResult.Allocated)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            return result;
+        });
+
+    public async Task<AllocationResult> AllocateAsync(AllocationRequest request, BookingKind kind, CancellationToken ct)
+    {
+        if (kind == BookingKind.Maintenance)
+        {
+            throw new ArgumentException("Maintenance blocks name their assets; they are not allocated.", nameof(kind));
+        }
+
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Allocation locks its candidates, so it needs an open transaction.");
+        }
+
+        var now = time.GetUtcNow();
+        var turnaround = await db.Products()
+            .Where(p => p.Id == request.ProductId)
+            .Select(p => p.TurnaroundMinutes)
+            .SingleAsync(ct);
+        var blockedUntil = BookingOverlap.BlockedUntil(request.EndAt, turnaround);
+
+        // Every allocation of this product at this branch waits here until the one before it ends.
+        var candidates = await db.Database.SqlQuery<Candidate>(
+            $"""
+            SELECT Id, AssetTag FROM Assets WITH (UPDLOCK, ROWLOCK)
+            WHERE ProductId = {request.ProductId} AND BranchId = {request.BranchId} AND Status = 'InService'
+            ORDER BY Id
+            """).ToListAsync(ct);
+        var ids = candidates.Select(c => c.Id).ToList();
+        var busy = await db.Bookings()
+            .Live(now)
+            .Overlapping(request.StartAt, blockedUntil)
+            .Where(b => ids.Contains(b.AssetId))
+            .Select(b => b.AssetId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        var free = candidates
+            .Where(c => !busy.Contains(c.Id))
+            .OrderBy(c => c.AssetTag, StringComparer.Ordinal)
+            .ToList();
+        if (free.Count < request.Quantity)
+        {
+            return new AllocationResult.NotAvailable(free.Count);
+        }
+
+        var groupId = Guid.CreateVersion7(now);
+        var expiresAt = kind == BookingKind.Hold ? now + HoldRules.Lifetime : (DateTimeOffset?)null;
+        var bookings = free.Take(request.Quantity).Select(asset => (asset, booking: new Booking
+        {
+            GroupId = groupId,
+            AssetId = asset.Id,
+            Kind = kind,
+            StartAt = request.StartAt,
+            EndAt = request.EndAt,
+            BlockedUntil = blockedUntil,
+            Status = BookingStatus.Active,
+            ExpiresAt = expiresAt,
+        })).ToList();
+        db.Bookings().AddRange(bookings.Select(b => b.booking));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // A retry starts again from a clean change tracker.
+            foreach (var (_, booking) in bookings)
+            {
+                db.Entry(booking).State = EntityState.Detached;
+            }
+
+            throw;
+        }
+
+        return new AllocationResult.Allocated(
+            groupId,
+            [.. bookings.Select(b => new AllocatedAsset(b.asset.Id, b.asset.AssetTag, b.booking.Id))],
+            blockedUntil,
+            expiresAt);
+    }
+
+    public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var userId = currentUser.UserId;
+        return db.Bookings()
+            .Where(b => b.GroupId == groupId && b.Status == BookingStatus.Active)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(b => b.Status, BookingStatus.Released)
+                    .SetProperty(b => b.UpdatedAt, now)
+                    .SetProperty(b => b.UpdatedBy, userId),
+                ct);
+    }
+}
+
+/// <summary>The booking rules as query filters. Each names the status as a literal, so SQL Server can use the filtered indexes.</summary>
+internal static class BookingQueries
+{
+    /// <summary>Rule 3: active, and for a hold, not yet expired.</summary>
+    public static IQueryable<Booking> Live(this IQueryable<Booking> bookings, DateTimeOffset now) =>
+        bookings.Where(b => b.Status == BookingStatus.Active && (b.ExpiresAt == null || b.ExpiresAt > now));
+
+    /// <summary>Rule 2: the bookings that conflict with one that starts at <paramref name="startAt"/> and blocks its asset until <paramref name="blockedUntil"/>.</summary>
+    public static IQueryable<Booking> Overlapping(
+        this IQueryable<Booking> bookings, DateTimeOffset startAt, DateTimeOffset blockedUntil) =>
+        bookings.Where(b => b.StartAt < blockedUntil && startAt < b.BlockedUntil);
+}

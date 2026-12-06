@@ -163,7 +163,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 403 | `FORBIDDEN` | The user can see the resource but may not do this |
 | 404 | `NOT_FOUND` | Missing, or outside the user's scope (see Authorization) |
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
-| 409 | `NOT_AVAILABLE` | Not enough free units for the requested period |
+| 409 | `NOT_AVAILABLE` | Not enough free units for the requested period; `free` says how many are free |
 | 409 | `INVALID_TRANSITION` | The status of the order, or of the asset, does not allow this action |
 | 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
@@ -195,8 +195,8 @@ Requests that create bookings or orders, or that move an order to another status
 | Role | Scope | Can |
 | --- | --- | --- |
 | Admin | All branches | Everything, including regions, branches, the catalogue and price lists |
-| RegionManager | The branches in their region | Opening hours and closures, asset status, maintenance blocks, orders |
-| Staff | Their home branch | Orders; read access to branches, the catalogue, availability and prices everywhere |
+| RegionManager | The branches in their region | Opening hours and closures, asset status, maintenance blocks, holds and orders |
+| Staff | Their home branch | Holds and orders; read access to branches, the catalogue, availability and prices everywhere |
 
 - Checks are resource-based (`IAuthorizationService` with the branch the resource belongs to), made in every endpoint and covered by tests.
 - An order outside the user's scope returns 404, so its existence does not leak. Branches and the catalogue are visible to every signed-in user; changing them outside one's scope returns 403.
@@ -358,7 +358,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 3. A booking is live when its status is `Active` and, for a hold, `ExpiresAt` is in the future. An expired hold stops counting at once; a background service marks it `Released` every minute.
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
 5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time.
-6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant.
+6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold or an order starts no earlier than now and no more than 365 days ahead, and covers at most 365 days.
 7. Allocation picks free assets in asset-tag order.
 8. A hold lasts 15 minutes and can be released early.
 
@@ -371,7 +371,13 @@ In one transaction, run through EF Core's execution strategy so that deadlocks a
 3. If there are fewer than requested, roll back and return 409 `NOT_AVAILABLE` with the number that are free.
 4. Otherwise insert the bookings and commit.
 
-Every allocation of the same product at the same branch waits at step 1, so two requests can never take the same unit. Requests for other products or other branches are not blocked.
+Every allocation of the same product at the same branch waits at step 1, so two requests can never take the same unit. Requests for other products or other branches are not blocked. If saving the bookings fails, they are detached from the change tracker, so a retry starts clean.
+
+`IAvailabilityService` is the module's interface for other modules:
+
+- `HoldAsync` places a hold in a transaction of its own, run through the execution strategy.
+- `AllocateAsync` runs steps 1 to 4 inside the caller's transaction, short of the commit. Orders use it in M5 to allocate and save the order in one transaction.
+- `ReleaseAsync` releases a group's active bookings.
 
 **API**
 
@@ -380,7 +386,11 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 - `GET /api/availability/nearby?productId&branchId&from&to`: other branches in the same region with free counts, for when the chosen branch has none.
 - `GET /api/availability/calendar?branchId&productId&month=2027-03`: for each day, units in service and units free for that day's whole opening hours.
 - `GET /api/availability/timeline?branchId&productId&from&to`: bookings per asset, for a timeline view.
-- `POST /api/availability/holds` with `Idempotency-Key`: allocates units and returns them with the expiry. `DELETE /api/availability/holds/{groupId}` releases them.
+- `POST /api/availability/holds` with `Idempotency-Key`: a branch, a product, 1 to 20 units, and a branch-local start and end.
+  - It answers 201, without a `Location` header, with the group ID, the times, the expiry and the held assets.
+  - When too few units are free it answers 409 `NOT_AVAILABLE`.
+  - Staff hold at their home branch, region managers in their region, and admins anywhere; anyone else gets 403.
+- `DELETE /api/availability/holds/{groupId}` releases a hold early, for the same people, and answers 204. Releasing one that has expired or been released changes nothing; an unknown group answers 404.
 - `POST /api/availability/maintenance` and `DELETE /api/availability/maintenance/{groupId}`, for region managers and admins.
 
 **UI**
