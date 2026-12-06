@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
+# count, calendar and timeline for its largest product, the order list, an order and the branch
+# board. It is meant for the database that `dotnet run -- seed-large` builds; the design's M6
+# section has the numbers and how to start the API on that database.
+#
+#   MEASURE_PASSWORD=<the seeded users' password> scripts/measure.sh [base-url] [runs]
+#
+# Each request is sent twice first, then <runs> times (default 20). The script prints the median
+# and the slowest time in milliseconds, as curl measures them from this machine. On a database just
+# built, run it twice: SQL Server updates its statistics during the first run, which is slower.
+set -euo pipefail
+
+base="${1:-http://localhost:5180}"
+runs="${2:-20}"
+jar="$(mktemp)"
+trap 'rm -f "$jar"' EXIT
+
+jq --null-input --arg password "${MEASURE_PASSWORD:?Set MEASURE_PASSWORD to the seeded users\' password.}" \
+  '{email: "admin@example.test", password: $password}' \
+  | curl --silent --fail --cookie-jar "$jar" --header 'Content-Type: application/json' --data @- \
+    --output /dev/null "$base/api/auth/login"
+
+get() { curl --silent --fail --cookie "$jar" "$base$1"; }
+day() { TZ=Pacific/Auckland jq --null-input --raw-output "now + 86400 * $1 | localtime | strftime(\"%Y-%m-%d\")"; }
+
+today="$(day 0)"
+from="$(day 1)T08:00"
+to="$(day 3)T17:00"
+branch="$(get '/api/branches?pageSize=100' | jq '.items[] | select(.code == "AKL01") | .id')"
+product="$(get "/api/availability/search?branchId=$branch&from=$from&to=$to&pageSize=100" | jq '.items | max_by(.inService) | .productId')"
+order="$(get "/api/orders?branchId=$branch&status=OnRent&pageSize=1" | jq '.items[0].id')"
+customer="$(get "/api/orders/$order" | jq --raw-output '.customerName' | cut -d' ' -f1)"
+
+measure() {
+  local name="$1" path="$2" times=()
+  get "$path" > /dev/null
+  get "$path" > /dev/null
+  for _ in $(seq 1 "$runs"); do
+    times+=("$(curl --silent --fail --cookie "$jar" --output /dev/null --write-out '%{time_total}' "$base$path")")
+  done
+  printf '%s\n' "${times[@]}" | sort -n | awk -v name="$name" '
+    { t[NR] = $1 * 1000 }
+    END { printf "%-34s median %6.1f ms   slowest %6.1f ms\n", name, t[int((NR + 1) / 2)], t[NR] }'
+}
+
+echo "Branch $branch (AKL01), product $product, order $order, $runs runs each"
+measure "Availability search"             "/api/availability/search?branchId=$branch&from=$from&to=$to"
+measure "Availability search, 'loader'"   "/api/availability/search?branchId=$branch&q=loader&from=$from&to=$to"
+measure "Availability count"              "/api/availability?branchId=$branch&productId=$product&from=$from&to=$to"
+measure "Availability calendar"           "/api/availability/calendar?branchId=$branch&productId=$product&month=${today:0:7}"
+measure "Availability timeline, 14 days"  "/api/availability/timeline?branchId=$branch&productId=$product&from=${today}T00:00&to=$(day 14)T00:00"
+measure "Orders, all branches"            "/api/orders"
+measure "Orders, branch"                  "/api/orders?branchId=$branch"
+measure "Orders, branch, reserved"        "/api/orders?branchId=$branch&status=Reserved"
+measure "Orders, branch, page 50"         "/api/orders?branchId=$branch&page=50"
+measure "Orders, search by customer"      "/api/orders?q=$customer"
+measure "Order"                           "/api/orders/$order"
+measure "Branch board, today"             "/api/branches/$branch/board?date=$today"

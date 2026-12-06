@@ -958,7 +958,13 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
+                    b.HasIndex("PickupDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("PickupDate"), new[] { "BranchId", "Status" });
+
                     b.HasIndex("PriceListId");
+
+                    b.HasIndex("BranchId", "PickupDate");
 
                     b.HasIndex("CustomerId", "PickupDate");
 
@@ -1426,7 +1432,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
-                        .WithMany()
+                        .WithMany("Events")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -1514,6 +1520,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>
                 {
+                    b.Navigation("Events");
+
                     b.Navigation("Lines");
                 });
 

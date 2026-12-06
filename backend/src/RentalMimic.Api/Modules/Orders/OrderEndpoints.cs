@@ -93,16 +93,20 @@ public static class OrderEndpoints
             orders = orders.Where(o => o.PickupDate <= toDate);
         }
 
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            // Customers are few and orders many: the customers that match are found once, instead
+            // of testing each order's customer through the join (measured on the large seed in M6).
+            var term = q.Trim();
+            var customers = db.Set<Customer>().Where(c => c.Code.Contains(term) || c.Name.Contains(term)).Select(c => c.Id);
+            orders = orders.Where(o => o.Number.Contains(term) || customers.Contains(o.CustomerId));
+        }
+
         var rows =
             from o in orders
             join b in db.Set<Branch>() on o.BranchId equals b.Id
             join c in db.Set<Customer>() on o.CustomerId equals c.Id
             select new { Order = o, BranchCode = b.Code, b.TimeZoneId, CustomerCode = c.Code, CustomerName = c.Name };
-        if (!string.IsNullOrWhiteSpace(q))
-        {
-            var term = q.Trim();
-            rows = rows.Where(r => r.Order.Number.Contains(term) || r.CustomerCode.Contains(term) || r.CustomerName.Contains(term));
-        }
 
         var paged = await rows
             .OrderByDescending(r => r.Order.PickupDate)

@@ -1,0 +1,134 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Seed;
+using RentalMimic.IntegrationTests.Infrastructure;
+
+namespace RentalMimic.IntegrationTests.Seed;
+
+/// <summary>
+/// The large seed at a small size, on the test database: what it writes must be data the API
+/// could have written, above all no unit booked twice.
+/// </summary>
+public sealed class LargeSeedTests(ApiFactory api) : ApiTest(api)
+{
+    private static readonly LargeSeedSize Size = new(Assets: 900, Bookings: 2_500);
+
+    [Fact]
+    public async Task The_large_seed_grows_the_seed_to_its_size_without_booking_a_unit_twice()
+    {
+        var (result, _) = await FillAsync();
+
+        Assert.Equal(Size.Assets, result.TotalAssets);
+        Assert.Equal(Size.Assets - CatalogueSeedData.Assets.Count, result.Assets);
+        Assert.InRange(result.TotalBookings, Size.Bookings * 8 / 10, Size.Bookings * 12 / 10);
+        Assert.True(result.MaintenanceBookings > 0 && result.ReleasedHolds > 0);
+        Assert.Equal(0, await OverlapsAsync());
+    }
+
+    [Fact]
+    public async Task Each_large_seed_order_is_in_the_status_its_dates_give_it_with_its_units_linked()
+    {
+        var (_, lastSeeded) = await FillAsync();
+        var now = Api.Time.GetUtcNow();
+
+        var orders = await Api.QueryAsync(db => db.Set<Order>()
+            .Where(o => o.Id > lastSeeded)
+            .Select(o => new
+            {
+                o.Status,
+                o.PickupAt,
+                o.ReturnAt,
+                Quantity = o.Lines.Sum(l => l.Quantity),
+                Units = o.Lines.SelectMany(l => l.Assets).Count(),
+                Events = o.Events.Count,
+            })
+            .ToListAsync(Ct));
+
+        Assert.All(orders, o =>
+        {
+            switch (o.Status)
+            {
+                case OrderStatus.Quote:
+                    Assert.Equal((0, 1), (o.Units, o.Events));
+                    Assert.True(o.PickupAt > now);
+                    break;
+                case OrderStatus.Reserved:
+                    Assert.True(o.PickupAt > now);
+                    Assert.Equal(o.Quantity, o.Units);
+                    break;
+                case OrderStatus.OnRent:
+                    Assert.True(o.PickupAt <= now);
+                    Assert.Equal(o.Quantity, o.Units);
+                    break;
+                case OrderStatus.Returned or OrderStatus.Closed:
+                    Assert.True(o.ReturnAt < now);
+                    Assert.Equal(o.Quantity, o.Units);
+                    break;
+                default:
+                    Assert.Equal(OrderStatus.Cancelled, o.Status);
+                    break;
+            }
+        });
+        Assert.Equal(
+            Enum.GetValues<OrderStatus>().Order(),
+            orders.Select(o => o.Status).Distinct().Order());
+
+        // Every order booking belongs to a unit of its line, and a cancelled order's are released.
+        var stray = await Api.QueryAsync(db => (
+            from b in db.Set<Booking>()
+            where b.Kind == BookingKind.Order
+            join u in db.Set<OrderLineAsset>() on b.Id equals u.BookingId into units
+            from u in units.DefaultIfEmpty()
+            where u == null || u.OrderLineId != b.OrderLineId || u.AssetId != b.AssetId
+            select b.Id).CountAsync(Ct));
+        Assert.Equal(0, stray);
+    }
+
+    [Fact]
+    public void The_command_points_the_application_at_its_own_database_on_the_same_server()
+    {
+        var configuration = new ConfigurationManager();
+        configuration["ConnectionStrings:RentalMimic"] = Api.ConnectionStringFor(ApiFactory.AppDatabase);
+        configuration["Database:MigrateOnStartup"] = "true";
+
+        LargeSeedCommand.UseItsDatabase(configuration);
+
+        var swapped = new SqlConnectionStringBuilder(configuration.GetConnectionString("RentalMimic"));
+        var original = new SqlConnectionStringBuilder(Api.ConnectionStringFor(ApiFactory.AppDatabase));
+        Assert.Equal((LargeSeedCommand.Database, original.DataSource), (swapped.InitialCatalog, swapped.DataSource));
+        Assert.Equal("false", configuration["Database:MigrateOnStartup"]);
+    }
+
+    [Fact]
+    public async Task The_command_refuses_outside_Development()
+    {
+        var output = new StringWriter();
+
+        var exitCode = await LargeSeedCommand.RunAsync(Api.Services, output, Ct);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("only in the Development environment", output.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The development seed, then the large one; also the last order the development seed made.</summary>
+    private async Task<(LargeSeedResult Result, int LastSeededOrder)> FillAsync()
+    {
+        await using var scope = Api.Services.CreateAsyncScope();
+        await ActivatorUtilities.CreateInstance<DevSeeder>(scope.ServiceProvider).SeedAsync(TestUsers.Password, Ct);
+        var lastSeeded = await Api.QueryAsync(db => db.Set<Order>().MaxAsync(o => o.Id, Ct));
+        return (await ActivatorUtilities.CreateInstance<LargeSeeder>(scope.ServiceProvider).FillAsync(Size, TextWriter.Null, Ct), lastSeeded);
+    }
+
+    /// <summary>Pairs of live bookings of one asset whose blocked periods meet.</summary>
+    private Task<int> OverlapsAsync() => Api.QueryAsync(db => (
+        from a in db.Set<Booking>()
+        join b in db.Set<Booking>() on a.AssetId equals b.AssetId
+        where a.Id < b.Id
+            && a.Status == BookingStatus.Active && b.Status == BookingStatus.Active
+            && a.StartAt < b.BlockedUntil && b.StartAt < a.BlockedUntil
+        select a.Id).CountAsync(Ct));
+}
