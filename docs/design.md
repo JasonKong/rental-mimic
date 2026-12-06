@@ -205,6 +205,8 @@ A `SaveChanges` interceptor fills `CreatedAt`, `CreatedBy`, `UpdatedAt` and `Upd
 
 The API project writes `openapi/rental-mimic.json` on build. orval turns it into TypeScript types and TanStack Query hooks in `frontend/src/api/`. Both are committed. CI regenerates them and fails on any difference, so a backend change that breaks the frontend breaks the build.
 
+The document lists every status an endpoint can answer with its ProblemDetails (including `code`), the `ETag` header and the `If-Match` parameter. In Development the API serves it at `/openapi/v1.json`, with Scalar at `/scalar`. The generated hooks call one hand-written function, `frontend/src/app/http.ts`, which sends the cookie and throws an `ApiError` that carries the problem.
+
 Lists take `page` (from 1) and `pageSize` (1 to 100, default 20); values out of range are clamped, not rejected. They return `{ items, page, pageSize, total }`.
 
 ### Testing

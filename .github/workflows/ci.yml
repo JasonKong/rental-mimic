@@ -32,6 +32,15 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release
+      # The build writes openapi/rental-mimic.json; it must match what is committed.
+      - name: Check the OpenAPI document is current
+        run: |
+          if [ -n "$(git status --porcelain -- ../openapi)" ]; then
+            git status --short -- ../openapi
+            git --no-pager diff -- ../openapi
+            echo "::error::openapi/rental-mimic.json is out of date. Build the backend and commit the file."
+            exit 1
+          fi
       - run: dotnet test --no-build --configuration Release
 
   frontend:
@@ -51,6 +60,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The client is generated from the committed OpenAPI document (which the backend job
+      # checks); regenerating it must change nothing.
+      - name: Check the generated API client is current
+        run: |
+          pnpm generate:api
+          if [ -n "$(git status --porcelain -- src/api)" ]; then
+            git status --short -- src/api
+            git --no-pager diff -- src/api
+            echo "::error::frontend/src/api is out of date. Run pnpm generate:api and commit the result."
+            exit 1
+          fi
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck

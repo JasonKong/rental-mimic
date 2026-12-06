@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
+using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
 
 namespace RentalMimic.Api.Infrastructure;
@@ -23,10 +24,13 @@ public static class ApiSetup
             // 400 before validation runs; validators then check the values.
             json.RespectRequiredConstructorParameters = true;
             json.RespectNullableAnnotations = true;
+            // Numbers are JSON numbers only, so the OpenAPI schema says number, not number-or-string.
+            json.NumberHandling = JsonNumberHandling.Strict;
         });
         services.AddValidatorsFromAssemblyContaining<AppDbContext>(includeInternalTypes: true);
         services.AddData(configuration);
         services.AddAuth(environment);
+        services.AddApiDocument();
         return services;
     }
 }

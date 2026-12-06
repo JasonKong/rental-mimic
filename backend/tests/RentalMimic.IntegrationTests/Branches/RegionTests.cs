@@ -85,7 +85,7 @@ public sealed class RegionTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task A_missing_field_or_an_unknown_currency_is_a_bad_request()
+    public async Task A_missing_field_a_wrong_json_type_or_an_unknown_currency_is_a_bad_request()
     {
         await Api.CreateWorldAsync();
         using var client = await SignedInClientAsync(TestData.AdminEmail);
@@ -95,10 +95,13 @@ public sealed class RegionTests(ApiFactory api) : ApiTest(api)
             HttpMethod.Post, "/api/regions", new { code = "CEN", name = "Central", currency = "EUR", taxRate = 0.15m });
         var asNumber = await client.SendJsonAsync(
             HttpMethod.Post, "/api/regions", new { code = "CEN", name = "Central", currency = 0, taxRate = 0.15m });
+        var rateAsString = await client.SendJsonAsync(
+            HttpMethod.Post, "/api/regions", new { code = "CEN", name = "Central", currency = "NZD", taxRate = "0.15" });
 
         await AssertProblem(missing, HttpStatusCode.BadRequest, "BAD_REQUEST");
         await AssertProblem(unknown, HttpStatusCode.BadRequest, "BAD_REQUEST");
         await AssertProblem(asNumber, HttpStatusCode.BadRequest, "BAD_REQUEST");
+        await AssertProblem(rateAsString, HttpStatusCode.BadRequest, "BAD_REQUEST");
     }
 
     [Fact]

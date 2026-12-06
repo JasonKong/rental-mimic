@@ -205,6 +205,8 @@ rental-mimic/
 
 API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换成 `frontend/src/api/` 下的 TypeScript 类型和 TanStack Query hooks。两者都提交到仓库。CI 会重新生成并在有任何差异时失败，所以后端改动如果破坏了前端，构建就会失败。
 
+文档列出每个端点可能返回的所有状态码及其 ProblemDetails（包括 `code`）、`ETag` 响应头和 `If-Match` 参数。开发环境中 API 在 `/openapi/v1.json` 提供这份文档，Scalar 界面在 `/scalar`。生成的 hooks 都调用同一个手写函数 `frontend/src/app/http.ts`：它带上 Cookie，出错时抛出携带 problem 的 `ApiError`。
+
 列表接受 `page`（从 1 开始）和 `pageSize`（1 到 100，默认 20）；超出范围的值会被截到边界，而不是报错。返回 `{ items, page, pageSize, total }`。
 
 ### 测试

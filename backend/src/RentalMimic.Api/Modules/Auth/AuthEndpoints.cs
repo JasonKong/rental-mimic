@@ -33,7 +33,8 @@ public static class AuthEndpoints
         auth.MapPost("/login", LoginAsync)
             .WithName("Login")
             .AllowAnonymous()
-            .WithValidation<LoginRequest>();
+            .WithValidation<LoginRequest>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         auth.MapPost("/logout", LogoutAsync)
             .WithName("Logout")
