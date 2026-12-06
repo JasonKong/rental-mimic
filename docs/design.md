@@ -2,7 +2,7 @@
 
 Updated 2026-12-06 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: design only. No code has been written yet; M1 starts the build.
+Status: M1 (foundations and branches) is built; see its [delivery report](reports/M1.md). M2 (catalogue) is next.
 
 ## Overview
 
