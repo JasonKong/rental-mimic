@@ -1,5 +1,6 @@
+import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Card, Flex, Select, Table, Typography } from 'antd';
+import { Button, Card, Flex, Select, Table, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router';
 import { useListOrders } from '../../api/endpoints/orders/orders';
 import type { OrderStatus, OrderSummary } from '../../api/model';
@@ -37,7 +38,14 @@ export function OrderListPage() {
 
   return (
     <Card>
-      <Typography.Title level={3}>Orders</Typography.Title>
+      <Flex justify="space-between" align="center">
+        <Typography.Title level={3}>Orders</Typography.Title>
+        <Link to="/orders/new">
+          <Button type="primary" icon={<PlusOutlined />}>
+            New order
+          </Button>
+        </Link>
+      </Flex>
       <Flex gap="middle" wrap align="center" style={{ marginBottom: 16 }}>
         <DebouncedSearch
           value={filters.q}

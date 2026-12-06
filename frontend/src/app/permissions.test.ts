@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { admin, aucklandStaff, north, northManager } from '../test/fixtures';
-import { canManageBranch, canManageRegion, isAdmin } from './permissions';
+import { admin, auckland, aucklandStaff, hamilton, north, northManager } from '../test/fixtures';
+import { canManageBranch, canManageRegion, canWorkAt, isAdmin } from './permissions';
 
 const inNorth = { regionId: north.id };
 const elsewhere = { regionId: north.id + 1 };
@@ -25,5 +25,24 @@ describe('permissions', () => {
     expect(isAdmin(aucklandStaff)).toBe(false);
     expect(canManageBranch(aucklandStaff, inNorth)).toBe(false);
     expect(canManageRegion(aucklandStaff, north.id)).toBe(false);
+  });
+
+  it('lets staff work at their home branch, region managers in their region, admins anywhere', () => {
+    const away = { id: 99, regionId: north.id + 1 };
+    expect([auckland, hamilton, away].map((branch) => canWorkAt(admin, branch))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect([auckland, hamilton, away].map((branch) => canWorkAt(northManager, branch))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect([auckland, hamilton, away].map((branch) => canWorkAt(aucklandStaff, branch))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });

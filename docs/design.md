@@ -632,7 +632,7 @@ stateDiagram-v2
 **UI**
 
 - Order list with filters in the URL.
-- New order: customer, then lines (product and quantity) with live availability and price, then dates, then review; save as a quote or confirm. Confirming from the form converts the holds the form placed.
+- New order at `/orders/new`, in four steps: the branch and the customer; the pickup and the return, on the branch's clock, with its opening hours; the lines (product and quantity) with live availability and price; then a review, where the order is saved as a quote or confirmed. The dates come before the lines because availability and the price depend on the period. Opening the review holds the units of every line; going back, saving a quote or leaving the form releases them, and confirming converts them. A line that cannot be held does not stop a quote. If confirming fails once the quote exists, trying again only confirms it; if the API refuses, the quote stays and the form opens it. The same form edits a quote or a reserved order at `/orders/{id}/edit`, without holds: the API allocates a reserved order again when it saves.
 - Order page: header, lines with their price breakdown, assigned units, a status timeline from the events, and buttons for `allowedActions`.
 - Check-out dialog (type or scan asset tags) and check-in dialog (condition per unit), each at its own address on the order page (`/orders/{id}/check-out` and `/check-in`).
 - An action sends the version it was loaded with and an `Idempotency-Key`. The key stays the same while the same request is sent again after the connection failed, and is new after any answer from the API, which keeps that answer under the key for 24 hours.

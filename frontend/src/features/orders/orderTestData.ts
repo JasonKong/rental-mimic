@@ -1,9 +1,12 @@
 import type {
+  CalendarDay,
+  HoldResponse,
   Money,
   OrderEventResponse,
   OrderResponse,
   OrderSummary,
   OrderUnit,
+  QuoteResponse,
 } from '../../api/model';
 import { auckland, harbourBuilders } from '../../test/fixtures';
 
@@ -171,3 +174,65 @@ export const onRentOrder: OrderResponse = {
   allowedActions: ['CheckIn'],
   version: 'AAAAAAAAG9K=',
 };
+
+/** What POST /api/pricing/quote answers for the reserved order's draft. */
+export const orderQuote: QuoteResponse = {
+  branchId: reservedOrder.branch.id,
+  branchCode: reservedOrder.branch.code,
+  branchName: reservedOrder.branch.name,
+  pickupAt: reservedOrder.pickupAt,
+  returnAt: reservedOrder.returnAt,
+  customerId: reservedOrder.customer.id,
+  customerCode: reservedOrder.customer.code,
+  customerName: reservedOrder.customer.name,
+  discountPercent: reservedOrder.discountPercent,
+  currency: 'NZD',
+  taxRate: reservedOrder.taxRate,
+  priceList: { ...reservedOrder.priceList, regionId: 1 },
+  lines: reservedOrder.lines.map((line) => ({
+    productId: line.productId,
+    sku: line.sku,
+    productName: line.productName,
+    quantity: line.quantity,
+    isHalfDay: line.isHalfDay,
+    chargeableDays: line.chargeableDays,
+    units: line.units,
+    rentalCharge: line.rentalCharge,
+    minimumCharge: line.rates.minimumCharge,
+    minimumChargeApplied: line.minimumChargeApplied,
+    gross: line.gross,
+    discount: line.discount,
+    net: line.net,
+  })),
+  gross: reservedOrder.gross,
+  discount: reservedOrder.discount,
+  subtotal: reservedOrder.subtotal,
+  tax: reservedOrder.tax,
+  total: reservedOrder.total,
+};
+
+/** Two mini excavators held at Auckland until 8:15 am. */
+export const excavatorHold: HoldResponse = {
+  groupId: '0195a1b2-0000-7000-8000-000000000001',
+  branchId: reservedOrder.branch.id,
+  productId: 50,
+  startAt: reservedOrder.pickupAt,
+  endAt: reservedOrder.returnAt,
+  blockedUntil: '2027-03-04T18:30:00+13:00',
+  expiresAt: '2027-03-01T08:15:00+13:00',
+  assets: [
+    { assetId: 70, assetTag: 'EXC-0001' },
+    { assetId: 71, assetTag: 'EXC-0002' },
+  ],
+};
+
+/** Auckland open Tuesday to Thursday, 7:30 am to 5 pm. */
+export const openTuesdayToThursday: CalendarDay[] = ['2027-03-02', '2027-03-03', '2027-03-04'].map(
+  (date) => ({
+    date,
+    isOpen: true,
+    opensAt: '07:30:00',
+    closesAt: '17:00:00',
+    closureReason: null,
+  }),
+);
