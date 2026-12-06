@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { describeEventData, formatClock, formatOrderTime, isOverdue } from './orderFormat';
+import {
+  describeEventData,
+  formatClock,
+  formatOrderClock,
+  formatOrderTime,
+  isOverdue,
+} from './orderFormat';
 
 describe('order times', () => {
   it.each([
@@ -9,6 +15,11 @@ describe('order times', () => {
     ['2027-03-01T09:00:00Z', 'Mon 1 Mar 2027, 9:00 am'],
   ])('shows %s as the branch clock showed it', (instant, shown) => {
     expect(formatOrderTime(instant)).toBe(shown);
+  });
+
+  it('shows the time of day alone', () => {
+    expect(formatOrderClock('2027-03-02T17:30:00+11:00')).toBe('5:30 pm');
+    expect(formatOrderClock('2027-03-02T00:05:00+13:00')).toBe('12:05 am');
   });
 });
 

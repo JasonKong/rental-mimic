@@ -636,7 +636,7 @@ stateDiagram-v2
 - Order page: header, lines with their price breakdown, assigned units, a status timeline from the events, and buttons for `allowedActions`.
 - Check-out dialog (type or scan asset tags) and check-in dialog (condition per unit), each at its own address on the order page (`/orders/{id}/check-out` and `/check-in`).
 - An action sends the version it was loaded with and an `Idempotency-Key`. The key stays the same while the same request is sent again after the connection failed, and is new after any answer from the API, which keeps that answer under the key for 24 hours.
-- Branch board page, refreshed every minute.
+- Branch board at `/board`, for a branch the user works at and a date, both in the URL; with no date it shows today at the branch, so a bookmark moves on with the days. It lists the date's pickups and returns, and, as of now, overdue orders, conflicts and expiring quotes, each row linking to its order. It is read again every minute and on request.
 
 **Tests**
 

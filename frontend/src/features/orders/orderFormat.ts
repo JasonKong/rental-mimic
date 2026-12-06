@@ -14,17 +14,27 @@ const wallClock = new Intl.DateTimeFormat('en-NZ', {
   hour12: true,
 });
 
+/** The parts of an order's time as the clock on the branch's wall showed it. */
+function wallClockParts(instant: string) {
+  const match = atOffset.exec(instant);
+  const parts = wallClock.formatToParts(new Date(match ? `${match[1]}:00Z` : instant));
+  return (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+}
+
 /**
  * "Tue 2 Mar 2027, 8:00 am": an order's time as the clock on the branch's wall showed it. The
  * API sends an order's times at the branch's offset, so the time is read as it was sent, wherever
  * the browser is.
  */
 export function formatOrderTime(instant: string): string {
-  const match = atOffset.exec(instant);
-  const parts = wallClock.formatToParts(new Date(match ? `${match[1]}:00Z` : instant));
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value ?? '';
-  return `${part('weekday')} ${part('day')} ${part('month')} ${part('year')}, ${part('hour')}:${part('minute')} ${part('dayPeriod').toLowerCase()}`;
+  const part = wallClockParts(instant);
+  return `${part('weekday')} ${part('day')} ${part('month')} ${part('year')}, ${formatOrderClock(instant)}`;
+}
+
+/** "8:00 am": the time of day of an order's time, on the branch's clock. */
+export function formatOrderClock(instant: string): string {
+  const part = wallClockParts(instant);
+  return `${part('hour')}:${part('minute')} ${part('dayPeriod').toLowerCase()}`;
 }
 
 /** An order still on rent after its return time, as the board counts it. */
