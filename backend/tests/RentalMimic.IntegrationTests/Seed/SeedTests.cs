@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Auth;
+using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Seed;
@@ -26,7 +27,8 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(
             new SeedResult(
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
-                Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges),
+                Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
+                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 12), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -77,6 +79,44 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             Assert.Equal((AssetStatus.InService, x.Status, adminId), (x.c.FromStatus, x.c.ToStatus, x.c.By));
             Assert.InRange(x.c.At, now.AddDays(-21), now.AddHours(-1));
         });
+    }
+
+    [Fact]
+    public async Task Seeding_blocks_some_assets_for_maintenance_over_the_coming_weeks()
+    {
+        await SeedAsync();
+
+        var blocks = await Api.QueryAsync(db => db.Set<Booking>()
+            .Join(db.Set<Asset>(), b => b.AssetId, a => a.Id, (b, a) => new { Booking = b, a.AssetTag, a.Status, a.BranchId })
+            .Join(db.Set<Branch>(), x => x.BranchId, br => br.Id, (x, br) => new { x.Booking, x.AssetTag, x.Status, br.TimeZoneId })
+            .ToListAsync(Ct));
+        var seeds = AvailabilitySeedData.Maintenance.ToDictionary(m => m.AssetTag);
+        Assert.InRange(seeds.Count, 20, 40);
+        Assert.Equal(seeds.Keys.Order(), blocks.Select(b => b.AssetTag).Order());
+        Assert.Equal(blocks.Count, blocks.Select(b => b.Booking.GroupId).Distinct().Count());
+        Assert.All(blocks, x =>
+        {
+            var seed = seeds[x.AssetTag];
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Api.Time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(x.TimeZoneId)).DateTime);
+            var start = TimeZoneInfo.ConvertTime(x.Booking.StartAt, TimeZoneInfo.FindSystemTimeZoneById(x.TimeZoneId));
+            var end = TimeZoneInfo.ConvertTime(x.Booking.EndAt, TimeZoneInfo.FindSystemTimeZoneById(x.TimeZoneId));
+            Assert.Equal(AssetStatus.InService, x.Status);
+            Assert.Equal((BookingKind.Maintenance, BookingStatus.Active, null), (x.Booking.Kind, x.Booking.Status, x.Booking.ExpiresAt));
+            Assert.Equal((today.AddDays(seed.DaysAhead), new TimeOnly(8, 0)), (DateOnly.FromDateTime(start.DateTime), TimeOnly.FromDateTime(start.DateTime)));
+            Assert.Equal((today.AddDays(seed.DaysAhead + seed.Days - 1), new TimeOnly(17, 0)), (DateOnly.FromDateTime(end.DateTime), TimeOnly.FromDateTime(end.DateTime)));
+            Assert.Equal((x.Booking.EndAt, seed.Note), (x.Booking.BlockedUntil, x.Booking.Note));
+        });
+    }
+
+    [Fact]
+    public async Task Seeding_on_a_later_day_blocks_no_asset_a_second_time()
+    {
+        await SeedAsync();
+        Api.Time.Advance(TimeSpan.FromDays(10));
+
+        var again = await SeedAsync();
+
+        Assert.True(again.AddedNothing, again.ToString());
     }
 
     [Fact]
@@ -199,12 +239,14 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 .Select(a => new { a.Id, a.AssetTag, a.RowVersion }).ToListAsync(Ct);
             var changes = await db.Set<AssetStatusChange>().OrderBy(c => c.Id)
                 .Select(c => $"{c.Id}:{c.AssetId}:{c.ToStatus}:{c.At}").ToListAsync(Ct);
+            var bookings = await db.Set<Booking>().OrderBy(b => b.Id)
+                .Select(b => $"{b.Id}:{b.AssetId}:{b.Kind}:{b.Status}:{b.StartAt}:{b.EndAt}").ToListAsync(Ct);
             return string.Join("\n",
                 [
                     .. regions, .. branches.Select(b => $"{b.Id}:{b.Code}:{Convert.ToBase64String(b.RowVersion)}"), .. hours,
                     .. closures, .. users, .. roles, .. categories,
                     .. products.Select(p => $"{p.Id}:{p.Sku}:{Convert.ToBase64String(p.RowVersion)}"),
-                    .. assets.Select(a => $"{a.Id}:{a.AssetTag}:{Convert.ToBase64String(a.RowVersion)}"), .. changes,
+                    .. assets.Select(a => $"{a.Id}:{a.AssetTag}:{Convert.ToBase64String(a.RowVersion)}"), .. changes, .. bookings,
                 ]);
         });
 }

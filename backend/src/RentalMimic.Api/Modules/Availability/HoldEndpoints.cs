@@ -16,7 +16,7 @@ namespace RentalMimic.Api.Modules.Availability;
 /// <summary>A hold on units of one product at one branch. The times are the branch's local time, without an offset.</summary>
 public sealed record CreateHoldRequest(int BranchId, int ProductId, int Quantity, DateTime StartAt, DateTime EndAt);
 
-public sealed record HeldAsset(int AssetId, string AssetTag);
+public sealed record BookedAsset(int AssetId, string AssetTag);
 
 /// <summary>The held units, with the times as instants at the branch's offset.</summary>
 public sealed record HoldResponse(
@@ -27,7 +27,7 @@ public sealed record HoldResponse(
     DateTimeOffset EndAt,
     DateTimeOffset BlockedUntil,
     DateTimeOffset ExpiresAt,
-    IReadOnlyList<HeldAsset> Assets);
+    IReadOnlyList<BookedAsset> Assets);
 
 public static class HoldRules
 {
@@ -41,6 +41,8 @@ public static class HoldRules
 
     /// <summary>How far ahead a hold can start.</summary>
     public const int MaxDaysAhead = 365;
+
+    public const string SkippedTimeMessage = "This time does not exist at the branch: the clocks go forward then.";
 
     public const string LocalTimeMessage =
         "Use the branch's local time in whole minutes, without an offset, such as 2027-03-01T08:00.";
@@ -127,8 +129,8 @@ public static class HoldEndpoints
             return ApiProblem.Validation("productId", "This product is no longer offered.");
         }
 
-        var (period, errors) = await CheckPeriodAsync(
-            calendar, branch.Id, branch.TimeZoneId, request.StartAt, request.EndAt, time.GetUtcNow(), ct);
+        var (period, errors) = await BookingPeriod.CheckAsync(
+            branch.Id, branch.TimeZoneId, request.StartAt, request.EndAt, time.GetUtcNow(), calendar, ct);
         if (period is null)
         {
             return ApiProblem.Validation(errors);
@@ -148,15 +150,37 @@ public static class HoldEndpoints
                     BranchTime.AtBranch(period.Value.EndAt, branch.TimeZoneId),
                     BranchTime.AtBranch(held.BlockedUntil, branch.TimeZoneId),
                     BranchTime.AtBranch(held.ExpiresAt!.Value, branch.TimeZoneId),
-                    [.. held.Assets.Select(a => new HeldAsset(a.AssetId, a.AssetTag))])),
+                    [.. held.Assets.Select(a => new BookedAsset(a.AssetId, a.AssetTag))])),
             AllocationResult.NotAvailable notAvailable => NotAvailable(request.Quantity, notAvailable.Free),
             _ => throw new InvalidOperationException("Unknown allocation result."),
         };
     }
 
     /// <summary>Releases a hold before it expires. Releasing one that has expired or was released already changes nothing.</summary>
-    private static async Task<Results<NoContent, ProblemHttpResult>> ReleaseAsync(
+    private static Task<Results<NoContent, ProblemHttpResult>> ReleaseAsync(
         Guid groupId,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IAuthorizationService authorization,
+        ClaimsPrincipal user,
+        CancellationToken ct) =>
+        ReleaseGroupAsync(
+            groupId,
+            BookingKind.Hold,
+            Policies.WorkAtBranch,
+            "You can release holds only at a branch where you work.",
+            db,
+            availability,
+            authorization,
+            user,
+            ct);
+
+    /// <summary>Releases a group of bookings of one kind, for those the policy allows at the group's branch.</summary>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> ReleaseGroupAsync(
+        Guid groupId,
+        BookingKind kind,
+        string policy,
+        string forbidden,
         AppDbContext db,
         IAvailabilityService availability,
         IAuthorizationService authorization,
@@ -167,71 +191,20 @@ public static class HoldEndpoints
             from b in db.Bookings()
             join a in db.Assets() on b.AssetId equals a.Id
             join br in db.Set<Branch>() on a.BranchId equals br.Id
-            where b.GroupId == groupId && b.Kind == BookingKind.Hold
+            where b.GroupId == groupId && b.Kind == kind
             select new BranchRef(br.Id, br.RegionId)).FirstOrDefaultAsync(ct);
         if (branch is null)
         {
-            return ApiProblem.NotFound("The hold");
+            return ApiProblem.NotFound(kind == BookingKind.Hold ? "The hold" : "The maintenance block");
         }
 
-        if (!await authorization.IsAllowedAsync(user, branch, Policies.WorkAtBranch))
+        if (!await authorization.IsAllowedAsync(user, branch, policy))
         {
-            return ApiProblem.Forbidden("You can release holds only at a branch where you work.");
+            return ApiProblem.Forbidden(forbidden);
         }
 
         await availability.ReleaseAsync(groupId, ct);
         return TypedResults.NoContent();
-    }
-
-    /// <summary>
-    /// Rules 5 and 6 for a branch-local period: both ends exist at the branch, the start is not in
-    /// the past or too far ahead, and the branch is open at both ends. Returns the instants, or the
-    /// field errors.
-    /// </summary>
-    internal static async Task<((DateTimeOffset StartAt, DateTimeOffset EndAt)? Period, Dictionary<string, string[]> Errors)> CheckPeriodAsync(
-        IBranchCalendar calendar,
-        int branchId,
-        string timeZoneId,
-        DateTime localStart,
-        DateTime localEnd,
-        DateTimeOffset now,
-        CancellationToken ct)
-    {
-        var errors = new Dictionary<string, string[]>();
-        var startAt = BranchTime.ToInstant(localStart, timeZoneId);
-        var endAt = BranchTime.ToInstant(localEnd, timeZoneId);
-        const string Skipped = "This time does not exist at the branch: the clocks go forward then.";
-        if (startAt is null)
-        {
-            errors["startAt"] = [Skipped];
-        }
-        else if (startAt < now)
-        {
-            errors["startAt"] = ["Choose a start that is not in the past."];
-        }
-        else if (startAt > now.AddDays(HoldRules.MaxDaysAhead))
-        {
-            errors["startAt"] = [$"Choose a start within {HoldRules.MaxDaysAhead} days."];
-        }
-
-        if (endAt is null)
-        {
-            errors["endAt"] = [Skipped];
-        }
-
-        if (errors.Count > 0)
-        {
-            return (null, errors);
-        }
-
-        var days = await calendar.GetAsync(branchId, DateOnly.FromDateTime(localStart), DateOnly.FromDateTime(localEnd), ct)
-            ?? throw new InvalidOperationException($"Branch {branchId} has no calendar.");
-        foreach (var (field, message) in OpeningHoursRule.Check(days, localStart, localEnd, "startAt", "endAt"))
-        {
-            errors[field] = [message];
-        }
-
-        return errors.Count > 0 ? (null, errors) : ((startAt!.Value, endAt!.Value), errors);
     }
 
     private static ProblemHttpResult NotAvailable(int wanted, int free) =>

@@ -165,7 +165,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 405 | `METHOD_NOT_ALLOWED` | The route exists, but not for this method |
 | 409 | `NOT_AVAILABLE` | Not enough free units for the requested period; `free` says how many are free |
 | 409 | `INVALID_TRANSITION` | The status of the order, or of the asset, does not allow this action |
-| 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
+| 409 | `CONFLICT` | The change clashes with other records: a category that still has subcategories or products, a maintenance block over assets booked in its period, two changes racing over the same rows, or a request whose `Idempotency-Key` is still in use by a request that has not finished |
 | 412 | `STALE_VERSION` | `If-Match` does not match the current version, or another save got there first |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A request body that is not JSON |
 | 422 | `NO_PRICE` | The product has no rate in the price list that applies |
@@ -358,7 +358,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 3. A booking is live when its status is `Active` and, for a hold, `ExpiresAt` is in the future. An expired hold stops counting at once; a background service marks it `Released` every minute.
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
 5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time.
-6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold or an order starts no earlier than now and no more than 365 days ahead, and covers at most 365 days.
+6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold, an order or a maintenance block starts no earlier than the current minute and no more than 365 days ahead, and covers at most 365 days.
 7. Allocation picks free assets in asset-tag order.
 8. A hold lasts 15 minutes and can be released early.
 
@@ -377,6 +377,7 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 
 - `HoldAsync` places a hold in a transaction of its own, run through the execution strategy.
 - `AllocateAsync` runs steps 1 to 4 inside the caller's transaction, short of the commit. Orders use it in M5 to allocate and save the order in one transaction.
+- `BlockAsync` blocks chosen assets for maintenance. It locks them the same way, so a block and a hold for one asset never both succeed. A block has no turnaround and is refused when any of the assets has a conflicting live booking.
 - `ReleaseAsync` releases a group's active bookings.
 
 **API**
@@ -391,7 +392,12 @@ Every allocation of the same product at the same branch waits at step 1, so two 
   - When too few units are free it answers 409 `NOT_AVAILABLE`.
   - Staff hold at their home branch, region managers in their region, and admins anywhere; anyone else gets 403.
 - `DELETE /api/availability/holds/{groupId}` releases a hold early, for the same people, and answers 204. Releasing one that has expired or been released changes nothing; an unknown group answers 404.
-- `POST /api/availability/maintenance` and `DELETE /api/availability/maintenance/{groupId}`, for region managers and admins.
+- `POST /api/availability/maintenance` with `Idempotency-Key`: 1 to 20 assets of one branch, a branch-local start and end, and a note of up to 200 characters.
+  - The period may be any time, open or not. Retired assets cannot be blocked.
+  - It answers 201 with the group ID, the times, the note and the assets.
+  - When any asset is booked in the period, turnaround included, it answers 409 `CONFLICT` with the booked tags in `detail`.
+  - Region managers block assets in their region and admins anywhere.
+- `DELETE /api/availability/maintenance/{groupId}` ends a block, for the same people, and answers 204 or 404.
 
 **UI**
 
@@ -406,6 +412,8 @@ Every allocation of the same product at the same branch waits at step 1, so two 
 - Integration: a hold succeeds or fails depending on availability; an expired hold no longer counts; a repeated request returns the same hold; the same key with a different body returns 422.
 - Concurrency: 50 parallel hold requests for the last free unit give exactly one 201 and 49 responses of 409, and the database holds one live booking for that unit. Holds for two different products at the same branch both succeed.
 - The calendar and search queries use the bookings index, checked once in the execution plan and noted in the pull request.
+
+**Seed**: maintenance blocks for about one in-service asset in twenty, each from 08:00 on its first day to 17:00 on its last (one to three days) in branch time, starting one to 28 days after the seed runs. They are matched by asset tag: an asset that has ever had a maintenance block gets no other, and a period with another booking is skipped.
 
 **Exit criteria**: the concurrency tests pass in 10 CI runs in a row; every rule above has a test that names it; CI is green.
 

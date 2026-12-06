@@ -2497,6 +2497,151 @@
           }
         }
       }
+    },
+    "/api/availability/maintenance": {
+      "post": {
+        "tags": [
+          "Availability"
+        ],
+        "operationId": "CreateMaintenanceBlock",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. A repeat with the same key and request gets the first response again; the same key with a different request answers 422. Keys are kept for 24 hours.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/availability/maintenance/{groupId}": {
+      "delete": {
+        "tags": [
+          "Availability"
+        ],
+        "operationId": "ReleaseMaintenanceBlock",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2657,6 +2802,22 @@
           },
           "status": {
             "$ref": "#/components/schemas/AssetStatus"
+          }
+        }
+      },
+      "BookedAsset": {
+        "required": [
+          "assetId",
+          "assetTag"
+        ],
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assetTag": {
+            "type": "string"
           }
         }
       },
@@ -3084,6 +3245,35 @@
           }
         }
       },
+      "CreateMaintenanceRequest": {
+        "required": [
+          "assetIds",
+          "startAt",
+          "endAt",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
       "CreateProductRequest": {
         "required": [
           "sku",
@@ -3193,22 +3383,6 @@
           }
         }
       },
-      "HeldAsset": {
-        "required": [
-          "assetId",
-          "assetTag"
-        ],
-        "type": "object",
-        "properties": {
-          "assetId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "assetTag": {
-            "type": "string"
-          }
-        }
-      },
       "HoldResponse": {
         "required": [
           "groupId",
@@ -3253,7 +3427,7 @@
           "assets": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HeldAsset"
+              "$ref": "#/components/schemas/BookedAsset"
             }
           }
         }
@@ -3322,6 +3496,44 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MaintenanceResponse": {
+        "required": [
+          "groupId",
+          "branchId",
+          "startAt",
+          "endAt",
+          "note",
+          "assets"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookedAsset"
+            }
           }
         }
       },

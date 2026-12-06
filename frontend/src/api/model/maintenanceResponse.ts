@@ -5,8 +5,13 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { BookedAsset } from './bookedAsset';
 
-export interface HeldAsset {
-  assetId: number;
-  assetTag: string;
+export interface MaintenanceResponse {
+  groupId: string;
+  branchId: number;
+  startAt: string;
+  endAt: string;
+  note: string;
+  assets: BookedAsset[];
 }

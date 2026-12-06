@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
@@ -7,6 +8,18 @@ namespace RentalMimic.Api.Modules.Availability;
 
 /// <summary>Units of one product at one branch, for a period given as instants.</summary>
 public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity, DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+/// <summary>Chosen assets blocked for maintenance over a period given as instants.</summary>
+public sealed record BlockRequest(IReadOnlyList<int> AssetIds, DateTimeOffset StartAt, DateTimeOffset EndAt, string Note);
+
+public abstract record BlockResult
+{
+    /// <summary>The assets are blocked; the bookings share <paramref name="GroupId"/>.</summary>
+    public sealed record Blocked(Guid GroupId, IReadOnlyList<AllocatedAsset> Assets) : BlockResult;
+
+    /// <summary>These assets have live bookings in the period; nothing was blocked.</summary>
+    public sealed record Busy(IReadOnlyList<string> AssetTags) : BlockResult;
+}
 
 /// <summary>One allocated unit.</summary>
 public sealed record AllocatedAsset(int AssetId, string AssetTag, int BookingId);
@@ -40,6 +53,13 @@ public interface IAvailabilityService
     /// locked until it ends, so the caller commits or rolls back soon after.
     /// </summary>
     Task<AllocationResult> AllocateAsync(AllocationRequest request, BookingKind kind, CancellationToken ct);
+
+    /// <summary>
+    /// Blocks the chosen assets for maintenance, in a transaction of its own that locks them, as
+    /// allocation does. A block has no turnaround. It is refused when any of them has a live booking
+    /// that conflicts.
+    /// </summary>
+    Task<BlockResult> BlockAsync(BlockRequest request, CancellationToken ct);
 
     /// <summary>Releases the active bookings of a group; returns how many.</summary>
     Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
@@ -141,6 +161,70 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
             blockedUntil,
             expiresAt);
     }
+
+    public Task<BlockResult> BlockAsync(BlockRequest request, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var now = time.GetUtcNow();
+            var ids = request.AssetIds.Distinct().Order().ToList();
+
+            // The same locks as allocation, so a block and a hold for one asset never both succeed.
+            var parameters = ids.Select((id, i) => new SqlParameter($"@id{i}", id)).ToArray();
+            var sql = "SELECT Id, AssetTag FROM Assets WITH (UPDLOCK, ROWLOCK) WHERE Id IN ("
+                + string.Join(", ", parameters.Select(p => p.ParameterName)) + ") ORDER BY Id";
+            var assets = await db.Database.SqlQueryRaw<Candidate>(sql, parameters).ToListAsync(ct);
+            if (assets.Count != ids.Count)
+            {
+                throw new InvalidOperationException("Every asset to block must exist.");
+            }
+
+            var busy = await db.Bookings()
+                .Live(now)
+                .Overlapping(request.StartAt, request.EndAt)
+                .Where(b => ids.Contains(b.AssetId))
+                .Select(b => b.AssetId)
+                .Distinct()
+                .ToListAsync(ct);
+            if (busy.Count > 0)
+            {
+                return (BlockResult)new BlockResult.Busy(
+                    [.. assets.Where(a => busy.Contains(a.Id)).Select(a => a.AssetTag).Order(StringComparer.Ordinal)]);
+            }
+
+            var groupId = Guid.CreateVersion7(now);
+            var bookings = assets.Select(asset => (asset, booking: new Booking
+            {
+                GroupId = groupId,
+                AssetId = asset.Id,
+                Kind = BookingKind.Maintenance,
+                StartAt = request.StartAt,
+                EndAt = request.EndAt,
+                BlockedUntil = request.EndAt,
+                Status = BookingStatus.Active,
+                Note = request.Note,
+            })).ToList();
+            db.Bookings().AddRange(bookings.Select(b => b.booking));
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch
+            {
+                foreach (var (_, booking) in bookings)
+                {
+                    db.Entry(booking).State = EntityState.Detached;
+                }
+
+                throw;
+            }
+
+            await transaction.CommitAsync(ct);
+            return new BlockResult.Blocked(
+                groupId,
+                [.. bookings.OrderBy(b => b.asset.AssetTag, StringComparer.Ordinal)
+                    .Select(b => new AllocatedAsset(b.asset.Id, b.asset.AssetTag, b.booking.Id))]);
+        });
 
     public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct)
     {
