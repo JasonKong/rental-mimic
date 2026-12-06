@@ -4,7 +4,7 @@ A simplified back office for an equipment rental company: branches, an equipment
 
 - **[Design](docs/design.md)** ([中文版](docs/design.zh-CN.md)): the domain, the architecture and the plan, milestone by milestone.
 
-> Status: M1 (foundations and branches), M2 (catalogue), M3 (availability) and M4 (customers and pricing) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; holds, maintenance blocks and availability by search, calendar and timeline, with no unit booked twice under concurrency; customers, versioned price lists and quotes from a pure, property-tested calculator; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)), [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)), [M3](docs/reports/M3.md) ([中文版](docs/reports/M3.zh-CN.md)) and [M4](docs/reports/M4.md) ([中文版](docs/reports/M4.zh-CN.md)). M5 (orders) is next.
+> Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing) and M5 (orders) are done: sign-in, regions, branches, opening hours and closures; categories, products and assets with their status history; holds, maintenance blocks and availability by search, calendar and timeline, with no unit booked twice under concurrency; customers, versioned price lists and quotes from a pure, property-tested calculator; orders from quote to close, with check-out and check-in by asset tag and a branch board; and seed data for all of it. See the delivery reports for [M1](docs/reports/M1.md) ([中文版](docs/reports/M1.zh-CN.md)), [M2](docs/reports/M2.md) ([中文版](docs/reports/M2.zh-CN.md)), [M3](docs/reports/M3.md) ([中文版](docs/reports/M3.zh-CN.md)), [M4](docs/reports/M4.md) ([中文版](docs/reports/M4.zh-CN.md)) and [M5](docs/reports/M5.md) ([中文版](docs/reports/M5.zh-CN.md)). M6 (hardening and demo) is next.
 
 ## Milestones
 
@@ -46,7 +46,7 @@ Sign in with any of the seeded users. They all share the development password, `
 | Role | Email | Can |
 | --- | --- | --- |
 | Admin | `admin@example.test` | Everything, including regions and branch details |
-| Region manager | `north.manager@example.test`, also `central.`, `south.` and `aus.manager@example.test` | Opening hours and closures of the branches in their region |
-| Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Read access; orders at their home branch come with M5 |
+| Region manager | `north.manager@example.test`, also `central.`, `south.` and `aus.manager@example.test` | Opening hours, closures and maintenance blocks of the branches in their region, and their holds, orders and boards |
+| Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Customers; holds, orders and the board at their home branch; read access to the rest |
 
 Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`.

@@ -1,8 +1,8 @@
 # rental-mimic design
 
-Updated 2026-12-06 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
+Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability) and M4 (customers and pricing) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md) and [M4](reports/M4.md). M5 (orders) is next.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing) and M5 (orders) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md) and [M5](reports/M5.md). M6 (hardening and demo) is next.
 
 ## Overview
 
