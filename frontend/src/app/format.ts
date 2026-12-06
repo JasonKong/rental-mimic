@@ -7,6 +7,18 @@ export function formatRate(rate: number): string {
 
 const plainNumber = new Intl.NumberFormat('en-NZ', { maximumFractionDigits: 2 });
 
+const calendarDate = new Intl.DateTimeFormat('en-NZ', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/** "1 Jul 2027" for the calendar date 2027-07-01, wherever the browser is. */
+export function formatCalendarDate(date: string): string {
+  return calendarDate.format(new Date(`${date}T00:00:00Z`));
+}
+
 /** A percentage the API gives in percent: 12.5 becomes "12.5%". Formatting only. */
 export function formatPercent(percent: number): string {
   return `${plainNumber.format(percent)}%`;

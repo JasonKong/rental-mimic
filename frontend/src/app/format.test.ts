@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { formatInstant, formatMinutes, formatPercent, formatRate } from './format';
+import {
+  formatCalendarDate,
+  formatInstant,
+  formatMinutes,
+  formatPercent,
+  formatRate,
+} from './format';
 
 describe('formatting', () => {
   it('shows a rate as a percentage', () => {
     expect(formatRate(0.15)).toBe('15%');
     expect(formatRate(0.0825)).toBe('8.25%');
+  });
+
+  it('shows a calendar date without moving it to another day', () => {
+    expect(formatCalendarDate('2027-07-01')).toBe('1 Jul 2027');
+    expect(formatCalendarDate('2026-12-31')).toBe('31 Dec 2026');
   });
 
   it('shows a percentage given in percent', () => {

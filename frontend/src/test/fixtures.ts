@@ -8,6 +8,8 @@ import type {
   CustomerResponse,
   CustomerSummary,
   MeResponse,
+  PriceListResponse,
+  PriceListSummary,
   ProductResponse,
   ProductSummary,
   RegionResponse,
@@ -242,4 +244,76 @@ export const anaLee: CustomerSummary = {
 export function customerSummaryOf(customer: CustomerResponse): CustomerSummary {
   const { id, code, name, type, discountPercent, email, phone, isActive } = customer;
   return { id, code, name, type, discountPercent, email, phone, isActive };
+}
+
+/** North's own list: a priced product, an inactive priced one, and one it does not price. */
+export const north2026: PriceListResponse = {
+  id: 3,
+  name: 'North 2026',
+  regionId: north.id,
+  regionName: north.name,
+  currency: 'NZD',
+  validFrom: '2026-01-01',
+  version: 'AAAAAAAAF9E=',
+  rows: [
+    {
+      productId: 50,
+      sku: 'EXC-17',
+      productName: 'Mini excavator',
+      categoryName: 'Excavators',
+      productIsActive: true,
+      rates: {
+        halfDayRate: null,
+        dayRate: '168.00',
+        weekRate: '672.00',
+        monthRate: '2016.00',
+        minimumCharge: '0.00',
+      },
+    },
+    {
+      productId: 51,
+      sku: 'LDR-1',
+      productName: 'Compact loader',
+      categoryName: 'Loaders',
+      productIsActive: false,
+      rates: {
+        halfDayRate: '95.00',
+        dayRate: '158.00',
+        weekRate: '632.00',
+        monthRate: '1896.00',
+        minimumCharge: '0.00',
+      },
+    },
+    {
+      productId: 52,
+      sku: 'PMS-5',
+      productName: 'Submersible pump',
+      categoryName: 'Pumps',
+      productIsActive: true,
+      rates: null,
+    },
+  ],
+};
+
+export const default2026: PriceListSummary = {
+  id: 1,
+  name: 'Default 2026',
+  regionId: null,
+  regionName: null,
+  currency: 'NZD',
+  validFrom: '2026-01-01',
+  rateCount: 60,
+};
+
+export function priceListSummaryOf(list: PriceListResponse): PriceListSummary {
+  const { id, name, regionId, regionName, currency, validFrom } = list;
+  return {
+    id,
+    name,
+    regionId,
+    regionName,
+    currency,
+    validFrom,
+    rateCount: list.rows.filter((row) => row.rates !== null).length,
+  };
 }
