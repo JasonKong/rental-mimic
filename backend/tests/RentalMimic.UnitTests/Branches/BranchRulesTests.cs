@@ -69,4 +69,18 @@ public sealed class BranchRulesTests
 
         new WeekHoursValidator().TestValidate(week).ShouldHaveValidationErrorFor("Days[0].ClosesAt");
     }
+
+    [Theory]
+    [InlineData("2027-03-01T10:59:00Z", "Pacific/Auckland", "2027-03-01")]
+    [InlineData("2027-03-01T11:00:00Z", "Pacific/Auckland", "2027-03-02")]
+    [InlineData("2027-07-01T11:59:00Z", "Pacific/Auckland", "2027-07-01")]
+    [InlineData("2027-07-01T12:00:00Z", "Pacific/Auckland", "2027-07-02")]
+    [InlineData("2027-03-01T12:59:00Z", "Australia/Sydney", "2027-03-01")]
+    [InlineData("2027-03-01T13:00:00Z", "Australia/Sydney", "2027-03-02")]
+    public void The_local_date_follows_the_branch_zone_and_daylight_saving(string instant, string zone, string expected)
+    {
+        var at = DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), BranchRules.LocalDate(at, zone));
+    }
 }

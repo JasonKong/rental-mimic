@@ -22,16 +22,25 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AssetResponse,
+  AssetStatusChangeResponse,
   BranchStock,
   CategoryResponse,
   CategoryTreeNode,
+  ChangeAssetStatusHeaders,
+  ChangeAssetStatusRequest,
+  CreateAssetRequest,
   CreateCategoryRequest,
   CreateProductRequest,
   HttpValidationProblemDetails,
+  ListAssetsParams,
   ListProductsParams,
+  PagedResultOfAssetSummary,
   PagedResultOfProductSummary,
   ProblemDetails,
   ProductResponse,
+  UpdateAssetHeaders,
+  UpdateAssetRequest,
   UpdateCategoryRequest,
   UpdateProductHeaders,
   UpdateProductRequest,
@@ -1079,3 +1088,633 @@ export function useGetProductStock<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getListAssetsUrl = (params?: ListAssetsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/assets?${stringifiedParams}` : `/api/assets`;
+};
+
+export const listAssets = async (
+  params?: ListAssetsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<PagedResultOfAssetSummary> => {
+  return apiFetch<PagedResultOfAssetSummary>(getListAssetsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListAssetsQueryKey = (params?: ListAssetsParams) => {
+  return [`/api/assets`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAssetsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssets>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: ListAssetsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssets>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAssetsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssets>>> = ({ signal }) =>
+    listAssets(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAssets>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAssetsQueryResult = NonNullable<Awaited<ReturnType<typeof listAssets>>>;
+export type ListAssetsQueryError = ErrorType<ProblemDetails>;
+
+export function useListAssets<
+  TData = Awaited<ReturnType<typeof listAssets>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params: undefined | ListAssetsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssets>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssets>>,
+          TError,
+          Awaited<ReturnType<typeof listAssets>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssets<
+  TData = Awaited<ReturnType<typeof listAssets>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: ListAssetsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssets>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssets>>,
+          TError,
+          Awaited<ReturnType<typeof listAssets>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssets<
+  TData = Awaited<ReturnType<typeof listAssets>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: ListAssetsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssets>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssets<
+  TData = Awaited<ReturnType<typeof listAssets>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: ListAssetsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssets>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListAssetsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getCreateAssetUrl = () => {
+  return `/api/assets`;
+};
+
+export const createAsset = async (
+  createAssetRequest: CreateAssetRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AssetResponse> => {
+  return apiFetch<AssetResponse>(getCreateAssetUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createAssetRequest),
+  });
+};
+
+export const getCreateAssetMutationKey = () => ['createAsset'] as const;
+
+export const getCreateAssetMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAsset>>,
+    TError,
+    CreateAssetMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAsset>>,
+  TError,
+  CreateAssetMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateAssetMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAsset>>,
+    CreateAssetMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAsset(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAssetMutationResult = NonNullable<Awaited<ReturnType<typeof createAsset>>>;
+export type CreateAssetMutationBody = CreateAssetRequest;
+export type CreateAssetMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type CreateAssetMutationVariables = { data: CreateAssetRequest };
+
+export const useCreateAsset = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createAsset>>,
+      TError,
+      CreateAssetMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createAsset>>,
+  TError,
+  CreateAssetMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateAssetMutationOptions(options), queryClient);
+};
+export const getGetAssetUrl = (id: number) => {
+  return `/api/assets/${id}`;
+};
+
+export const getAsset = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AssetResponse> => {
+  return apiFetch<AssetResponse>(getGetAssetUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetAssetQueryKey = (id: number) => {
+  return [`/api/assets/${id}`] as const;
+};
+
+export const getGetAssetQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAsset>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAssetQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAsset>>> = ({ signal }) =>
+    getAsset(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetAssetQueryResult = NonNullable<Awaited<ReturnType<typeof getAsset>>>;
+export type GetAssetQueryError = ErrorType<ProblemDetails>;
+
+export function useGetAsset<
+  TData = Awaited<ReturnType<typeof getAsset>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAsset>>,
+          TError,
+          Awaited<ReturnType<typeof getAsset>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetAsset<
+  TData = Awaited<ReturnType<typeof getAsset>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAsset>>,
+          TError,
+          Awaited<ReturnType<typeof getAsset>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetAsset<
+  TData = Awaited<ReturnType<typeof getAsset>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetAsset<
+  TData = Awaited<ReturnType<typeof getAsset>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAsset>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetAssetQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUpdateAssetUrl = (id: number) => {
+  return `/api/assets/${id}`;
+};
+
+export const updateAsset = async (
+  id: number,
+  updateAssetRequest: UpdateAssetRequest,
+  headers: UpdateAssetHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AssetResponse> => {
+  return apiFetch<AssetResponse>(getUpdateAssetUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(updateAssetRequest),
+  });
+};
+
+export const getUpdateAssetMutationKey = () => ['updateAsset'] as const;
+
+export const getUpdateAssetMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAsset>>,
+    TError,
+    UpdateAssetMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAsset>>,
+  TError,
+  UpdateAssetMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateAssetMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAsset>>,
+    UpdateAssetMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return updateAsset(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAssetMutationResult = NonNullable<Awaited<ReturnType<typeof updateAsset>>>;
+export type UpdateAssetMutationBody = UpdateAssetRequest;
+export type UpdateAssetMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type UpdateAssetMutationVariables = {
+  id: number;
+  data: UpdateAssetRequest;
+  headers: UpdateAssetHeaders;
+};
+
+export const useUpdateAsset = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateAsset>>,
+      TError,
+      UpdateAssetMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateAsset>>,
+  TError,
+  UpdateAssetMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateAssetMutationOptions(options), queryClient);
+};
+export const getListAssetStatusChangesUrl = (id: number) => {
+  return `/api/assets/${id}/status-changes`;
+};
+
+export const listAssetStatusChanges = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AssetStatusChangeResponse[]> => {
+  return apiFetch<AssetStatusChangeResponse[]>(getListAssetStatusChangesUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListAssetStatusChangesQueryKey = (id: number) => {
+  return [`/api/assets/${id}/status-changes`] as const;
+};
+
+export const getListAssetStatusChangesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssetStatusChanges>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAssetStatusChangesQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssetStatusChanges>>> = ({ signal }) =>
+    listAssetStatusChanges(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListAssetStatusChangesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAssetStatusChanges>>
+>;
+export type ListAssetStatusChangesQueryError = ErrorType<ProblemDetails>;
+
+export function useListAssetStatusChanges<
+  TData = Awaited<ReturnType<typeof listAssetStatusChanges>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssetStatusChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listAssetStatusChanges>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetStatusChanges<
+  TData = Awaited<ReturnType<typeof listAssetStatusChanges>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssetStatusChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listAssetStatusChanges>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetStatusChanges<
+  TData = Awaited<ReturnType<typeof listAssetStatusChanges>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetStatusChanges<
+  TData = Awaited<ReturnType<typeof listAssetStatusChanges>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAssetStatusChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListAssetStatusChangesQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getChangeAssetStatusUrl = (id: number) => {
+  return `/api/assets/${id}/status`;
+};
+
+export const changeAssetStatus = async (
+  id: number,
+  changeAssetStatusRequest: ChangeAssetStatusRequest,
+  headers: ChangeAssetStatusHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<AssetResponse> => {
+  return apiFetch<AssetResponse>(getChangeAssetStatusUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(changeAssetStatusRequest),
+  });
+};
+
+export const getChangeAssetStatusMutationKey = () => ['changeAssetStatus'] as const;
+
+export const getChangeAssetStatusMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof changeAssetStatus>>,
+    TError,
+    ChangeAssetStatusMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof changeAssetStatus>>,
+  TError,
+  ChangeAssetStatusMutationVariables,
+  TContext
+> => {
+  const mutationKey = getChangeAssetStatusMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof changeAssetStatus>>,
+    ChangeAssetStatusMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return changeAssetStatus(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChangeAssetStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof changeAssetStatus>>
+>;
+export type ChangeAssetStatusMutationBody = ChangeAssetStatusRequest;
+export type ChangeAssetStatusMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type ChangeAssetStatusMutationVariables = {
+  id: number;
+  data: ChangeAssetStatusRequest;
+  headers: ChangeAssetStatusHeaders;
+};
+
+export const useChangeAssetStatus = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof changeAssetStatus>>,
+      TError,
+      ChangeAssetStatusMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof changeAssetStatus>>,
+  TError,
+  ChangeAssetStatusMutationVariables,
+  TContext
+> => {
+  return useMutation(getChangeAssetStatusMutationOptions(options), queryClient);
+};

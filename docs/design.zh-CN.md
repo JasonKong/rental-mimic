@@ -164,7 +164,7 @@ rental-mimic/
 | 404 | `NOT_FOUND` | 不存在，或者超出用户的权限范围（见“授权”） |
 | 405 | `METHOD_NOT_ALLOWED` | 路由存在，但不支持这个方法 |
 | 409 | `NOT_AVAILABLE` | 所请求的时间段内空闲设备不够 |
-| 409 | `INVALID_TRANSITION` | 订单当前状态不允许这个操作 |
+| 409 | `INVALID_TRANSITION` | 订单或设备的当前状态不允许这个操作 |
 | 409 | `CONFLICT` | 这个修改与其他记录冲突：分类下仍有子分类或产品，或者两个修改同时作用于同一批记录 |
 | 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致，或者别人的保存抢先了一步 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体不是 JSON |
@@ -304,15 +304,16 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - `GET /api/categories` 返回分类树：顶层分类及其子分类，先按排序值再按名称排列，每个都带产品数量。`GET /api/categories/{id}` 返回单个分类。管理员可以新建分类（`POST`：名称和可选的顶层父分类）、改名和移动分类（`PUT`：名称，以及在同一父分类下的位置），以及删除分类（`DELETE`：只能删除没有子分类也没有产品的分类，否则返回 409 `CONFLICT`）。分类不能更换父分类。
 - `GET /api/products?q&categoryId&active&sort&page&pageSize`、`GET /api/products/{id}`、`POST`、`PUT`。`q` 匹配 SKU 或名称的一部分；顶层的 `categoryId` 包括它的子分类；`sort` 是 `name`（默认）、`-name`、`sku` 或 `-sku`。列表里的每个产品都带有它未报废设备的数量。
 - `GET /api/products/{id}/stock`：持有该产品设备的每家分店，按状态分别计数。
-- `GET /api/assets?productId&branchId&status&q&page&pageSize`、`GET /api/assets/{id}`、`POST`、`PUT`。
-- `POST /api/assets/{id}/status`（带原因）；`GET /api/assets/{id}/status-changes`。
+- `GET /api/assets?productId&branchId&status&q&page&pageSize`、`GET /api/assets/{id}`、`POST`、`PUT`。`q` 匹配资产编号或序列号的一部分，列表按资产编号排序。管理员可以添加设备（`POST`：资产编号、产品、分店、序列号和购入日期；新设备的状态是在用）和更正设备信息（`PUT`，带 `If-Match`：只能改序列号和购入日期）。
+- `POST /api/assets/{id}/status`：新状态、原因和 `If-Match`；管理员可以改任何设备，区域经理只能改本区域的设备。状态修改和对应的 `AssetStatusChanges` 记录一起保存。`GET /api/assets/{id}/status-changes` 返回状态历史，最新的在前，并注明每次是谁修改的。
 
 **规则**
 
 - 分类只有两级，产品挂在第二级分类下。分类名称在同一父分类下唯一，不区分大小写。
 - `Sku` 和 `AssetTag` 唯一。资产编号匹配 `^[A-Z]{3}-[0-9]{4}$`。
 - SKU 最多 20 个字符，由大写字母和数字组成，中间可以用单个连字符分隔（`EXC-17`）。与分店代码和资产编号不同，SKU 可以修改。一个产品最多有 20 条规格，每条是一个名称（在该产品内唯一，不区分大小写）和一个值。周转时间为 0 到 10,080 分钟（一周）。
-- `Retired` 是终态。
+- `Retired` 是终态（409 `INVALID_TRANSITION`），而且状态修改必须真的改变状态（否则返回字段错误）。
+- 设备的购入日期不能晚于其所在分店时区的今天。
 - 设备所属分店在创建时确定。分店之间调拨设备留作以后的想法。
 - 从 M5 起，正在出租中的设备不能改状态。
 
