@@ -50,3 +50,7 @@ Sign in with any of the seeded users. They all share the development password, `
 | Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Customers; holds, orders and the board at their home branch; read access to the rest |
 
 Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE). All data in the repository is made up.
