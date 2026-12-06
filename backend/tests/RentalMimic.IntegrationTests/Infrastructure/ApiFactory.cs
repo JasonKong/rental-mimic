@@ -122,6 +122,16 @@ public abstract class ApiTest(ApiFactory api) : IAsyncLifetime
         return client;
     }
 
+    /// <summary>A client for one of the <see cref="World"/>'s people, or an anonymous one.</summary>
+    protected async Task<HttpClient> ClientForAsync(Actor actor) => actor switch
+    {
+        Actor.Admin => await SignedInClientAsync(TestData.AdminEmail),
+        Actor.OwnManager => await SignedInClientAsync(TestData.NorthManagerEmail),
+        Actor.OtherManager => await SignedInClientAsync(TestData.AustraliaManagerEmail),
+        Actor.Staff => await SignedInClientAsync(TestData.AucklandStaffEmail),
+        _ => CreateClient(),
+    };
+
     public virtual async ValueTask InitializeAsync() => await Api.ResetAsync();
 
     public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;

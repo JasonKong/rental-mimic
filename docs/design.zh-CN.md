@@ -165,6 +165,7 @@ rental-mimic/
 | 405 | `METHOD_NOT_ALLOWED` | 路由存在，但不支持这个方法 |
 | 409 | `NOT_AVAILABLE` | 所请求的时间段内空闲设备不够 |
 | 409 | `INVALID_TRANSITION` | 订单当前状态不允许这个操作 |
+| 409 | `CONFLICT` | 这个修改与其他记录冲突：分类下仍有子分类或产品，或者两个修改同时作用于同一批记录 |
 | 412 | `STALE_VERSION` | `If-Match` 与当前版本不一致，或者别人的保存抢先了一步 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体不是 JSON |
 | 422 | `NO_PRICE` | 适用的价格表里没有这个产品的租金标准 |
@@ -300,14 +301,14 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 **API**
 
-- `GET /api/categories` 返回分类树；管理员可以新建、改名、排序和删除分类。
+- `GET /api/categories` 返回分类树：顶层分类及其子分类，先按排序值再按名称排列，每个都带产品数量。`GET /api/categories/{id}` 返回单个分类。管理员可以新建分类（`POST`：名称和可选的顶层父分类）、改名和移动分类（`PUT`：名称，以及在同一父分类下的位置），以及删除分类（`DELETE`：只能删除没有子分类也没有产品的分类，否则返回 409 `CONFLICT`）。分类不能更换父分类。
 - `GET /api/products?q&categoryId&active&sort&page&pageSize`、`GET /api/products/{id}`、`POST`、`PUT`。
 - `GET /api/assets?productId&branchId&status&q&page&pageSize`、`GET /api/assets/{id}`、`POST`、`PUT`。
 - `POST /api/assets/{id}/status`（带原因）；`GET /api/assets/{id}/status-changes`。
 
 **规则**
 
-- 分类只有两级，产品挂在第二级分类下。
+- 分类只有两级，产品挂在第二级分类下。分类名称在同一父分类下唯一，不区分大小写。
 - `Sku` 和 `AssetTag` 唯一。资产编号匹配 `^[A-Z]{3}-[0-9]{4}$`。
 - `Retired` 是终态。
 - 设备所属分店在创建时确定。分店之间调拨设备留作以后的想法。

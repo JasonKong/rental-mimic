@@ -1,7 +1,5 @@
-using System.Net;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.IntegrationTests.Infrastructure;
-using static RentalMimic.IntegrationTests.Infrastructure.ProblemDetailsTests;
 
 namespace RentalMimic.IntegrationTests.Branches;
 
@@ -12,15 +10,6 @@ namespace RentalMimic.IntegrationTests.Branches;
 /// </summary>
 public sealed class AuthorizationMatrixTests(ApiFactory api) : ApiTest(api)
 {
-    public enum Actor
-    {
-        Admin,
-        OwnManager,
-        OtherManager,
-        Staff,
-        Anonymous,
-    }
-
     private static readonly (string Endpoint, int[] Expected)[] Writes =
     [
         //                                         Admin OwnMgr OtherMgr Staff Anon
@@ -45,19 +34,7 @@ public sealed class AuthorizationMatrixTests(ApiFactory api) : ApiTest(api)
         "/api/branches/{sydney}/calendar?from=2027-03-01&to=2027-03-07",
     ];
 
-    public static TheoryData<string, Actor, int> WriteCases()
-    {
-        var data = new TheoryData<string, Actor, int>();
-        foreach (var (endpoint, expected) in Writes)
-        {
-            foreach (var actor in Enum.GetValues<Actor>())
-            {
-                data.Add(endpoint, actor, expected[(int)actor]);
-            }
-        }
-
-        return data;
-    }
+    public static TheoryData<string, Actor, int> WriteCases() => MatrixAssert.Cases(Writes);
 
     public static TheoryData<string, Actor, int> ReadCases()
     {
@@ -82,7 +59,7 @@ public sealed class AuthorizationMatrixTests(ApiFactory api) : ApiTest(api)
 
         var response = await SendWriteAsync(client, endpoint, world, closure.Id);
 
-        await AssertStatusAsync(response, expected);
+        await MatrixAssert.StatusAsync(response, expected);
     }
 
     [Theory]
@@ -97,17 +74,8 @@ public sealed class AuthorizationMatrixTests(ApiFactory api) : ApiTest(api)
 
         var response = await client.SendJsonAsync(HttpMethod.Get, url);
 
-        await AssertStatusAsync(response, expected);
+        await MatrixAssert.StatusAsync(response, expected);
     }
-
-    private async Task<HttpClient> ClientForAsync(Actor actor) => actor switch
-    {
-        Actor.Admin => await SignedInClientAsync(TestData.AdminEmail),
-        Actor.OwnManager => await SignedInClientAsync(TestData.NorthManagerEmail),
-        Actor.OtherManager => await SignedInClientAsync(TestData.AustraliaManagerEmail),
-        Actor.Staff => await SignedInClientAsync(TestData.AucklandStaffEmail),
-        _ => CreateClient(),
-    };
 
     private static Task<HttpResponseMessage> SendWriteAsync(HttpClient client, string endpoint, World world, int closureId)
     {
@@ -128,22 +96,5 @@ public sealed class AuthorizationMatrixTests(ApiFactory api) : ApiTest(api)
             "POST /regions/north/closures" => client.SendJsonAsync(HttpMethod.Post, $"/api/regions/{world.North.Id}/closures", holiday),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
-    }
-
-    private static async Task AssertStatusAsync(HttpResponseMessage response, int expected)
-    {
-        switch (expected)
-        {
-            case 401:
-                await AssertProblem(response, HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
-                break;
-            case 403:
-                await AssertProblem(response, HttpStatusCode.Forbidden, "FORBIDDEN");
-                break;
-            default:
-                var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-                Assert.True((int)response.StatusCode == expected, $"Expected {expected}, got {(int)response.StatusCode}: {body}");
-                break;
-        }
     }
 }
