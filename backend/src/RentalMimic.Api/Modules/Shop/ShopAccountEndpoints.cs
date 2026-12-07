@@ -37,6 +37,7 @@ public static class ShopAccountEndpoints
     {
         var auth = shop.MapGroup("/auth").AllowAnonymous();
         auth.MapShopRegistration();
+        auth.MapShopConfirmation();
 
         auth.MapPost("/login", LoginAsync)
             .WithName("ShopLogin")
@@ -113,7 +114,7 @@ public static class ShopAccountEndpoints
             : TypedResults.Ok(await ToMeAsync(user, db, ct));
     }
 
-    private static async Task<ShopMeResponse> ToMeAsync(AppUser user, AppDbContext db, CancellationToken ct)
+    internal static async Task<ShopMeResponse> ToMeAsync(AppUser user, AppDbContext db, CancellationToken ct)
     {
         var customer = user.CustomerId is { } id
             ? await db.Customers().AsNoTracking()

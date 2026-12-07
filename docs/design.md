@@ -182,6 +182,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | --- | --- | --- |
 | 400 | `BAD_REQUEST` | The request could not be read: malformed JSON, a missing field, `null` where the contract has none, an unknown enum name, a query value of the wrong type, or an `Idempotency-Key` that is not 1 to 100 visible ASCII characters |
 | 400 | `VALIDATION_FAILED` | Field errors in `errors`, keyed by camelCase field path |
+| 400 | `TOKEN_INVALID` | A link from a storefront account email (M12) that is expired, used, wrong or for no customer login that can use it |
 | 401 | `UNAUTHENTICATED` | No valid session |
 | 401 | `INVALID_CREDENTIALS` | Sign-in failed: unknown email, wrong password or a locked account, all answered alike |
 | 403 | `FORBIDDEN` | The user can see the resource but may not do this |
@@ -1067,7 +1068,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 - A customer login is a row in Identity's users table with `Kind = Customer`, no role, no home branch and no region. Sharing the table reuses Identity's password hashing, lockout, security stamp and its email confirmation and password reset tokens, and the audit fields can name a customer the way they name staff. The cost is that every staff screen and query must leave customer logins out; M12 does that for the users list, the audit log's user filter and sign-in.
 - Email addresses stay unique across the whole table, staff and customers: one person cannot be both with the same address. Staff use their work address, so this does not get in the way here.
 - The data protection keys move from the machine's disk into the database, so a restart of the container or a second instance neither ends sessions nor breaks a link in an email already sent.
-- A customer login has no customer until its email is confirmed. Confirming binds it to the active `Account` customer with the same email that has no login yet, if staff made one, so it keeps its discount; otherwise it makes a new `Account` customer with no discount, from the name and phone given at registration. Binding happens only once the address is proved, so nobody takes over a customer by typing its email.
+- A customer login has no customer until its email is confirmed. Confirming binds it to the active `Account` customer with the same email that has no login yet, if staff made one (the oldest, if there are several), so it keeps its discount; otherwise it makes a new `Account` customer with no discount, from the name and phone given at registration. Binding happens only once the address is proved, so nobody takes over a customer by typing its email.
 
 **Two identities, kept apart**
 
