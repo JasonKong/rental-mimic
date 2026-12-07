@@ -271,6 +271,6 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
-      - name: Show the app's log
+      - name: Show the app's and the storefront's logs
         if: failure()
-        run: docker compose -f compose.yaml -f compose.e2e.yaml --profile app logs app
+        run: docker compose -f compose.yaml -f compose.e2e.yaml --profile app logs app storefront
