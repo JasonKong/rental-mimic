@@ -78,8 +78,8 @@ public sealed class BoardHub(
 }
 
 /// <summary>
-/// How many browsers are connected to the board hub on this server. With none, nothing works out
-/// which boards a change touched: the seed commands and the tests that do not listen pay nothing.
+/// How many browsers are connected to the board hub on this server. With none, no change is noted
+/// or looked up: the seed commands and the tests that do not listen pay nothing.
 /// </summary>
 public sealed class BoardWatchers
 {

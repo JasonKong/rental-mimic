@@ -147,13 +147,13 @@ public sealed partial class BoardChanges(
     /// <summary>
     /// Notes what this save changes, and the explicit transaction it is part of, if any. A save
     /// outside one gets a transaction of EF's own, which starts after this and ends before
-    /// <see cref="Saved"/>.
+    /// <see cref="Saved"/>. With no board open there is nobody to tell, and nothing is noted.
     /// </summary>
     private void Collect(DbContext? context)
     {
         _saving = null;
         _savingIn = null;
-        if (context is null)
+        if (context is null || !watchers.Any)
         {
             return;
         }
