@@ -47,4 +47,7 @@ public sealed class PriceRate
 
     /// <summary>The least a line of one unit costs, whatever the period.</summary>
     public decimal MinimumCharge { get; set; }
+
+    /// <summary>Optional (M9); a hire inside one weekend window costs at most this. At least the day rate.</summary>
+    public decimal? WeekendRate { get; set; }
 }

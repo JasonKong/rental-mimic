@@ -1234,13 +1234,17 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<decimal?>("WeekendRate")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.HasKey("PriceListId", "ProductId");
 
                     b.HasIndex("ProductId");
 
                     b.ToTable("PriceRates", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PriceRates_Amounts", "[DayRate] > 0 AND [WeekRate] > 0 AND [MonthRate] > 0 AND [MinimumCharge] >= 0 AND ([HalfDayRate] IS NULL OR ([HalfDayRate] > 0 AND [HalfDayRate] <= [DayRate]))");
+                            t.HasCheckConstraint("CK_PriceRates_Amounts", "[DayRate] > 0 AND [WeekRate] > 0 AND [MonthRate] > 0 AND [MinimumCharge] >= 0 AND ([HalfDayRate] IS NULL OR ([HalfDayRate] > 0 AND [HalfDayRate] <= [DayRate])) AND ([WeekendRate] IS NULL OR [WeekendRate] >= [DayRate])");
                         });
                 });
 

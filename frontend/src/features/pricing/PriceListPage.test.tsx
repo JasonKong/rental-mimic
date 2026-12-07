@@ -121,6 +121,7 @@ describe('price list editor', () => {
                     dayRate: rate.dayRate,
                     weekRate: rate.weekRate,
                     monthRate: rate.monthRate,
+                    weekendRate: rate.weekendRate ?? null,
                     minimumCharge: rate.minimumCharge,
                   }
                 : null,
@@ -158,6 +159,7 @@ describe('price list editor', () => {
           dayRate: '175.00',
           weekRate: '672.00',
           monthRate: '2016.00',
+          weekendRate: '336.00',
           minimumCharge: '0.00',
         },
         {
@@ -166,6 +168,7 @@ describe('price list editor', () => {
           dayRate: '50.00',
           weekRate: '200.00',
           monthRate: '600.00',
+          weekendRate: null,
           minimumCharge: '40.00',
         },
       ],
@@ -182,6 +185,7 @@ describe('price list editor', () => {
       signedInAs(admin),
       http.put(`/api/price-lists/${north2026.id}/rates`, () =>
         problem(400, 'VALIDATION_FAILED', 'One or more fields are invalid.', {
+          'rates[0].weekendRate': ['A weekend costs at least a day.'],
           'rates[1].halfDayRate': ['A half day costs no more than a day.'],
         }),
       ),
@@ -190,11 +194,14 @@ describe('price list editor', () => {
     await screen.findByLabelText('Day rate for EXC-17');
 
     await retype(user, 'Half-day rate for LDR-1', '160');
+    await retype(user, 'Weekend rate for EXC-17', '160');
     await user.click(screen.getByRole('button', { name: 'Save rates' }));
 
     expect(await screen.findByText('A half day costs no more than a day.')).toBeInTheDocument();
     expect(cell('Half-day rate for LDR-1')).toHaveAttribute('aria-invalid', 'true');
     expect(cell('Half-day rate for EXC-17')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('A weekend costs at least a day.')).toBeInTheDocument();
+    expect(cell('Weekend rate for EXC-17')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('reloads the list when someone else saved it first', async () => {
@@ -236,6 +243,7 @@ describe('price list editor', () => {
               dayRate: '173.80',
               weekRate: '695.20',
               monthRate: '2085.60',
+              weekendRate: null,
               minimumCharge: '0.00',
             },
           ],
@@ -260,6 +268,7 @@ describe('price list editor', () => {
           dayRate: '158.00',
           weekRate: '632.00',
           monthRate: '1896.00',
+          weekendRate: null,
           minimumCharge: '0.00',
         },
       ],

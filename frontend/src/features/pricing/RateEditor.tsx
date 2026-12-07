@@ -31,6 +31,7 @@ const cellNames: Record<RateField, string> = {
   dayRate: 'Day rate',
   weekRate: 'Week rate',
   monthRate: 'Month rate',
+  weekendRate: 'Weekend rate',
   minimumCharge: 'Minimum charge',
 };
 
@@ -227,9 +228,10 @@ export function RateEditor({ list }: { list: PriceListResponse }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        Rates are in {list.currency}, without tax. Leave every rate of a product empty to stop
-        pricing it. To raise or lower rates by a percentage, select the products first; the server
-        rounds each rate to cents. Nothing is saved until Save rates.
+        Rates are in {list.currency}, without tax. A weekend rate, at least a day&apos;s, caps a
+        hire from Friday 12:00 to Monday 12:00. Leave every rate of a product empty to stop pricing
+        it. To raise or lower rates by a percentage, select the products first; the server rounds
+        each rate to cents. Nothing is saved until Save rates.
       </Typography.Paragraph>
       <Flex
         justify="space-between"

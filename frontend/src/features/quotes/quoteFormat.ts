@@ -5,6 +5,7 @@ const unitNames: Record<ChargeUnit, [string, string]> = {
   Day: ['day', 'days'],
   Week: ['week', 'weeks'],
   Month: ['month', 'months'],
+  Weekend: ['weekend', 'weekends'],
 };
 
 /** "2 × week at 640.00": the amounts are the API's, unchanged. */

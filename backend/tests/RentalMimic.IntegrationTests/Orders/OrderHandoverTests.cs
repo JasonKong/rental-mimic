@@ -310,6 +310,42 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task Check_in_prices_a_snapshot_written_before_M9_as_before()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var reserved = await ReservedAsync(staff);
+        const string BeforeM9 = """{"halfDayRate":null,"dayRate":180,"weekRate":720,"monthRate":2160,"minimumCharge":0}""";
+        await Api.QueryAsync(db => db.Set<OrderLine>()
+            .Where(l => l.OrderId == reserved.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.RatesSnapshot, BeforeM9), Ct));
+        using var tuesday = await LaterAsync(ToPickup);
+        var onRent = await CheckedOutAsync(tuesday, reserved);
+        using var thursday = await LaterAsync(ToReturn);
+
+        var order = await CheckedInAsync(thursday, onRent);
+
+        Assert.Equal(Nzd("540.00"), order.Subtotal);
+        Assert.Equal((AppliedRate.Standard, (Money?)null), (order.Lines.Single().Rate, order.Lines.Single().Rates.WeekendRate));
+    }
+
+    [Fact]
+    public async Task An_order_keeps_the_weekend_rate_in_its_snapshot_and_its_line_says_it_applied()
+    {
+        await Api.QueryAsync(db => db.Set<PriceRate>()
+            .Where(r => r.PriceListId == NorthList.Id && r.ProductId == Mini.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.WeekendRate, 400m), Ct));
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+
+        // Friday 5 March 12:00 to Monday 8 March 12:00, inside one weekend window.
+        var order = await CreateOrderAsync(staff, NewOrder(pickupAt: "2027-03-05T12:00", returnAt: "2027-03-08T12:00"));
+
+        var line = order.Lines.Single();
+        Assert.Equal((AppliedRate.Weekend, Nzd("400.00"), Nzd("400.00")), (line.Rate, line.Rates.WeekendRate, line.RentalCharge));
+        Assert.Equal(AppliedRate.Weekend, Assert.Single(line.Parts).Rate);
+        Assert.Equal(Nzd("400.00"), order.Subtotal);
+    }
+
+    [Fact]
     public async Task Every_unit_is_checked_in_once()
     {
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);

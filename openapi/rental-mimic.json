@@ -6080,6 +6080,12 @@
           }
         }
       },
+      "AppliedRate": {
+        "enum": [
+          "Standard",
+          "Weekend"
+        ]
+      },
       "AssetResponse": {
         "required": [
           "id",
@@ -6976,7 +6982,8 @@
           "HalfDay",
           "Day",
           "Week",
-          "Month"
+          "Month",
+          "Weekend"
         ]
       },
       "CheckInRequest": {
@@ -8009,6 +8016,7 @@
           "returnedAt",
           "isHalfDay",
           "chargeableDays",
+          "rate",
           "units",
           "rentalCharge",
           "minimumChargeApplied",
@@ -8039,6 +8047,9 @@
           "chargeableDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/AppliedRate"
           },
           "units": {
             "type": "array",
@@ -8084,6 +8095,7 @@
           "rates",
           "isHalfDay",
           "chargeableDays",
+          "rate",
           "units",
           "rentalCharge",
           "minimumChargeApplied",
@@ -8122,6 +8134,9 @@
           "chargeableDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/AppliedRate"
           },
           "units": {
             "type": "array",
@@ -8185,7 +8200,8 @@
           "dayRate",
           "weekRate",
           "monthRate",
-          "minimumCharge"
+          "minimumCharge",
+          "weekendRate"
         ],
         "type": "object",
         "properties": {
@@ -8210,6 +8226,16 @@
           },
           "minimumCharge": {
             "$ref": "#/components/schemas/Money"
+          },
+          "weekendRate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ]
           }
         }
       },
@@ -8834,6 +8860,12 @@
               "null",
               "string"
             ]
+          },
+          "weekendRate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8916,7 +8948,8 @@
           "dayRate",
           "weekRate",
           "monthRate",
-          "minimumCharge"
+          "minimumCharge",
+          "weekendRate"
         ],
         "type": "object",
         "properties": {
@@ -8937,6 +8970,12 @@
           },
           "minimumCharge": {
             "type": "string"
+          },
+          "weekendRate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9063,6 +9102,7 @@
           "quantity",
           "isHalfDay",
           "chargeableDays",
+          "rate",
           "units",
           "rentalCharge",
           "minimumCharge",
@@ -9093,6 +9133,9 @@
           "chargeableDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/AppliedRate"
           },
           "units": {
             "type": "array",

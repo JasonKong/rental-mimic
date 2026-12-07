@@ -8,6 +8,7 @@
 
 export * from './adjustRatesRequest';
 export * from './adjustRatesResponse';
+export * from './appliedRate';
 export * from './assetResponse';
 export * from './assetStatus';
 export * from './assetStatusChangeResponse';

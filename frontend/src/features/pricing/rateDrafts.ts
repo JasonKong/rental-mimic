@@ -5,16 +5,21 @@ export const rateFields = [
   'dayRate',
   'weekRate',
   'monthRate',
+  'weekendRate',
   'minimumCharge',
 ] as const;
 
 export type RateField = (typeof rateFields)[number];
+
+/** Rates a product may be priced without. */
+const optionalFields: readonly RateField[] = ['halfDayRate', 'weekendRate'];
 
 export const rateLabels: Record<RateField, string> = {
   halfDayRate: 'Half day',
   dayRate: 'Day',
   weekRate: 'Week',
   monthRate: 'Month',
+  weekendRate: 'Weekend',
   minimumCharge: 'Minimum',
 };
 
@@ -32,6 +37,7 @@ const blankDraft: RateDraft = {
   dayRate: '',
   weekRate: '',
   monthRate: '',
+  weekendRate: '',
   minimumCharge: '',
 };
 
@@ -46,6 +52,7 @@ export function draftOf(rates: ProductRates | PriceRateInput | null): RateDraft 
     dayRate: rates.dayRate,
     weekRate: rates.weekRate,
     monthRate: rates.monthRate,
+    weekendRate: rates.weekendRate ?? '',
     minimumCharge: rates.minimumCharge,
   };
 }
@@ -93,7 +100,7 @@ export function countChanges(
 /**
  * The checks the editor can make on its own, with the API's messages: a product is priced with
  * a day, week and month rate and a minimum charge, or not at all, and every amount is in whole
- * cents. Comparing amounts, such as a half day against a day, is left to the API.
+ * cents. Comparing amounts, such as a half day or a weekend against a day, is left to the API.
  */
 export function checkDraft(draft: RateDraft): RateErrors {
   if (isBlank(draft)) {
@@ -104,16 +111,15 @@ export function checkDraft(draft: RateDraft): RateErrors {
   for (const field of rateFields) {
     const text = draft[field].trim();
     if (text === '') {
-      if (field !== 'halfDayRate') {
+      if (!optionalFields.includes(field)) {
         errors[field] = 'Enter an amount.';
       }
     } else if (!amountPattern.test(text)) {
       errors[field] = amountExample;
     } else if (field !== 'minimumCharge' && canonicalAmount(text) === '0.00') {
-      errors[field] =
-        field === 'halfDayRate'
-          ? 'Use an amount above 0, or leave it empty.'
-          : 'Use an amount above 0.';
+      errors[field] = optionalFields.includes(field)
+        ? 'Use an amount above 0, or leave it empty.'
+        : 'Use an amount above 0.';
     }
   }
 
@@ -122,13 +128,14 @@ export function checkDraft(draft: RateDraft): RateErrors {
 
 /** A product's rates as the API takes them. */
 export function toRateInput(productId: number, draft: RateDraft): PriceRateInput {
-  const halfDay = draft.halfDayRate.trim();
+  const optional = (text: string) => (text.trim() === '' ? null : canonicalAmount(text));
   return {
     productId,
-    halfDayRate: halfDay === '' ? null : canonicalAmount(halfDay),
+    halfDayRate: optional(draft.halfDayRate),
     dayRate: canonicalAmount(draft.dayRate),
     weekRate: canonicalAmount(draft.weekRate),
     monthRate: canonicalAmount(draft.monthRate),
+    weekendRate: optional(draft.weekendRate),
     minimumCharge: canonicalAmount(draft.minimumCharge),
   };
 }

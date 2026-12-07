@@ -13,4 +13,5 @@ export interface OrderRates {
   weekRate: Money;
   monthRate: Money;
   minimumCharge: Money;
+  weekendRate: null | Money;
 }

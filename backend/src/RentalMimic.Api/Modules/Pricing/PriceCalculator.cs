@@ -1,7 +1,11 @@
 namespace RentalMimic.Api.Modules.Pricing;
 
-/// <summary>One product's rates from a price list, excluding tax.</summary>
-public sealed record ProductRateCard(decimal? HalfDayRate, decimal DayRate, decimal WeekRate, decimal MonthRate, decimal MinimumCharge);
+/// <summary>
+/// One product's rates from a price list, excluding tax. <paramref name="WeekendRate"/> is
+/// optional (M9): a hire inside one weekend window costs at most this per unit.
+/// </summary>
+public sealed record ProductRateCard(
+    decimal? HalfDayRate, decimal DayRate, decimal WeekRate, decimal MonthRate, decimal MinimumCharge, decimal? WeekendRate = null);
 
 /// <summary>Some of a line's units that come back together: how many, and when, on the branch's clock.</summary>
 public sealed record PricingPart(int Quantity, DateTime ReturnLocal);
@@ -27,6 +31,18 @@ public enum ChargeUnit
     Day,
     Week,
     Month,
+
+    /// <summary>One weekend window, at the weekend rate (M9).</summary>
+    Weekend,
+}
+
+/// <summary>Which of a product's rates gave a line or a part its rental charge (M9).</summary>
+public enum AppliedRate
+{
+    /// <summary>The half day, or the cheapest combination of days, weeks and months.</summary>
+    Standard,
+
+    Weekend,
 }
 
 /// <summary>Part of a line's breakdown, such as <c>2 × day at 180.00</c>.</summary>
@@ -55,7 +71,10 @@ public sealed record PricedPart(
     IReadOnlyList<ChargeUnitCount> Units,
     decimal RentalCharge,
     bool MinimumChargeApplied,
-    decimal Gross);
+    decimal Gross)
+{
+    public AppliedRate Rate => PriceCalculator.RateOf(Units.Select(u => u.Unit));
+}
 
 /// <summary>
 /// A priced line. <see cref="RentalCharge"/> is for one unit; <see cref="Gross"/> is for the
@@ -74,7 +93,10 @@ public sealed record PricedLine(
     decimal Gross,
     decimal Discount,
     decimal Net,
-    IReadOnlyList<PricedPart> Parts);
+    IReadOnlyList<PricedPart> Parts)
+{
+    public AppliedRate Rate => PriceCalculator.RateOf(Units.Select(u => u.Unit));
+}
 
 /// <summary>
 /// The working and the totals. <see cref="Gross"/> and <see cref="Discount"/> add up the lines;
@@ -93,6 +115,12 @@ public static class PriceCalculator
     public static readonly TimeSpan HalfDayLimit = TimeSpan.FromHours(4);
     public const int DaysPerWeek = 7;
     public const int DaysPerMonth = 28;
+
+    /// <summary>The weekend window opens at this time on a Friday, on the branch's clock (M9).</summary>
+    public static readonly TimeSpan WeekendOpensAt = TimeSpan.FromHours(12);
+
+    /// <summary>The window closes this many days after it opens: at 12:00 on the Monday.</summary>
+    public const int DaysPerWeekend = 3;
 
     /// <summary>Ten years; the API allows far less, and this bounds the work.</summary>
     public const int MaxChargeableDays = 3660;
@@ -196,6 +224,28 @@ public static class PriceCalculator
     }
 
     /// <summary>
+    /// Whether a hire lies inside one weekend window, from 12:00 on a Friday to 12:00 on the
+    /// Monday after, on the branch's wall clock. The return is compared less the grace period, so
+    /// a return at 13:00 on the Monday is inside.
+    /// </summary>
+    public static bool IsWeekendHire(DateTime pickupLocal, DateTime returnLocal)
+    {
+        var sinceFriday = ((int)pickupLocal.DayOfWeek - (int)DayOfWeek.Friday + 7) % 7;
+        var opens = pickupLocal.Date.AddDays(-sinceFriday) + WeekendOpensAt;
+        if (opens > pickupLocal)
+        {
+            opens = opens.AddDays(-7);
+        }
+
+        var closes = opens.AddDays(DaysPerWeekend);
+        return pickupLocal < closes && returnLocal - GracePeriod <= closes;
+    }
+
+    /// <summary>The rate a working was charged at: the weekend when it has a weekend unit.</summary>
+    public static AppliedRate RateOf(IEnumerable<ChargeUnit> units) =>
+        units.Contains(ChargeUnit.Weekend) ? AppliedRate.Weekend : AppliedRate.Standard;
+
+    /// <summary>
     /// Totals, steps 1 to 3, for one line: each part priced for its own period, with the minimum
     /// charge per unit, and the discount on the sum of the parts.
     /// </summary>
@@ -231,6 +281,15 @@ public static class PriceCalculator
         IReadOnlyList<ChargeUnitCount> units = time.IsHalfDay
             ? [new ChargeUnitCount(ChargeUnit.HalfDay, 1, rates.HalfDayRate!.Value)]
             : CheapestUnits(time.Days, rates);
+
+        // The weekend rate competes with chargeable days only, and wins only when it is cheaper.
+        if (!time.IsHalfDay
+            && rates.WeekendRate is { } weekend
+            && weekend < units.Sum(u => u.Amount)
+            && IsWeekendHire(pickupLocal, part.ReturnLocal))
+        {
+            units = [new ChargeUnitCount(ChargeUnit.Weekend, 1, weekend)];
+        }
         var rentalCharge = units.Sum(u => u.Amount);
         var charged = rentalCharge * part.Quantity;
         var minimum = rates.MinimumCharge * part.Quantity;
@@ -242,6 +301,7 @@ public static class PriceCalculator
         ChargeUnit.Month => rates.MonthRate,
         ChargeUnit.Week => rates.WeekRate,
         ChargeUnit.Day => rates.DayRate,
+        ChargeUnit.Weekend => rates.WeekendRate ?? throw new ArgumentOutOfRangeException(nameof(unit), unit, "No weekend rate."),
         _ => rates.HalfDayRate ?? throw new ArgumentOutOfRangeException(nameof(unit), unit, "No half-day rate."),
     };
 
