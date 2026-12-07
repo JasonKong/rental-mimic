@@ -27,6 +27,7 @@ import type {
   ShopLoginRequest,
   ShopMeResponse,
   ShopOrderResponse,
+  ShopOrderSummary,
   ShopRegisterRequest,
   ShopResendRequest,
   ShopResetRequest,
@@ -1210,6 +1211,45 @@ export const holdShopCart = async (
   });
 };
 
+export type listShopOrdersResponse200 = {
+  data: ShopOrderSummary[];
+  status: 200;
+};
+
+export type listShopOrdersResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type listShopOrdersResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type listShopOrdersResponseSuccess = listShopOrdersResponse200 & {
+  headers: Headers;
+};
+export type listShopOrdersResponseError = (
+  listShopOrdersResponse401 | listShopOrdersResponse403
+) & {
+  headers: Headers;
+};
+
+export type listShopOrdersResponse = listShopOrdersResponseSuccess | listShopOrdersResponseError;
+
+export const getListShopOrdersUrl = () => {
+  return `/api/shop/orders`;
+};
+
+export const listShopOrders = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<listShopOrdersResponse> => {
+  return apiFetch<listShopOrdersResponse>(getListShopOrdersUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
 export type placeShopOrderResponse201 = {
   data: ShopOrderResponse;
   status: 201;
@@ -1280,5 +1320,121 @@ export const placeShopOrder = async (
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(placeShopOrderRequest),
+  });
+};
+
+export type getShopOrderResponse200 = {
+  data: ShopOrderResponse;
+  status: 200;
+};
+
+export type getShopOrderResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopOrderResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getShopOrderResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getShopOrderResponseSuccess = getShopOrderResponse200 & {
+  headers: Headers;
+};
+export type getShopOrderResponseError = (
+  getShopOrderResponse401 | getShopOrderResponse403 | getShopOrderResponse404
+) & {
+  headers: Headers;
+};
+
+export type getShopOrderResponse = getShopOrderResponseSuccess | getShopOrderResponseError;
+
+export const getGetShopOrderUrl = (number: string) => {
+  return `/api/shop/orders/${number}`;
+};
+
+export const getShopOrder = async (
+  number: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopOrderResponse> => {
+  return apiFetch<getShopOrderResponse>(getGetShopOrderUrl(number), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type cancelShopOrderResponse200 = {
+  data: ShopOrderResponse;
+  status: 200;
+};
+
+export type cancelShopOrderResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type cancelShopOrderResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type cancelShopOrderResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type cancelShopOrderResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type cancelShopOrderResponse412 = {
+  data: ProblemDetails;
+  status: 412;
+};
+
+export type cancelShopOrderResponse422 = {
+  data: ProblemDetails;
+  status: 422;
+};
+
+export type cancelShopOrderResponse428 = {
+  data: ProblemDetails;
+  status: 428;
+};
+
+export type cancelShopOrderResponseSuccess = cancelShopOrderResponse200 & {
+  headers: Headers;
+};
+export type cancelShopOrderResponseError = (
+  | cancelShopOrderResponse401
+  | cancelShopOrderResponse403
+  | cancelShopOrderResponse404
+  | cancelShopOrderResponse409
+  | cancelShopOrderResponse412
+  | cancelShopOrderResponse422
+  | cancelShopOrderResponse428
+) & {
+  headers: Headers;
+};
+
+export type cancelShopOrderResponse = cancelShopOrderResponseSuccess | cancelShopOrderResponseError;
+
+export const getCancelShopOrderUrl = (number: string) => {
+  return `/api/shop/orders/${number}/cancel`;
+};
+
+export const cancelShopOrder = async (
+  number: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<cancelShopOrderResponse> => {
+  return apiFetch<cancelShopOrderResponse>(getCancelShopOrderUrl(number), {
+    ...options,
+    method: 'POST',
   });
 };

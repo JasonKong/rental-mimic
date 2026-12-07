@@ -149,11 +149,7 @@ public static class OrderActionEndpoints
         int id, CancelOrderRequest request, OrderActionContext context) =>
         context.RunAsync(id, OrderAction.Cancel, async (order, _, now) =>
         {
-            await context.Availability.ReleaseBookingsAsync([.. order.Lines.SelectMany(l => l.Assets).Select(a => a.BookingId)], context.Ct);
-            var from = order.Status;
-            order.Status = OrderStatus.Cancelled;
-            order.Events.Add(context.Event(
-                OrderEventType.Cancelled, from, OrderStatus.Cancelled, now, new(Reason: OrderEndpoints.NotesOf(request.Reason))));
+            await context.Booking.CancelAsync(order, request.Reason, now, context.Ct);
             return null;
         });
 
