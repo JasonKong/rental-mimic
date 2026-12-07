@@ -8969,6 +8969,117 @@
           }
         }
       }
+    },
+    "/api/shop/orders": {
+      "post": {
+        "tags": [
+          "Shop"
+        ],
+        "operationId": "PlaceShopOrder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. A repeat with the same key and request gets the first response again; the same key with a different request answers 422. Keys are kept for 24 hours.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceShopOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopOrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12248,6 +12359,17 @@
           }
         }
       },
+      "PlaceShopOrderRequest": {
+        "required": [
+          "expectedTotal"
+        ],
+        "type": "object",
+        "properties": {
+          "expectedTotal": {
+            "type": "string"
+          }
+        }
+      },
       "PriceListResponse": {
         "required": [
           "id",
@@ -13614,6 +13736,148 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ShopOrderBranch": {
+        "required": [
+          "slug",
+          "name",
+          "addressLine",
+          "city",
+          "postcode",
+          "phone"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "addressLine": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "postcode": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
+      "ShopOrderLine": {
+        "required": [
+          "product",
+          "name",
+          "quantity",
+          "isHalfDay",
+          "chargeableDays",
+          "gross",
+          "discount",
+          "net"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isHalfDay": {
+            "type": "boolean"
+          },
+          "chargeableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "ShopOrderResponse": {
+        "required": [
+          "number",
+          "status",
+          "branch",
+          "pickupAt",
+          "returnAt",
+          "lines",
+          "discountPercent",
+          "gross",
+          "discount",
+          "subtotal",
+          "taxRate",
+          "tax",
+          "total",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/ShopOrderBranch"
+          },
+          "pickupAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "returnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopOrderLine"
+            }
+          },
+          "discountPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "taxRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
