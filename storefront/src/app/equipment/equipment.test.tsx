@@ -1,0 +1,266 @@
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PublicCategory, PublicProduct, PublicProductSummary } from '@/api/model';
+import { getBranches } from '@/lib/branches';
+import { findCategory, getCategories, getProduct, getProducts } from '@/lib/catalogue';
+import HomePage from '../page';
+import ProductPage from './[category]/[product]/page';
+import CategoryPage, { generateMetadata as categoryMetadata } from './[category]/page';
+import EquipmentPage from './page';
+
+vi.mock('@/lib/branches', () => ({ getBranches: vi.fn() }));
+vi.mock('@/lib/catalogue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/catalogue')>()),
+  getCategories: vi.fn(),
+  findCategory: vi.fn(),
+  getProducts: vi.fn(),
+  getProduct: vi.fn(),
+}));
+
+const earthmoving: PublicCategory = {
+  slug: 'earthmoving',
+  name: 'Earthmoving',
+  productCount: 3,
+  children: [
+    { slug: 'excavators', name: 'Excavators', productCount: 2 },
+    { slug: 'loaders', name: 'Loaders', productCount: 1 },
+  ],
+};
+const excavators = { slug: 'excavators', name: 'Excavators' };
+const front = {
+  url: '/api/public/images/aaaa.png',
+  width: 480,
+  height: 360,
+  altText: 'The mini excavator from the front.',
+};
+const miniSummary: PublicProductSummary = {
+  slug: 'mini-excavator',
+  name: 'Mini excavator',
+  description: 'A small excavator for tight sites.',
+  category: excavators,
+  image: front,
+};
+const bigSummary: PublicProductSummary = {
+  slug: 'big-excavator',
+  name: 'Big excavator',
+  description: '',
+  category: excavators,
+  image: null,
+};
+const mini: PublicProduct = {
+  slug: 'mini-excavator',
+  name: 'Mini excavator',
+  description: 'A small excavator for tight sites.',
+  category: excavators,
+  topCategory: { slug: 'earthmoving', name: 'Earthmoving' },
+  specs: [
+    { name: 'Operating weight', value: '1.7 t' },
+    { name: 'Dig depth', value: '2.2 m' },
+  ],
+  images: [front, { ...front, url: '/api/public/images/bbbb.png', altText: 'The side.' }],
+};
+
+const categoryPage = (category: string, query: Record<string, string> = {}) =>
+  CategoryPage({ params: Promise.resolve({ category }), searchParams: Promise.resolve(query) });
+const productPage = (category: string, product: string) =>
+  ProductPage({ params: Promise.resolve({ category, product }) });
+
+afterEach(() => vi.clearAllMocks());
+
+describe('home page', () => {
+  it('links the top-level categories with their counts and the branches', async () => {
+    vi.mocked(getCategories).mockResolvedValue([earthmoving]);
+    vi.mocked(getBranches).mockResolvedValue([
+      {
+        slug: 'auckland',
+        name: 'Auckland',
+        region: 'North',
+        addressLine: '1 Made-up Road',
+        city: 'Auckland',
+        postcode: '1010',
+        phone: '09 000 0000',
+      },
+    ]);
+
+    render(await HomePage());
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Earthmoving 3 products' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving',
+    );
+    expect(screen.getByRole('link', { name: 'Auckland' })).toHaveAttribute(
+      'href',
+      '/branches/auckland',
+    );
+  });
+});
+
+describe('equipment page', () => {
+  it('lists the top-level categories with their subcategories', async () => {
+    vi.mocked(getCategories).mockResolvedValue([earthmoving]);
+
+    render(await EquipmentPage());
+
+    expect(screen.getByRole('link', { name: 'Earthmoving' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving',
+    );
+    expect(screen.getByRole('link', { name: 'Loaders' })).toHaveAttribute(
+      'href',
+      '/equipment/loaders',
+    );
+  });
+});
+
+describe('category page', () => {
+  it('shows a top-level category with its subcategories and a page of products', async () => {
+    vi.mocked(findCategory).mockResolvedValue({
+      category: earthmoving,
+      parent: null,
+      children: earthmoving.children,
+    });
+    vi.mocked(getProducts).mockResolvedValue({
+      items: [bigSummary, miniSummary],
+      page: 1,
+      pageSize: 2,
+      total: 3,
+    });
+
+    render(await categoryPage('earthmoving'));
+
+    expect(getProducts).toHaveBeenCalledWith('earthmoving', 1, undefined);
+    expect(screen.getByRole('heading', { level: 1, name: 'Earthmoving' })).toBeInTheDocument();
+    const kinds = screen.getByRole('navigation', { name: 'Kinds of earthmoving' });
+    expect(within(kinds).getByRole('link', { name: 'Excavators (2)' })).toHaveAttribute(
+      'href',
+      '/equipment/excavators',
+    );
+    expect(screen.getByText('3 products')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mini excavator' })).toHaveAttribute(
+      'href',
+      '/equipment/excavators/mini-excavator',
+    );
+    expect(screen.getByRole('img', { name: front.altText })).toBeInTheDocument();
+    expect(screen.getByText('No picture yet')).toBeInTheDocument();
+    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    expect(within(pages).getByText('Page 1 of 2')).toBeInTheDocument();
+    expect(within(pages).getByRole('link', { name: 'Next page' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving?page=2',
+    );
+  });
+
+  it('searches with a plain form and keeps the search across pages', async () => {
+    vi.mocked(findCategory).mockResolvedValue({
+      category: earthmoving.children[0]!,
+      parent: earthmoving,
+      children: [],
+    });
+    vi.mocked(getProducts).mockResolvedValue({
+      items: [miniSummary],
+      page: 2,
+      pageSize: 1,
+      total: 3,
+    });
+
+    render(await categoryPage('excavators', { q: ' mini ', page: '2' }));
+
+    expect(getProducts).toHaveBeenCalledWith('excavators', 2, 'mini');
+    const form = screen.getByRole('search');
+    expect(form).toHaveAttribute('method', 'get');
+    expect(form).toHaveAttribute('action', '/equipment/excavators');
+    expect(screen.getByRole('searchbox', { name: 'Search excavators' })).toHaveValue('mini');
+    expect(screen.getByText('3 products match "mini".')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Previous page' })).toHaveAttribute(
+      'href',
+      '/equipment/excavators?q=mini',
+    );
+    expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute(
+      'href',
+      '/equipment/excavators?q=mini&page=3',
+    );
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(breadcrumb).getByRole('link', { name: 'Earthmoving' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving',
+    );
+    expect(within(breadcrumb).getByText('Excavators')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('says when a search finds nothing', async () => {
+    vi.mocked(findCategory).mockResolvedValue({
+      category: earthmoving,
+      parent: null,
+      children: earthmoving.children,
+    });
+    vi.mocked(getProducts).mockResolvedValue({ items: [], page: 1, pageSize: 24, total: 0 });
+
+    render(await categoryPage('earthmoving', { q: 'crane' }));
+
+    expect(screen.getByText('No products match "crane".')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+  });
+
+  it('is not found for a category the tree does not have', async () => {
+    vi.mocked(findCategory).mockResolvedValue(null);
+
+    await expect(categoryPage('lifting')).rejects.toMatchObject({
+      digest: expect.stringContaining('404'),
+    });
+    expect(getProducts).not.toHaveBeenCalled();
+    expect(
+      await categoryMetadata({
+        params: Promise.resolve({ category: 'lifting' }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).toEqual({ title: 'Category not found' });
+  });
+});
+
+describe('product page', () => {
+  it('shows the pictures, the description and the specifications', async () => {
+    vi.mocked(getProduct).mockResolvedValue(mini);
+
+    render(await productPage('excavators', 'mini-excavator'));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Mini excavator' })).toBeInTheDocument();
+    expect(screen.getByText('A small excavator for tight sites.')).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole('img')
+        .map((image) => [image.getAttribute('alt'), image.getAttribute('src')]),
+    ).toEqual([
+      [front.altText, front.url],
+      ['The side.', '/api/public/images/bbbb.png'],
+    ]);
+    expect(screen.getByText('Operating weight').nextElementSibling).toHaveTextContent('1.7 t');
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(
+      within(breadcrumb)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/', '/equipment', '/equipment/earthmoving', '/equipment/excavators']);
+  });
+
+  it.each(['earthmoving', 'loaders'])(
+    'moves to its own address when asked for under %s (308)',
+    async (category) => {
+      vi.mocked(getProduct).mockResolvedValue(mini);
+
+      await expect(productPage(category, 'mini-excavator')).rejects.toMatchObject({
+        digest: expect.stringMatching(
+          /^NEXT_REDIRECT;replace;\/equipment\/excavators\/mini-excavator;308;/,
+        ),
+      });
+    },
+  );
+
+  it('is not found for a product the API does not have', async () => {
+    vi.mocked(getProduct).mockResolvedValue(null);
+
+    await expect(productPage('excavators', 'old-excavator')).rejects.toMatchObject({
+      digest: expect.stringContaining('404'),
+    });
+  });
+});
