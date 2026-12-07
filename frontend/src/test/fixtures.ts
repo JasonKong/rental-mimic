@@ -252,6 +252,8 @@ export const north2026: PriceListResponse = {
   name: 'North 2026',
   regionId: north.id,
   regionName: north.name,
+  customerId: null,
+  customerName: null,
   currency: 'NZD',
   validFrom: '2026-01-01',
   version: 'AAAAAAAAF9E=',
@@ -304,18 +306,22 @@ export const default2026: PriceListSummary = {
   name: 'Default 2026',
   regionId: null,
   regionName: null,
+  customerId: null,
+  customerName: null,
   currency: 'NZD',
   validFrom: '2026-01-01',
   rateCount: 60,
 };
 
 export function priceListSummaryOf(list: PriceListResponse): PriceListSummary {
-  const { id, name, regionId, regionName, currency, validFrom } = list;
+  const { id, name, regionId, regionName, customerId, customerName, currency, validFrom } = list;
   return {
     id,
     name,
     regionId,
     regionName,
+    customerId,
+    customerName,
     currency,
     validFrom,
     rateCount: list.rows.filter((row) => row.rates !== null).length,

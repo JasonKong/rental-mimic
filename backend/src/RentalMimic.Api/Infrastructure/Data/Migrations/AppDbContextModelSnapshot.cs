@@ -1076,6 +1076,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PriceListId")
+                        .HasColumnType("int");
+
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
@@ -1087,6 +1090,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PriceListId");
 
                     b.HasIndex("ProductId");
 
@@ -1175,6 +1180,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(3)");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1201,9 +1209,17 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("RegionId", "ValidFrom")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[CustomerId] IS NULL");
 
-                    b.ToTable("PriceLists", (string)null);
+                    b.HasIndex("CustomerId", "Currency", "ValidFrom")
+                        .IsUnique()
+                        .HasFilter("[CustomerId] IS NOT NULL");
+
+                    b.ToTable("PriceLists", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PriceLists_Owner", "[RegionId] IS NULL OR [CustomerId] IS NULL");
+                        });
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceRate", b =>
@@ -1601,6 +1617,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("RentalMimic.Api.Modules.Pricing.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("RentalMimic.Api.Modules.Catalogue.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
@@ -1631,10 +1653,17 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>
                 {
+                    b.HasOne("RentalMimic.Api.Modules.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RentalMimic.Api.Modules.Branches.Region", "Region")
                         .WithMany()
                         .HasForeignKey("RegionId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
 
                     b.Navigation("Region");
                 });

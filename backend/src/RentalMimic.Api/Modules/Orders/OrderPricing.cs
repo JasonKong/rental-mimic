@@ -91,6 +91,7 @@ internal static class OrderPricing
             }
 
             line.Quantity = quoted.Quantity;
+            line.PriceListId = product.PriceList.Id;
             line.RatesSnapshot = OrderJson.Write(product.Rates);
         }
 
@@ -101,7 +102,8 @@ internal static class OrderPricing
     /// Prices an order on rent from its actual pickup with its snapshot, each unit to its own
     /// return (M8): the units that came back at the same moment are a part, and the units still
     /// out are another, priced to the planned return, or to <paramref name="now"/> once that has
-    /// passed. Sets the amounts, with each line's parts.
+    /// passed. A line priced from the customer's own list, not the order's, has no discount (M9).
+    /// Sets the amounts, with each line's parts.
     /// </summary>
     public static void PriceByReturn(Order order, string timeZoneId, DateTimeOffset now)
     {
@@ -124,7 +126,8 @@ internal static class OrderPricing
                 l.ProductId,
                 l.Quantity,
                 OrderJson.Read<ProductRateCard>(l.RatesSnapshot),
-                [.. groups[l.ProductId].Select(g => new PricingPart(g.AssetIds.Count, Local(g.Until)))]))],
+                [.. groups[l.ProductId].Select(g => new PricingPart(g.AssetIds.Count, Local(g.Until)))],
+                Discounted: l.PriceListId == order.PriceListId))],
             order.DiscountPercent,
             order.TaxRate));
         SetAmounts(order, quote, groups.ToDictionary(

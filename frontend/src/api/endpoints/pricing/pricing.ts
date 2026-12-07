@@ -27,6 +27,7 @@ import type {
   CopyPriceListRequest,
   CreatePriceListRequest,
   HttpValidationProblemDetails,
+  ListPriceListsParams,
   PriceListResponse,
   PriceListSummary,
   ProblemDetails,
@@ -93,36 +94,52 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListPriceListsUrl = () => {
-  return `/api/price-lists`;
+export const getListPriceListsUrl = (params?: ListPriceListsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/price-lists?${stringifiedParams}`
+    : `/api/price-lists`;
 };
 
 export const listPriceLists = async (
+  params?: ListPriceListsParams,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<PriceListSummary[]> => {
-  return apiFetch<PriceListSummary[]>(getListPriceListsUrl(), {
+  return apiFetch<PriceListSummary[]>(getListPriceListsUrl(params), {
     ...options,
     method: 'GET',
   });
 };
 
-export const getListPriceListsQueryKey = () => {
-  return [`/api/price-lists`] as const;
+export const getListPriceListsQueryKey = (params?: ListPriceListsParams) => {
+  return [`/api/price-lists`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPriceListsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
->(options?: {
-  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>>;
-  request?: SecondParameter<typeof apiFetch>;
-}) => {
+>(
+  params?: ListPriceListsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListPriceListsQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getListPriceListsQueryKey(params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listPriceLists>>> = ({ signal }) =>
-    listPriceLists({ signal, ...requestOptions });
+    listPriceLists(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listPriceLists>>,
@@ -138,6 +155,7 @@ export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
 >(
+  params: undefined | ListPriceListsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>> &
       Pick<
@@ -156,6 +174,7 @@ export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
 >(
+  params?: ListPriceListsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>> &
       Pick<
@@ -174,6 +193,7 @@ export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
 >(
+  params?: ListPriceListsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
@@ -184,13 +204,14 @@ export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
 >(
+  params?: ListPriceListsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceLists>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListPriceListsQueryOptions(options);
+  const queryOptions = getListPriceListsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

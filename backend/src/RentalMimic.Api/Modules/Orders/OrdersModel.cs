@@ -133,6 +133,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         line.Property(l => l.Discount).HasPrecision(19, 2);
         line.Property(l => l.Net).HasPrecision(19, 2);
         line.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+        line.HasOne<PriceList>().WithMany().HasForeignKey(l => l.PriceListId).OnDelete(DeleteBehavior.Restrict);
         line.HasMany(l => l.Assets).WithOne().HasForeignKey(a => a.OrderLineId).OnDelete(DeleteBehavior.Cascade);
     }
 }

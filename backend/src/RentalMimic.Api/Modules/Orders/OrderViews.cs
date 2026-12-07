@@ -73,10 +73,11 @@ internal static class OrderViews
             .Where(c => c.Id == order.CustomerId)
             .Select(c => new OrderCustomer(c.Id, c.Code, c.Name, c.Type))
             .SingleAsync(ct);
-        var priceList = await db.Set<PriceList>().AsNoTracking()
-            .Where(l => l.Id == order.PriceListId)
-            .Select(l => new OrderPriceList(l.Id, l.Name, l.ValidFrom))
-            .SingleAsync(ct);
+        var listIds = order.Lines.Select(l => l.PriceListId).Append(order.PriceListId).Distinct().ToList();
+        var priceLists = await db.Set<PriceList>().AsNoTracking()
+            .Where(l => listIds.Contains(l.Id))
+            .Select(l => new OrderPriceList(l.Id, l.Name, l.ValidFrom, l.CustomerId))
+            .ToDictionaryAsync(l => l.Id, ct);
         var productIds = order.Lines.Select(l => l.ProductId).ToList();
         var products = (await db.Products().AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
@@ -134,6 +135,7 @@ internal static class OrderViews
                     products[line.ProductId].Sku,
                     products[line.ProductId].Name,
                     line.Quantity,
+                    priceLists[line.PriceListId],
                     new OrderRates(
                         rates.HalfDayRate is { } halfDay ? M(halfDay) : null,
                         M(rates.DayRate),
@@ -176,7 +178,7 @@ internal static class OrderViews
             Local(order.ActualPickupAt),
             Local(order.ActualReturnAt),
             order.QuoteValidUntil,
-            priceList,
+            priceLists[order.PriceListId],
             currency,
             order.DiscountPercent,
             order.TaxRate,

@@ -10,4 +10,6 @@ export interface OrderPriceList {
   id: number;
   name: string;
   validFrom: string;
+  /** @nullable */
+  customerId: number | null;
 }

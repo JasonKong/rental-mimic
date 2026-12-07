@@ -117,7 +117,7 @@ public sealed class OrderDataTests(ApiFactory api) : ApiTest(api)
         var customer = await Api.CreateWalkInAsync("Ana Lee");
         var order = OnRent(world.Auckland, customer.Id, priceList, product);
         order.Lines.Single().Assets.Clear();
-        order.Lines.Add(Line(product));
+        order.Lines.Add(Line(product, priceList));
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => Api.SaveAsync(order));
 
@@ -265,13 +265,14 @@ public sealed class OrderDataTests(ApiFactory api) : ApiTest(api)
         Subtotal = 180,
         Tax = 27,
         Total = 207,
-        Lines = [Line(product)],
+        Lines = [Line(product, priceListId)],
     };
 
-    private static OrderLine Line(Product product) => new()
+    private static OrderLine Line(Product product, int priceListId) => new()
     {
         ProductId = product.Id,
         Quantity = 1,
+        PriceListId = priceListId,
         RatesSnapshot = Rates,
         IsHalfDay = false,
         ChargeableDays = 1,

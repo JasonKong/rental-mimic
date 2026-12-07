@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { ProductResponse, QuoteRequest, QuoteResponse } from '../../api/model';
+import type { ProductResponse, QuotePriceList, QuoteRequest, QuoteResponse } from '../../api/model';
 import {
   admin,
   auckland,
@@ -27,6 +27,14 @@ const pump: ProductResponse = {
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' as const });
 
+const northList: QuotePriceList = {
+  id: 3,
+  name: 'North 2026',
+  regionId: 1,
+  validFrom: '2026-01-01',
+  customerId: null,
+};
+
 /** Two excavators for a day and a pump for a half day, raised to its minimum, with 12.5 % off. */
 const quote: QuoteResponse = {
   branchId: auckland.id,
@@ -40,13 +48,14 @@ const quote: QuoteResponse = {
   discountPercent: 12.5,
   currency: 'NZD',
   taxRate: 0.15,
-  priceList: { id: 3, name: 'North 2026', regionId: 1, validFrom: '2026-01-01' },
+  priceList: northList,
   lines: [
     {
       productId: miniExcavator.id,
       sku: miniExcavator.sku,
       productName: miniExcavator.name,
       quantity: 2,
+      priceList: northList,
       isHalfDay: false,
       chargeableDays: 1,
       rate: 'Standard',
@@ -63,6 +72,7 @@ const quote: QuoteResponse = {
       sku: pump.sku,
       productName: pump.name,
       quantity: 1,
+      priceList: northList,
       isHalfDay: true,
       chargeableDays: 0,
       rate: 'Standard',

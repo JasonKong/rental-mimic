@@ -16,13 +16,23 @@ public sealed record QuotedBranch(int Id, string Code, string Name, string TimeZ
 
 public sealed record QuotedCustomer(int Id, string Code, string Name, decimal DiscountPercent);
 
-public sealed record AppliedPriceList(int Id, string Name, int? RegionId, DateOnly ValidFrom);
-
-public sealed record QuotedProduct(int ProductId, string Sku, string Name, ProductRateCard Rates);
+/// <summary>A price list a quote used: a region's, the default, or a customer's own (M9).</summary>
+public sealed record AppliedPriceList(int Id, string Name, int? RegionId, DateOnly ValidFrom, int? CustomerId = null);
 
 /// <summary>
-/// A quote and everything it was priced from: the price list, each product's rates, the
-/// customer's discount and the tax rate, so an order can keep them as a snapshot.
+/// A product's rates and the list they came from: the customer's own list where it prices the
+/// product (M9), otherwise the quote's regional or default list.
+/// </summary>
+public sealed record QuotedProduct(int ProductId, string Sku, string Name, ProductRateCard Rates, AppliedPriceList PriceList)
+{
+    /// <summary>Whether the customer's discount applies: never to rates from the customer's own list.</summary>
+    public bool Discounted => PriceList.CustomerId is null;
+}
+
+/// <summary>
+/// A quote and everything it was priced from: the regional or default price list, each product's
+/// rates and their list, the customer's discount and the tax rate, so an order can keep them as a
+/// snapshot.
 /// </summary>
 public sealed record PricedQuote(
     QuotedBranch Branch,
@@ -117,7 +127,7 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
             .OrderByDescending(l => l.ValidFrom)
             .FirstOrDefaultAsync(ct);
         var list = regional ?? await db.PriceLists().AsNoTracking()
-            .Where(l => l.RegionId == null && l.ValidFrom <= pickupDate)
+            .Where(l => l.RegionId == null && l.CustomerId == null && l.ValidFrom <= pickupDate)
             .OrderByDescending(l => l.ValidFrom)
             .FirstOrDefaultAsync(ct);
         var date = pickupDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
@@ -133,10 +143,21 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
         }
 
         var productIds = products.Keys.ToList();
-        var rates = await db.PriceRates().AsNoTracking()
-            .Where(r => r.PriceListId == list.Id && productIds.Contains(r.ProductId))
-            .ToDictionaryAsync(r => r.ProductId, ct);
-        var unpriced = query.Lines.Where(l => !rates.ContainsKey(l.ProductId)).Select(l => products[l.ProductId].Sku).ToList();
+        var applied = new AppliedPriceList(list.Id, list.Name, list.RegionId, list.ValidFrom);
+        var rates = await RatesAsync(list.Id, productIds, ct);
+
+        // The customer's own list in the branch's currency adds to the base list: only its newest
+        // version counts, and a product it leaves out keeps the base list's rates.
+        var own = customer is null ? null : await db.PriceLists().AsNoTracking()
+            .Where(l => l.CustomerId == customer.Id && l.Currency == branch.Currency && l.ValidFrom <= pickupDate)
+            .OrderByDescending(l => l.ValidFrom)
+            .Select(l => new AppliedPriceList(l.Id, l.Name, null, l.ValidFrom, l.CustomerId))
+            .FirstOrDefaultAsync(ct);
+        var ownRates = own is null ? [] : await RatesAsync(own.Id, productIds, ct);
+        var unpriced = query.Lines
+            .Where(l => !rates.ContainsKey(l.ProductId) && !ownRates.ContainsKey(l.ProductId))
+            .Select(l => products[l.ProductId].Sku)
+            .ToList();
         if (unpriced.Count > 0)
         {
             return new QuoteResult.NoPrice($"{list.Name} has no rates for {string.Join(", ", unpriced)}.");
@@ -144,12 +165,14 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
 
         var quoted = query.Lines
             .Select(l => products[l.ProductId])
-            .Select(p => new QuotedProduct(p.Id, p.Sku, p.Name, ToCard(rates[p.Id])))
+            .Select(p => ownRates.TryGetValue(p.Id, out var rate)
+                ? new QuotedProduct(p.Id, p.Sku, p.Name, ToCard(rate), own!)
+                : new QuotedProduct(p.Id, p.Sku, p.Name, ToCard(rates[p.Id]), applied))
             .ToList();
         var quote = PriceCalculator.Calculate(new PricingInput(
             query.PickupAt,
             query.ReturnAt,
-            [.. query.Lines.Select((l, i) => new PricingLine(l.ProductId, l.Quantity, quoted[i].Rates))],
+            [.. query.Lines.Select((l, i) => new PricingLine(l.ProductId, l.Quantity, quoted[i].Rates, Discounted: quoted[i].Discounted))],
             customer?.DiscountPercent ?? 0,
             branch.TaxRate));
 
@@ -161,7 +184,7 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
             customer,
             branch.Currency,
             branch.TaxRate,
-            new AppliedPriceList(list.Id, list.Name, list.RegionId, list.ValidFrom),
+            applied,
             quoted,
             quote));
     }
@@ -214,6 +237,11 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
 
         return found.ToDictionary(p => p.Id, p => (p.Id, p.Sku, p.Name));
     }
+
+    private Task<Dictionary<int, PriceRate>> RatesAsync(int listId, List<int> productIds, CancellationToken ct) =>
+        db.PriceRates().AsNoTracking()
+            .Where(r => r.PriceListId == listId && productIds.Contains(r.ProductId))
+            .ToDictionaryAsync(r => r.ProductId, ct);
 
     private static ProductRateCard ToCard(PriceRate rate) =>
         new(rate.HalfDayRate, rate.DayRate, rate.WeekRate, rate.MonthRate, rate.MinimumCharge, rate.WeekendRate, rate.LongTermRate);

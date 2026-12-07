@@ -20,9 +20,11 @@ public sealed record PricingPart(int Quantity, DateTime ReturnLocal);
 /// <summary>
 /// A product to price: how many units, at which rates. Without <paramref name="Parts"/> every unit
 /// comes back at the input's return; with them, each part's units come back at its own (M8), and
-/// the parts' quantities add up to <paramref name="Quantity"/>.
+/// the parts' quantities add up to <paramref name="Quantity"/>. A line priced from a customer's own
+/// list is not <paramref name="Discounted"/> (M9): its rates are already the customer's.
 /// </summary>
-public sealed record PricingLine(int ProductId, int Quantity, ProductRateCard Rates, IReadOnlyList<PricingPart>? Parts = null);
+public sealed record PricingLine(
+    int ProductId, int Quantity, ProductRateCard Rates, IReadOnlyList<PricingPart>? Parts = null, bool Discounted = true);
 
 /// <summary>
 /// Everything a price depends on. The times are the branch's local wall clock, so a day across a
@@ -294,7 +296,7 @@ public static class PriceCalculator
         var parts = wanted.Select(part => PricePart(input.PickupLocal, part, line.Rates)).ToList();
         var last = parts.MaxBy(p => p.ReturnLocal)!;
         var gross = parts.Sum(p => p.Gross);
-        var discount = RoundCents(gross * input.DiscountPercent / 100);
+        var discount = line.Discounted ? RoundCents(gross * input.DiscountPercent / 100) : 0m;
         return new PricedLine(
             line.ProductId,
             line.Quantity,

@@ -88,6 +88,7 @@ export * from './listBranchesParams';
 export * from './listClosuresParams';
 export * from './listCustomersParams';
 export * from './listOrdersParams';
+export * from './listPriceListsParams';
 export * from './listProductsParams';
 export * from './listTransferCandidatesParams';
 export * from './listTransfersParams';

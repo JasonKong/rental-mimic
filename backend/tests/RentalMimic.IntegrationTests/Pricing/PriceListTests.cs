@@ -171,7 +171,7 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal([defaults.Id, australia.Id, northLater.Id, north.Id], lists.Select(l => l.Id));
         Assert.Equal(
-            new PriceListSummary(north.Id, "North 2027", s.World.North.Id, "North", Currency.NZD, March, 2),
+            new PriceListSummary(north.Id, "North 2027", s.World.North.Id, "North", null, null, Currency.NZD, March, 2),
             lists[3]);
         Assert.Equal(((string?)null, Currency.NZD, 1), (lists[0].RegionName, lists[0].Currency, lists[0].RateCount));
         Assert.Equal(Currency.AUD, lists[1].Currency);

@@ -88,7 +88,8 @@ public sealed class Order : AuditableEntity
 
 /// <summary>
 /// A product on an order. <see cref="RatesSnapshot"/> and <see cref="Breakdown"/> are JSON:
-/// the rates it was priced at, and the working of its price.
+/// the rates it was priced at, and the working of its price. <see cref="PriceListId"/> is the
+/// list the rates came from (M9): the order's own, or the customer's.
 /// </summary>
 public sealed class OrderLine
 {
@@ -99,6 +100,8 @@ public sealed class OrderLine
     public int ProductId { get; set; }
 
     public int Quantity { get; set; }
+
+    public int PriceListId { get; set; }
 
     public string RatesSnapshot { get; set; } = string.Empty;
 

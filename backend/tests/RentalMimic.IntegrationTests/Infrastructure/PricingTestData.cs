@@ -1,5 +1,6 @@
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.IntegrationTests.Infrastructure;
@@ -17,6 +18,16 @@ public static class PricingTestData
             Currency = region?.Currency ?? currency,
             ValidFrom = validFrom,
         };
+        list.Rates.AddRange(rates);
+        await api.SaveAsync(list);
+        return list;
+    }
+
+    /// <summary>One customer's own list (M9), in <paramref name="currency"/>.</summary>
+    public static async Task<PriceList> CreateCustomerPriceListAsync(
+        this ApiFactory api, string name, Customer customer, DateOnly validFrom, Currency currency = Currency.NZD, params PriceRate[] rates)
+    {
+        var list = new PriceList { Name = name, CustomerId = customer.Id, Currency = currency, ValidFrom = validFrom };
         list.Rates.AddRange(rates);
         await api.SaveAsync(list);
         return list;

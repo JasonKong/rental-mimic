@@ -14,6 +14,10 @@ export interface PriceListSummary {
   regionId: number | null;
   /** @nullable */
   regionName: string | null;
+  /** @nullable */
+  customerId: number | null;
+  /** @nullable */
+  customerName: string | null;
   currency: Currency;
   validFrom: string;
   rateCount: number;

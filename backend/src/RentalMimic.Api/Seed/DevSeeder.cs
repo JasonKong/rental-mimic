@@ -149,7 +149,7 @@ public sealed class DevSeeder(
     /// </summary>
     private async Task<(int Lists, int Rates)> AddMissingPriceListsAsync(Dictionary<string, int> regionIds, CancellationToken ct)
     {
-        var existing = (await db.PriceLists().Select(l => new { l.RegionId, l.ValidFrom }).ToListAsync(ct))
+        var existing = (await db.PriceLists().Where(l => l.CustomerId == null).Select(l => new { l.RegionId, l.ValidFrom }).ToListAsync(ct))
             .Select(l => (l.RegionId, l.ValidFrom))
             .ToHashSet();
         var productIds = await db.Products().ToDictionaryAsync(p => p.Sku, p => p.Id, StringComparer.OrdinalIgnoreCase, ct);
