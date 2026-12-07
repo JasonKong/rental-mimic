@@ -75,7 +75,11 @@ internal sealed class OrderSeeder(
         return added;
     }
 
-    /// <summary>What every order of one branch is placed with; <c>Random</c> is seeded per branch, so a run is repeatable.</summary>
+    /// <summary>
+    /// What every order of one branch is placed with. <c>Random</c> is seeded per branch by its
+    /// place in the seed's list of branches, which is its ID in a new database, so a run is
+    /// repeatable whatever IDs the database hands out: a test database's reset does not set them back.
+    /// </summary>
     private sealed record Placement(
         BranchInfo Branch,
         DateOnly Today,
@@ -85,7 +89,14 @@ internal sealed class OrderSeeder(
         int By,
         DateTimeOffset Now)
     {
-        public Randomizer Random { get; } = new(CatalogueSeedData.RandomSeed + 3 + Branch.Id);
+        public Randomizer Random { get; } = new(CatalogueSeedData.RandomSeed + 3 + SeedNumber(Branch.Code));
+    }
+
+    /// <summary>A branch's place in <see cref="SeedData.Branches"/>, from 1; a branch the seed did not add comes after them.</summary>
+    private static int SeedNumber(string code)
+    {
+        var index = SeedData.Branches.Select(b => b.Code).ToList().IndexOf(code);
+        return index >= 0 ? index + 1 : SeedData.Branches.Count + 1;
     }
 
     private async Task<Placed?> AddAsync(Placement place, OrderSeed seed, List<Placed?> placed, CancellationToken ct)

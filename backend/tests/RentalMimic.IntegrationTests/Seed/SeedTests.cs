@@ -10,6 +10,7 @@ using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
 
@@ -285,6 +286,59 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Contains("only in the Development and Demo environments", output.ToString(), StringComparison.Ordinal);
         Assert.Equal(0, await Api.QueryAsync(db => db.Set<Region>().CountAsync(Ct)));
     }
+
+    [Fact]
+    public async Task Seeding_again_with_other_IDs_adds_the_same_orders_and_transfers()
+    {
+        await SeedAsync();
+        var first = await RentalsAsync();
+        var firstAuckland = await AucklandIdAsync();
+        await Api.ResetAsync();
+
+        var result = await SeedAsync();
+
+        // A reset deletes the rows but does not set the IDs back, so every branch has another ID now.
+        Assert.NotEqual(firstAuckland, await AucklandIdAsync());
+        Assert.Equal((7 * OrderSeedData.Orders.Count, 3 * TransferSeedData.Transfers.Count), (result.Orders, result.Transfers));
+        Assert.Equal(first, await RentalsAsync());
+    }
+
+    private Task<int> AucklandIdAsync() =>
+        Api.QueryAsync(db => db.Set<Branch>().Where(b => b.Code == "AKL01").Select(b => b.Id).SingleAsync(Ct));
+
+    /// <summary>Every seeded order and transfer, without their IDs or numbers, one line each, sorted.</summary>
+    private Task<List<string>> RentalsAsync() =>
+        Api.QueryAsync(async db =>
+        {
+            var tags = await db.Set<Asset>().ToDictionaryAsync(a => a.Id, a => a.AssetTag, Ct);
+            var orders = await (
+                from o in db.Set<Order>()
+                join b in db.Set<Branch>() on o.BranchId equals b.Id
+                join c in db.Set<Customer>() on o.CustomerId equals c.Id
+                select new
+                {
+                    b.Code,
+                    c.Name,
+                    o.Status,
+                    o.PickupAt,
+                    o.ReturnAt,
+                    o.Total,
+                    Units = o.Lines.SelectMany(l => l.Assets).Select(u => u.AssetId).ToList(),
+                }).ToListAsync(Ct);
+            var transfers = await (
+                from t in db.Set<Transfer>()
+                join f in db.Set<Branch>() on t.FromBranchId equals f.Id
+                join d in db.Set<Branch>() on t.ToBranchId equals d.Id
+                select new { From = f.Code, To = d.Code, t.Status, t.DispatchAt, Units = t.Assets.Select(a => a.AssetId).ToList() })
+                .ToListAsync(Ct);
+            string Tags(IEnumerable<int> ids) => string.Join(",", ids.Select(id => tags[id]).Order(StringComparer.Ordinal));
+            return (List<string>)
+            [
+                .. orders.Select(o => $"{o.Code} {o.Name} {o.Status} {o.PickupAt:o} {o.ReturnAt:o} {o.Total} {Tags(o.Units)}")
+                    .Concat(transfers.Select(t => $"{t.From} {t.To} {t.Status} {t.DispatchAt:o} {Tags(t.Units)}"))
+                    .Order(StringComparer.Ordinal),
+            ];
+        });
 
     private async Task<SeedResult> SeedAsync()
     {
