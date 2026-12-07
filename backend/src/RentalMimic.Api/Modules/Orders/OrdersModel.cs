@@ -96,9 +96,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.HasIndex(o => new { o.CustomerId, o.PickupDate });
 
         // The list without a status, newest pickup first, for a branch or across branches: read in
-        // index order instead of sorting every order (measured on the large seed in M6).
+        // index order instead of sorting every order (measured on the large seed in M6). The
+        // number and customer let the text search test each order in the index (M7).
         order.HasIndex(o => new { o.BranchId, o.PickupDate });
-        order.HasIndex(o => o.PickupDate).IncludeProperties(o => new { o.BranchId, o.Status });
+        order.HasIndex(o => o.PickupDate).IncludeProperties(o => new { o.BranchId, o.Status, o.Number, o.CustomerId });
 
         // The branch board's overdue orders, late returns and quotes about to expire: the branch's
         // orders on rent, those returned in the last week and its quotes, without reading every

@@ -962,7 +962,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.HasIndex("PickupDate");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("PickupDate"), new[] { "BranchId", "Status" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("PickupDate"), new[] { "BranchId", "Status", "Number", "CustomerId" });
 
                     b.HasIndex("PriceListId");
 

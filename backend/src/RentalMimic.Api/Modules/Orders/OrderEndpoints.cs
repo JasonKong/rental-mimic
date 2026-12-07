@@ -24,6 +24,12 @@ namespace RentalMimic.Api.Modules.Orders;
 /// </summary>
 public static class OrderEndpoints
 {
+    /// <summary>
+    /// The most customers the order list's text search passes to SQL Server as a list of ids; a
+    /// term that matches more is searched through a subquery instead.
+    /// </summary>
+    public const int MaxSearchCustomers = 1000;
+
     public static RouteGroupBuilder MapOrders(this RouteGroupBuilder api)
     {
         var orders = api.MapGroup("/orders").WithTags("Orders");
@@ -95,11 +101,18 @@ public static class OrderEndpoints
 
         if (!string.IsNullOrWhiteSpace(q))
         {
-            // Customers are few and orders many: the customers that match are found once, instead
-            // of testing each order's customer through the join (measured on the large seed in M6).
+            // Customers are few and orders many. The matching customers are found first and passed
+            // as a list, so SQL Server tests each order's own number and customer, which the
+            // pickup-date index holds: a term that matches few orders reads that index once. With
+            // the customers as a subquery, it read every order and looked up its customer, 1.3 s on
+            // the large seed (M7). A list is limited by SQL Server's 2,100 parameters, so a term
+            // that matches more than MaxSearchCustomers customers keeps the subquery.
             var term = q.Trim();
-            var customers = db.Set<Customer>().Where(c => c.Code.Contains(term) || c.Name.Contains(term)).Select(c => c.Id);
-            orders = orders.Where(o => o.Number.Contains(term) || customers.Contains(o.CustomerId));
+            var matching = db.Set<Customer>().Where(c => c.Code.Contains(term) || c.Name.Contains(term)).Select(c => c.Id);
+            var customers = await matching.Take(MaxSearchCustomers + 1).ToListAsync(ct);
+            orders = customers.Count <= MaxSearchCustomers
+                ? orders.Where(o => o.Number.Contains(term) || customers.Contains(o.CustomerId))
+                : orders.Where(o => o.Number.Contains(term) || matching.Contains(o.CustomerId));
         }
 
         var rows =

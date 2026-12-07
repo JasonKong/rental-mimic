@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
-# count, calendar and timeline for its largest product, the order list, an order and the branch
-# board. It is meant for the database that `dotnet run -- seed-large` builds; the design's M6
-# section has the numbers and how to start the API on that database.
+# count, calendar and timeline for its largest product, the order list and its text search, the
+# asset search, an order and the branch board. It is meant for the database that
+# `dotnet run -- seed-large` builds; the design's M6 section has the numbers and how to start the
+# API on that database.
 #
 #   MEASURE_PASSWORD=<the seeded users' password> scripts/measure.sh [base-url] [runs]
 #
@@ -32,7 +33,10 @@ to="$(day 3)T17:00"
 branch="$(get '/api/branches?pageSize=100' | jq '.items[] | select(.code == "AKL01") | .id')"
 product="$(get "/api/availability/search?branchId=$branch&from=$from&to=$to&pageSize=100" | jq '.items | max_by(.inService) | .productId')"
 order="$(get "/api/orders?branchId=$branch&status=OnRent&pageSize=1" | jq '.items[0].id')"
-customer="$(get "/api/orders/$order" | jq --raw-output '.customerName' | cut -d' ' -f1)"
+# A word of the order's customer's name, the end of its number, and one of its branch's serial numbers.
+customer="$(get "/api/orders/$order" | jq --raw-output '.customer.name' | cut -d' ' -f1)"
+number="$(get "/api/orders/$order" | jq --raw-output '.number')"
+serial="$(get "/api/assets?branchId=$branch&pageSize=1" | jq --raw-output '.items[0].serialNumber')"
 
 time_it() {
   curl --silent --fail --cookie "$jar" --output /dev/null --write-out '%{time_total}' "$base$1"
@@ -60,11 +64,15 @@ requests=(
   "Orders, branch, reserved|/api/orders?branchId=$branch&status=Reserved"
   "Orders, branch, page 50|/api/orders?branchId=$branch&page=50"
   "Orders, search by customer|/api/orders?q=$customer"
+  "Orders, search by number|/api/orders?q=${number: -6}"
+  "Orders, search, nothing found|/api/orders?q=no-such-order"
+  "Assets, search by serial number|/api/assets?q=$serial"
+  "Assets, search, nothing found|/api/assets?q=no-such-asset"
   "Order|/api/orders/$order"
   "Branch board, today|/api/branches/$branch/board?date=$today"
 )
 
-echo "Branch $branch (AKL01), product $product, order $order, $runs runs each after as many to warm up"
+echo "Branch $branch (AKL01), product $product, order $order, '$customer', $runs runs each after as many to warm up"
 for request in "${requests[@]}"; do
   for _ in $(seq 1 "$runs"); do
     time_it "${request#*|}" > /dev/null
