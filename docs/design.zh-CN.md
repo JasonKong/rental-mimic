@@ -983,7 +983,7 @@ stateDiagram-v2
 
 - 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products` 或 `branches`。搜索每次都重新读取。缓存的读取一小时后也会过期，用来兜住没送到的通知。
 - 标签故意分得粗。产品的改动可能把它移到另一个分类，或改变分类的数量，所以本来就要丢掉分类的读取；每个产品或分店一个标签的话，slug 改变时还得同时给出旧的和新的；而丢掉一个标签在下次有人访问页面之前不花任何代价。
-- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；而且每个页面都在被请求时读取站点自己的地址（见下文），所以最终没有任何页面是预渲染的；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
+- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；而且每个页面都在被请求时读取站点自己的地址（见下文），所以最终没有任何页面是预渲染的；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面。不存在的页面回答 404，带 `noindex` 和标题“Page not found”，但正文由浏览器绘制：页面调用 `notFound()` 时，Next.js 发送一个空外壳和页面数据，由浏览器渲染，所以不开 JavaScript 时页面除了标题是空白的。要避免这一点，就得在 proxy 里于每个页面之前先问 API 这个地址是否存在。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
 - 后台改了分类、产品或其图片、区域、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，请求体为 `{"tags": [...]}`，以共享密钥作 bearer token（API 里是 `Storefront:RevalidateSecret`，前台里是 `REVALIDATE_SECRET`，至少 32 个字符）。前台以恒定时间比较密钥，密钥错误或缺失时回答 401 `UNAUTHENTICATED`，有它不用的标签时回答 400 `VALIDATION_FAILED`，否则立即让每个标签过期。API 启动时检查 `Storefront:RevalidateUrl` 和密钥长度，不合格就不启动。
 - 通知经过一个 outbox。Shop 模块里的一个保存拦截器在改动的同一事务里加入 `StorefrontNotices` 行，所以失败的改动什么也不发。一个后台服务每两秒发送到期的行，前台回答 2xx 就删除，其余的稍后重试：5 秒后，然后加倍，最多到 5 分钟，最多 20 次。
 - 没有前台时（`Storefront:RevalidateUrl` 为空，测试和默认的开发环境都是这样）什么也不记录。绕过变更跟踪器保存的改动（`ExecuteUpdate`）不会记录；目录和分店的写入都不这样做。
@@ -1042,7 +1042,7 @@ stateDiagram-v2
 - 集成测试：每个公开端点都不用登录，其他端点都不开放；只有上架的产品和启用的分店；每个公开响应和它允许的字段列表对比；公开限流；从名称生成、被占用、不合规则和修改的 slug；按类型、签名、大小和数量上传图片，上传的授权，以及最后一行删除时文件也删除；通知在改动的事务里加入，失败的改动不加；发送器对一个假的前台的重试。
 - 单元测试：slug 规则；`ImageHeader` 对 PNG、JPEG 和 WebP 样本以及错误输入的处理；从分店的今天起算的闭店日。
 - 前台：用 Vitest、React Testing Library 和 MSW 测试组件；revalidate 钩子的密钥；在别的分类下请求产品时的重定向。
-- 端到端：不带 JavaScript 取到的前台页面里有产品的名称、描述和 JSON-LD；在后台改了产品名称，几秒内前台就显示新名称；axe 在任何页面上都没发现严重问题。
+- 端到端（`frontend/e2e/storefront.e2e.ts`，针对两个镜像）：不带 JavaScript 取到的产品页里有产品的名称、描述、规格、canonical URL 和不带价格的 JSON-LD；分类和它的搜索不用 JavaScript 也能用；不存在的页面回答 404，带标题和 `noindex`，浏览器绘制后会说明页面不存在；在后台改了产品名称，15 秒内前台就显示新名称，改回去后又显示旧名称；axe 在任何页面上（包括不存在的页面）都没发现严重或致命的 WCAG 2.2 AA 问题；内容安全策略没有拦下任何东西。
 
 **CI 与 compose**：`storefront` job 运行 lint、格式、类型检查、测试、构建和生成客户端检查；image job 构建并启动两个镜像；端到端 job 也运行前台的测试；Dependabot 覆盖 `storefront/`。compose 的 `app` profile 增加 `storefront` 服务。
 

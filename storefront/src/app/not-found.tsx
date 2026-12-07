@@ -1,4 +1,11 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+
+/**
+ * The head of every missing page, which is all a visitor without JavaScript gets (see the design).
+ * Next.js adds the noindex itself.
+ */
+export const metadata: Metadata = { title: 'Page not found' };
 
 export default function NotFound() {
   return (
