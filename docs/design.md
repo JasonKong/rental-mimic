@@ -1161,7 +1161,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 | Orders | Source (`BackOffice` or `Online`, default `BackOffice`): where the order was placed. Existing orders are `BackOffice` |
 
 - A cart is a set of holds (M3). It has one branch and one period, as an order does, and each line holds its units with a hold group of its own, placed by the customer's login. A hold lasts 15 minutes, as a staff hold does.
-- A cart holds at most 20 units over all its lines, and a login has one cart. A cart is deleted when its order is placed, and when it has had no line for a day.
+- A cart holds at most 20 units over all its lines, and a login has one cart. A cart is deleted when its order is placed, and by an hourly job when it has had no line for a day.
 - An online order is an order like any other, with `Source = Online`. Its events name the customer's login as the one who acted; the back office shows that as "Online customer". Picking up, returning and closing it are the staff's usual actions.
 
 **How an order is placed**
@@ -1190,60 +1190,61 @@ sequenceDiagram
 **Availability and prices for the public**
 
 - `GET /api/public/availability?branch&product&quantity&from&to` takes the branch's and the product's slugs, 1 to 20 units, and a branch-local period. It answers with a band, not a count: `Available`, `Few` or `None`, from a pure rule (`AvailabilityBand`): `None` when fewer units than asked are free, `Few` when fewer than two more are free, `Available` otherwise. Counts stay internal.
-- The same answer carries the list price of the units for the period: the branch's list (M4, M9) without any customer's discount or own list, with the chargeable days, the tax and the total, in the branch's currency.
-- The period follows the rules of an order: it starts no earlier than now, at most 365 days ahead, within the branch's opening hours at both ends (M3). A period that breaks them is a field error.
+- The same answer carries the list price of the units for the period: the branch's list (M4, M9) without any customer's discount or own list, with the chargeable days, the tax and the total, in the branch's currency. When the list has no rate for the product, the price is null and the band still shows.
+- The period follows the rules of an order: it starts no earlier than now, at most 365 days ahead, within the branch's opening hours at both ends (M3). A period that breaks them is a field error. So is an unknown or inactive branch or product, or a quantity out of range, each keyed by the query's name: the answer is never 404.
 - The endpoint is anonymous, falls under the public rate limit (M11), and answers `Cache-Control: no-store`. The storefront reads it from the browser, so the cached product page stays the same for every visitor.
 
 **The cart**
 
-All under `/api/shop/cart`, for a signed-in customer login whose email is confirmed and whose customer is active; any other gets 403. Every answer is the whole cart, its version as `ETag`, and `Cache-Control: no-store`.
+All under `/api/shop/cart`, for a signed-in customer login whose email is confirmed and whose customer is active. Signed out is 401; a login whose email is not confirmed or whose customer is inactive gets 403. Every answer is the whole cart, its version as `ETag`, and `Cache-Control: no-store`.
 
-- `GET` answers with the branch, the period, and each line's product, quantity, whether its hold is live and until when, and the customer's price: the customer's discount and own price list (M9), with the totals. A login without a cart gets an empty one.
-- `PUT` sets the branch and the period, with `If-Match`. Every line is held again for the new branch and period in one transaction: the old holds are released and new ones placed. If any line cannot be held, nothing changes, and the answer is 409 `NOT_AVAILABLE` naming the product.
-- `POST /lines` adds a product and a quantity, or adds to its line; the branch and the period come with the first line. The line is held at once; too few units free is 409 `NOT_AVAILABLE`, and the cart stays as it was.
+- `GET` answers with the branch, the period, and each line's product, quantity, whether its hold is live and until when, and the customer's price: the chargeable time, the customer's discount and own price list (M9), with the totals. A login without a cart gets an empty one, with no version.
+- `PUT` sets the branch and the period, with `If-Match`. Every line is held again for the new branch and period in one transaction: the old holds are released and new ones placed. If any line cannot be held, nothing changes, and the answer is 409 `NOT_AVAILABLE` naming the product. A login with no cart gets 404.
+- `POST /lines` adds a product and a quantity, or adds to its line; the branch and the period come with the first line, and a later line that gives another branch or period is a field error (`branch`): moving the cart is `PUT`. The line is held at once; too few units free is 409 `NOT_AVAILABLE`, and the cart stays as it was.
 - `PUT /lines/{product}` changes a line's quantity and holds it again; `DELETE /lines/{product}` removes the line and releases its hold.
 - `POST /hold` holds again every line whose hold has run out. A line that cannot be held is reported and keeps its quantity, so the customer can change the period or remove it.
-- Cart changes count towards a rate limit of their own, 30 a minute per login, since each one locks units.
+- Cart changes count towards a rate limit of their own, 30 a minute per login (`RateLimiting:Cart`), since each one locks units. It is an endpoint filter: the app's rate limiter runs before the login is known.
+- One login's changes sent at once can race for its cart's row or the same line. A change that hits a unique index or a moved version is rolled back and run again on the cart as it is now, up to 10 times, and then answers 409 `CONFLICT`. A stale `If-Match` is still 412.
 
 **Placing an order**
 
-`POST /api/shop/orders` with `If-Match` (the cart's version), `Idempotency-Key`, and `expectedTotal`: the total the customer saw. In one transaction:
+`POST /api/shop/orders` with `If-Match` (the cart's version), `Idempotency-Key` (optional, as on the staff endpoints), and `expectedTotal`: the total the customer saw. In one transaction:
 
 1. The cart is read and checked against its version.
 2. It is priced for the customer, as staff would price it now. If the total differs from `expectedTotal`, the answer is 409 `PRICE_CHANGED` with the new total, and nothing changes.
 3. The order is created with `Source = Online` and confirmed at once: the customer never sees a quote.
 4. The cart's live holds are converted, as a staff confirmation converts the holds its user placed (M5), and every line is allocated. If a line cannot have its units, the answer is 409 `NOT_AVAILABLE` naming the product, and nothing changes.
 5. The order is `Reserved`, with the events `Created` and `Confirmed`.
-6. A confirmation email is queued (M12), with the number, the branch and its address, the times, the lines and the total, to be paid at the branch.
+6. A confirmation email is queued (M12), with the number, the branch and its address, the times, the lines and the total, to be paid at the branch, and a link to the order's page.
 7. The cart is deleted.
 
-The answer is 201 with the order. A repeated request with the same key answers the same, so a lost answer never makes a second order.
+The answer is 201 with the order. A repeated request with the same key answers the same, so a lost answer never makes a second order; a second request without a key finds no cart, 409 `CONFLICT`. The order's answer holds what a customer may see: no unit tags, price lists or staff notes. `PRICE_CHANGED` is a new error code.
 
 The core of creating and confirming an order moves from the staff endpoints into the Orders module's `IOrderBooking`, which both the staff endpoints and the shop call. The staff endpoints keep their checks of branch scope and their answers; their tests do not change.
 
 **My orders**
 
-- `GET /api/shop/orders`: the customer's orders, newest pickup first, except quotes, which are the staff's drafts. `GET /api/shop/orders/{number}`: one of them, with its status, branch, times, lines and totals. Another customer's order, or a quote, is 404.
-- `POST /api/shop/orders/{number}/cancel` with `If-Match` cancels a reserved online order until 24 hours before its pickup, a rule of this made-up company (`OnlineCancelRule`, a pure function of the status, the source, the pickup instant and now). Later, or for an order staff placed, the answer is 409 `INVALID_TRANSITION` saying to call the branch. The order's response says whether it can be cancelled and until when. A cancellation releases the bookings, writes the `Cancelled` event and queues an email.
+- `GET /api/shop/orders`: the customer's orders, newest pickup first, whether placed online or at the counter, except quotes, which are the staff's drafts. `GET /api/shop/orders/{number}`: one of them, with its status, branch, times, lines and totals. Another customer's order, or a quote, is 404.
+- `POST /api/shop/orders/{number}/cancel` with `If-Match` and an optional `Idempotency-Key` cancels a reserved online order until 24 hours before its pickup, a rule of this made-up company (`OnlineCancelRule`, a pure function of the status, the source, the pickup instant and now). The 24 hours are elapsed time, so across a daylight saving change the cut-off moves an hour on the branch's clock. Later, or for an order staff placed, the answer is 409 `INVALID_TRANSITION` saying to call the branch. Every order's response carries `canCancel`, `cancelUntil` and `cancelReason`. A cancellation releases the bookings, writes the `Cancelled` event by the customer's login and queues an email. Staff and online cancels share `IOrderBooking.CancelAsync`.
 
 **Storefront**
 
 - A booking panel on the product page, a client component: the branch, the pickup and the return, with each branch's opening hours, and the quantity; it shows the band and the list price for them. "Add to cart" sends a signed-out visitor to sign in and back. When the cart already has a branch and a period, the panel uses them; changing them changes the whole cart, after a confirmation.
-- `/cart`: the lines with the customer's prices, each hold's time left, changing a quantity, removing a line, and holding expired lines again. The order is placed from a review that shows the customer's total; a `PRICE_CHANGED` answer shows the new total to accept.
+- `/cart`: the lines with the customer's prices, each hold's time left, changing a quantity, removing a line, holding expired lines again, and moving the whole cart to another branch or period. The order is placed from a review that shows the customer's total; a `PRICE_CHANGED` answer shows the new total to accept. A request that got no answer is sent again with the same key. The header shows "Cart" to a signed-in customer.
 - `/account/orders` and `/account/orders/{number}`: the orders, and one order with its cancel button and the rule, or the reason it cannot be cancelled.
 - The product page itself stays the same for every visitor and is still cached; its JSON-LD keeps no price, since a price depends on the branch and the period.
 - These pages are `noindex` and rendered for each visitor, like the account pages. The whole flow works with the keyboard, and axe finds no serious problem on them.
 
 **Back office**
 
-- The order list shows each order's source and filters by it; an order's page shows it.
+- The order list shows each order's source and filters by it ("Placed": by staff or online), kept in the address like its other filters; an order's page shows it.
 - An event by a customer login shows as "Online customer" with the login's name.
 - The branch board marks online orders.
 
 **API**
 
 - `GET /api/public/availability`, tagged `Public`. `/api/shop/cart*` and `/api/shop/orders*`, tagged `Shop`, behind `shop-customer`.
-- `GET /api/orders` gains `source` as a filter and in each order; `GET /api/orders/{id}` gains `source`.
+- `GET /api/orders` gains `source` as a filter and in each order; `GET /api/orders/{id}` and the board's orders gain `source`. Each order event gains `byCustomer`: true when a customer's login acted.
 
 **Tests**
 
@@ -1251,9 +1252,9 @@ The core of creating and confirming an order moves from the staff endpoints into
 - Integration: the band and the list price; the cart's holds, its 20-unit limit, a change of branch or period that cannot be held changing nothing, another customer's holds untouched; placing an order, `PRICE_CHANGED` and `NOT_AVAILABLE` leaving the cart as it was, the same key making one order; my orders and the 404 for another's; cancelling inside and outside the rule; the separation matrix with the new endpoints; the staff order tests unchanged.
 - Concurrency: one staff member and five customers order the last unit at once; exactly one order succeeds. The concurrency job (M3) runs it with the hold tests.
 - Storefront: the booking panel, the cart and the checkout, and the orders pages.
-- End to end: browse, sign in, choose dates, add to the cart, place the order, read the confirmation in Mailpit, and staff check it out in the back office; another path cancels online.
+- End to end (`frontend/e2e/booking.e2e.ts`): browse, sign in, choose dates, add to the cart, place the order, read the confirmation in Mailpit, and staff check it out in the back office; another path cancels online. axe runs on the booking panel, the cart, the orders list and an order.
 
-**Seed**: the seeded customer login (M12) has one online order, reserved, at its branch.
+**Seed**: the seeded customer login (M12) has one online order, reserved, at Auckland, the seed's first branch, a week ahead, so it can still be cancelled online.
 
 **Exit criteria**: the end-to-end path runs from an order on the storefront to its pickup in the back office; the concurrency test shows the last unit is never sold twice; the availability, cart and order answers are never cached; a customer sees only their own orders; the staff order tests pass unchanged; CI is green.
 
