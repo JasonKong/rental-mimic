@@ -1,0 +1,84 @@
+# Dependabot version updates (M7): weekly, grouped, and only for releases at least 7 days old, as
+# frontend/pnpm-workspace.yaml's minimumReleaseAge already asks of pnpm. Minor and patch updates
+# come in one pull request per ecosystem, major updates one by one. The .NET runtime, its SDK and
+# the packages released with it change major version only with the project's target framework, by
+# hand. The design's M7 section says what is left out and why.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      frontend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      backend:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: Microsoft.AspNetCore.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.EntityFrameworkCore.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.Extensions.ApiDescription.Server
+        update-types: ["version-update:semver-major"]
+      - dependency-name: dotnet-ef
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # The SQL Server image is pinned here and in the integration tests' ApiFactory, which must match,
+  # and it runs the development databases: it is updated by hand.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      compose:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: mcr.microsoft.com/mssql/server
