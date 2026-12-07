@@ -83,8 +83,10 @@ describe('audit log', () => {
       `/users/${samStaff.id}`,
     );
     expect(disabled).toHaveTextContent('User disabled');
-    expect(disabled).toHaveTextContent('10.0.0.7');
-    expect(failed).toHaveTextContent('Sign-in failedSign-in failed.nobody@example.test10.0.0.9');
+    expect(disabled).toHaveTextContent('Disabled Sam Staff.Address: 10.0.0.7');
+    expect(failed).toHaveTextContent(
+      'Sign-in failedSign-in failed.Email typed: nobody@example.test · Address: 10.0.0.9',
+    );
     expect(within(failed).queryByRole('link')).not.toBeInTheDocument();
     expect(
       await screen.findByText(`${samStaff.displayName} (${samStaff.email})`),
