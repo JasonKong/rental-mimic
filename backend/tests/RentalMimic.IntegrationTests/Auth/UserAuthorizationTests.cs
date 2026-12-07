@@ -3,7 +3,7 @@ using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests.Auth;
 
-/// <summary>Every role against every user management endpoint: only admins manage users.</summary>
+/// <summary>Every role against every user management endpoint and the audit log: only admins manage users and read the log.</summary>
 public sealed class UserAuthorizationTests(ApiFactory api) : ApiTest(api)
 {
     private static readonly (string Endpoint, int[] Expected)[] Rows =
@@ -17,6 +17,7 @@ public sealed class UserAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("POST /users/hamilton/enable",       [200, 403, 403, 403, 401]),
         ("POST /users/hamilton/password",     [200, 403, 403, 403, 401]),
         ("DELETE /users/hamilton/two-factor", [200, 403, 403, 403, 401]),
+        ("GET /audit",                        [200, 403, 403, 403, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -51,6 +52,7 @@ public sealed class UserAuthorizationTests(ApiFactory api) : ApiTest(api)
             "POST /users/hamilton/enable" => await client.SendJsonAsync(HttpMethod.Post, url + "/enable"),
             "POST /users/hamilton/password" => await client.SendJsonAsync(HttpMethod.Post, url + "/password", new { password = "Long-enough-1" }),
             "DELETE /users/hamilton/two-factor" => await client.SendJsonAsync(HttpMethod.Delete, url + "/two-factor"),
+            "GET /audit" => await client.SendJsonAsync(HttpMethod.Get, "/api/audit"),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

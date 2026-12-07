@@ -26,6 +26,101 @@
         }
       }
     },
+    "/api/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "operationId": "ListAuditEntries",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Only entries by or about this user.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only entries of this kind.",
+            "schema": {
+              "$ref": "#/components/schemas/AuditKind"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only entries at or after this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only entries before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, from 1. Values out of range are clamped.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Items per page, 1 to 100, default 20. Values out of range are clamped.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfAuditEntryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/regions/{id}/closures": {
       "post": {
         "tags": [
@@ -7229,6 +7324,92 @@
           }
         }
       },
+      "AuditEntryResponse": {
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "actorUserId",
+          "actorName",
+          "subjectUserId",
+          "subjectName",
+          "email",
+          "details",
+          "ipAddress"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditKind"
+          },
+          "actorUserId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subjectUserId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "subjectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "details": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AuditKind": {
+        "enum": [
+          "UserCreated",
+          "UserChanged",
+          "UserDisabled",
+          "UserEnabled",
+          "PasswordSet",
+          "PasswordChanged",
+          "TwoFactorEnabled",
+          "TwoFactorDisabled",
+          "TwoFactorReset",
+          "RecoveryCodesRenewed",
+          "SignedIn",
+          "SignInFailed",
+          "SignedOut"
+        ]
+      },
       "AuthenticatorKeyResponse": {
         "required": [
           "sharedKey",
@@ -9624,6 +9805,35 @@
           }
         }
       },
+      "PagedResultOfAuditEntryResponse": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfBranchSummary": {
         "required": [
           "items",
@@ -11562,6 +11772,9 @@
   "tags": [
     {
       "name": "Health"
+    },
+    {
+      "name": "Audit"
     },
     {
       "name": "Regions"

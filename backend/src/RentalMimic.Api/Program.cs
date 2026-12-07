@@ -22,6 +22,7 @@ if (args is [LargeSeedCommand.Name, ..])
 }
 
 builder.Services.AddApiInfrastructure(builder.Configuration, builder.Environment);
+builder.Services.AddAuthModule();
 builder.Services.AddBranchesModule();
 builder.Services.AddCatalogueModule();
 builder.Services.AddAvailabilityModule();

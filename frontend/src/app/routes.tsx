@@ -239,6 +239,13 @@ export const routes: RouteObject[] = [
                   import('../features/users/UserPage').then((m) => ({ Component: m.UserPage })),
               },
               {
+                path: 'audit',
+                lazy: () =>
+                  import('../features/audit/AuditLogPage').then((m) => ({
+                    Component: m.AuditLogPage,
+                  })),
+              },
+              {
                 path: 'account',
                 lazy: () =>
                   import('../features/account/AccountPage').then((m) => ({

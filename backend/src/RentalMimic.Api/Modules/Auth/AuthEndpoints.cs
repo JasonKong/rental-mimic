@@ -97,6 +97,7 @@ public static class AuthEndpoints
 
         auth.MapTwoFactor();
         api.MapUsers();
+        api.MapAudit();
         return api;
     }
 
@@ -107,7 +108,7 @@ public static class AuthEndpoints
     /// cookie for the second step, without signing in.
     /// </summary>
     private static async Task<Results<Ok<LoginResponse>, ProblemHttpResult>> LoginAsync(
-        LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await users.FindByEmailAsync(request.Email);
         if (user is not null)
@@ -115,15 +116,20 @@ public static class AuthEndpoints
             var result = await signIn.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
             if (result.Succeeded)
             {
+                await audit.RecordAsync(SignedIn(user, request.Email, "with a password"), ct);
                 return TypedResults.Ok(new LoginResponse(false, await ToMeAsync(user, users)));
             }
 
+            // The sign-in is recorded once the second step succeeds or fails.
             if (result.RequiresTwoFactor)
             {
                 return TypedResults.Ok(new LoginResponse(true, null));
             }
         }
 
+        // The entry says no more than the answer does: not whether the email is a user's.
+        await audit.RecordAsync(
+            new AuditDraft(AuditKind.SignInFailed, null, "Sign-in failed.", Email: request.Email, Anonymous: true), ct);
         return ApiProblem.Create(
             StatusCodes.Status401Unauthorized, InvalidCredentials, "The email or password is not right.");
     }
@@ -134,7 +140,7 @@ public static class AuthEndpoints
     /// account gets the same 401 as a wrong code.
     /// </summary>
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> TwoFactorLoginAsync(
-        TwoFactorLoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        TwoFactorLoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await signIn.GetTwoFactorAuthenticationUserAsync();
         if (user is null)
@@ -167,16 +173,39 @@ public static class AuthEndpoints
                 TwoFactorCodes.NormalizeCode(request.Code), isPersistent: false, rememberClient: false);
         }
 
-        return result.Succeeded
-            ? TypedResults.Ok(await ToMeAsync(user, users))
-            : ApiProblem.Create(StatusCodes.Status401Unauthorized, InvalidCredentials, "The code is not right.");
+        var recovery = !string.IsNullOrWhiteSpace(request.RecoveryCode);
+        if (!result.Succeeded)
+        {
+            await audit.RecordAsync(
+                new AuditDraft(
+                    AuditKind.SignInFailed,
+                    null,
+                    recovery ? "Sign-in failed at the recovery code." : "Sign-in failed at the code from the app.",
+                    Email: user.Email,
+                    Anonymous: true),
+                ct);
+            return ApiProblem.Create(StatusCodes.Status401Unauthorized, InvalidCredentials, "The code is not right.");
+        }
+
+        await audit.RecordAsync(
+            SignedIn(user, user.Email, recovery ? "with a password and a recovery code" : "with a password and a code from the app"), ct);
+        return TypedResults.Ok(await ToMeAsync(user, users));
     }
 
-    private static async Task<NoContent> LogoutAsync(SignInManager<AppUser> signIn)
+    private static async Task<NoContent> LogoutAsync(
+        HttpContext http, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
+        if (UserScope.From(http.User) is { } scope)
+        {
+            await audit.RecordAsync(new AuditDraft(AuditKind.SignedOut, scope.UserId, "Signed out.", ActorUserId: scope.UserId), ct);
+        }
+
         await signIn.SignOutAsync();
         return TypedResults.NoContent();
     }
+
+    private static AuditDraft SignedIn(AppUser user, string? email, string how) =>
+        new(AuditKind.SignedIn, user.Id, $"Signed in {how}.", ActorUserId: user.Id, Email: email);
 
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> MeAsync(
         HttpContext http, UserManager<AppUser> users)
@@ -192,7 +221,7 @@ public static class AuthEndpoints
     /// this one is signed in again with the new security stamp.
     /// </summary>
     private static async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> ChangePasswordAsync(
-        ChangePasswordRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        ChangePasswordRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await users.GetUserAsync(http.User);
         if (user is null)
@@ -200,7 +229,10 @@ public static class AuthEndpoints
             return ApiProblem.Create(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthenticated, "You are not signed in.");
         }
 
-        var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        var result = await audit.ChangeAsync(
+            () => users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword),
+            () => new AuditDraft(AuditKind.PasswordChanged, user.Id, "Changed their own password."),
+            ct);
         if (!result.Succeeded)
         {
             return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch))
