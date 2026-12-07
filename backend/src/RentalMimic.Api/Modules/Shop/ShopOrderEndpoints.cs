@@ -33,7 +33,8 @@ public sealed record ShopOrderLine(
 
 /// <summary>
 /// A customer's order as the storefront shows it. The times are instants at the branch's offset.
-/// The total is paid at the branch.
+/// The total is paid at the branch. <c>canCancel</c> says whether it can be cancelled online now,
+/// <c>cancelUntil</c> until when (for a reserved online order), and <c>cancelReason</c> why not.
 /// </summary>
 public sealed record ShopOrderResponse(
     string Number,
@@ -49,7 +50,14 @@ public sealed record ShopOrderResponse(
     decimal TaxRate,
     Money Tax,
     Money Total,
+    bool CanCancel,
+    DateTimeOffset? CancelUntil,
+    string? CancelReason,
     string Version);
+
+/// <summary>One of a customer's orders in their list.</summary>
+public sealed record ShopOrderSummary(
+    string Number, OrderStatus Status, ShopBranchRef Branch, DateTimeOffset PickupAt, DateTimeOffset ReturnAt, int Units, Money Total);
 
 /// <summary>A customer's orders on the storefront (M13), under <c>/api/shop/orders</c>.</summary>
 public static class ShopOrderEndpoints
@@ -64,6 +72,17 @@ public static class ShopOrderEndpoints
             .RequireAuthorization(ShopSession.Policy)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        orders.MapGet("", ListAsync).WithName("ListShopOrders");
+        orders.MapGet("/{number}", GetAsync)
+            .WithName("GetShopOrder")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        orders.MapPost("/{number}/cancel", CancelAsync)
+            .WithName("CancelShopOrder")
+            .WithIdempotency<NoRequestBody>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
         orders.MapPost("", PlaceAsync)
             .WithName("PlaceShopOrder")
             .WithValidation<PlaceShopOrderRequest>()
@@ -148,7 +167,7 @@ public static class ShopOrderEndpoints
 
             db.Remove(cart);
             await db.SaveChangesAsync(ct);
-            var response = await ToResponseAsync(db, order, ct);
+            var response = await ToResponseAsync(db, order, now, ct);
             emails.QueueOrderConfirmed(booker.User, response);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -156,8 +175,127 @@ public static class ShopOrderEndpoints
             return TypedResults.Created($"/api/shop/orders/{order.Number}", response);
         });
 
+    /// <summary>
+    /// The customer's orders, newest pickup first: those placed online and those staff made for
+    /// them, but not quotes, which are the staff's drafts.
+    /// </summary>
+    private static async Task<Results<Ok<List<ShopOrderSummary>>, ProblemHttpResult>> ListAsync(
+        HttpContext http, ShopCarts carts, AppDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        var rows = await db.Orders().AsNoTracking()
+            .Where(o => o.CustomerId == booker.CustomerId && o.Status != OrderStatus.Quote)
+            .OrderByDescending(o => o.PickupAt).ThenByDescending(o => o.Id)
+            .Join(db.Branches(), o => o.BranchId, b => b.Id, (o, b) => new
+            {
+                o.Number,
+                o.Status,
+                Branch = new ShopBranchRef(b.Slug, b.Name),
+                b.TimeZoneId,
+                o.PickupAt,
+                o.ReturnAt,
+                Units = o.Lines.Sum(l => l.Quantity),
+                o.Total,
+                o.Currency,
+            })
+            .ToListAsync(ct);
+        return TypedResults.Ok(rows.Select(o => new ShopOrderSummary(
+            o.Number,
+            o.Status,
+            o.Branch,
+            BranchTime.AtBranch(o.PickupAt, o.TimeZoneId),
+            BranchTime.AtBranch(o.ReturnAt, o.TimeZoneId),
+            o.Units,
+            Money.Of(o.Total, o.Currency))).ToList());
+    }
+
+    /// <summary>One of the customer's orders; another customer's, a quote or an unknown number is 404.</summary>
+    private static async Task<Results<Ok<ShopOrderResponse>, ProblemHttpResult>> GetAsync(
+        string number, HttpContext http, ShopCarts carts, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        if (await FindAsync(db, booker, number, ct) is not { } order)
+        {
+            return NotFound();
+        }
+
+        var response = await ToResponseAsync(db, order, time.GetUtcNow(), ct);
+        ETags.Write(http.Response, order.RowVersion);
+        return TypedResults.Ok(response);
+    }
+
+    /// <summary>
+    /// Cancels a reserved online order with <c>If-Match</c>, while <see cref="OnlineCancelRule"/>
+    /// allows it: its units are released, the <c>Cancelled</c> event is written and an email is
+    /// queued. Later, or for an order staff made, the answer is 409 <c>INVALID_TRANSITION</c>
+    /// saying to call the branch.
+    /// </summary>
+    private static Task<Results<Ok<ShopOrderResponse>, ProblemHttpResult>> CancelAsync(
+        string number, HttpContext http, ShopCarts carts, IOrderBooking booking, ShopEmails emails, AppDbContext db, TimeProvider time) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync<Results<Ok<ShopOrderResponse>, ProblemHttpResult>>(async () =>
+        {
+            var ct = http.RequestAborted;
+            http.Response.Headers.CacheControl = "no-store";
+            db.ChangeTracker.Clear();
+            var (booker, problem) = await carts.BookerAsync(http.User, ct);
+            if (booker is null)
+            {
+                return problem!;
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await FindAsync(db, booker, number, ct, tracked: true) is not { } order)
+            {
+                return NotFound();
+            }
+
+            if (ETags.CheckIfMatch(http.Request, order.RowVersion) is { } versionProblem)
+            {
+                return versionProblem;
+            }
+
+            var now = time.GetUtcNow();
+            if (OnlineCancelRule.Decide(order.Status, order.Source, order.PickupAt, now) is { Allowed: false } refused)
+            {
+                return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "This order cannot be cancelled online.", refused.Reason);
+            }
+
+            await booking.CancelAsync(order, "Cancelled online.", now, ct);
+            await db.SaveChangesAsync(ct);
+            var response = await ToResponseAsync(db, order, now, ct);
+            emails.QueueOrderCancelled(booker.User, response);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            ETags.Write(http.Response, order.RowVersion);
+            return TypedResults.Ok(response);
+        });
+
+    /// <summary>The customer's order by its number, with its lines and their units; never a quote.</summary>
+    private static Task<Order?> FindAsync(AppDbContext db, ShopBooker booker, string number, CancellationToken ct, bool tracked = false)
+    {
+        var orders = tracked ? db.Orders() : db.Orders().AsNoTracking();
+        return orders
+            .Include(o => o.Lines).ThenInclude(l => l.Assets)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(o => o.Number == number && o.CustomerId == booker.CustomerId && o.Status != OrderStatus.Quote, ct);
+    }
+
+    private static ProblemHttpResult NotFound() => ApiProblem.NotFound("The order");
+
     /// <summary>The order as the customer sees it: no unit tags, no price lists, no staff notes.</summary>
-    internal static async Task<ShopOrderResponse> ToResponseAsync(AppDbContext db, Order order, CancellationToken ct)
+    internal static async Task<ShopOrderResponse> ToResponseAsync(AppDbContext db, Order order, DateTimeOffset now, CancellationToken ct)
     {
         var branch = await db.Branches().AsNoTracking()
             .Where(b => b.Id == order.BranchId)
@@ -169,6 +307,7 @@ public static class ShopOrderEndpoints
             .Select(p => new { p.Id, p.Slug, p.Name })
             .ToDictionaryAsync(p => p.Id, ct);
         var currency = order.Currency;
+        var cancel = OnlineCancelRule.Decide(order.Status, order.Source, order.PickupAt, now);
         return new ShopOrderResponse(
             order.Number,
             order.Status,
@@ -191,6 +330,9 @@ public static class ShopOrderEndpoints
             order.TaxRate,
             Money.Of(order.Tax, currency),
             Money.Of(order.Total, currency),
+            cancel.Allowed,
+            cancel.Until is { } until ? BranchTime.AtBranch(until, branch.TimeZoneId) : null,
+            cancel.Reason,
             ETags.ToVersion(order.RowVersion));
     }
 

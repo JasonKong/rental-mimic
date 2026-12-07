@@ -24,6 +24,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string ResetPassword = "ResetPassword";
         public const string AccountClosed = "AccountClosed";
         public const string OrderConfirmed = "OrderConfirmed";
+        public const string OrderCancelled = "OrderCancelled";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -109,6 +110,17 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
                 .Link("See your booking", options.Value.Link($"{OrdersPath}/{order.Number}", new Dictionary<string, string>()))
                 .Build());
     }
+
+    /// <summary>To a customer who cancelled an order on the storefront (M13).</summary>
+    public void QueueOrderCancelled(AppUser user, ShopOrderResponse order) => outbox.Queue(
+        user.Email!,
+        Purposes.OrderCancelled,
+        new EmailBuilder($"Your Mimic Hire booking {order.Number} is cancelled")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph($"Booking {order.Number} at {order.Branch.Name}, for pickup {When(order.PickupAt)}, is cancelled, as you asked. Nothing is owed for it.")
+            .Paragraph($"If you did not cancel it, call the branch on {order.Branch.Phone}.")
+            .Link("See your bookings", options.Value.Link(OrdersPath, new Dictionary<string, string>()))
+            .Build());
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
     internal static string When(DateTimeOffset atBranch) =>
