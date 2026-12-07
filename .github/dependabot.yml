@@ -2,7 +2,8 @@
 # frontend/pnpm-workspace.yaml's minimumReleaseAge already asks of pnpm. Minor and patch updates
 # come in one pull request per ecosystem, major updates one by one. The .NET runtime, its SDK and
 # the packages released with it change major version only with the project's target framework, by
-# hand. The design's M7 section says what is left out and why.
+# hand, and @types/node only with the Node version the project runs. The design's M7 section says
+# what is left out and why.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -16,6 +17,23 @@ updates:
       default-days: 7
     groups:
       frontend:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # The storefront (M11): its own package.json and lockfile, with the same seven-day minimumReleaseAge.
+  - package-ecosystem: npm
+    directory: /storefront
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      storefront:
         update-types: [minor, patch]
 
   # The storefront (M11): its own package.json and lockfile, with the same seven-day minimumReleaseAge.
