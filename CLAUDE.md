@@ -6,7 +6,7 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 
 - **.NET 10 SDK.** On this Mac it is installed in `~/.dotnet`; the system install in `/usr/local/share/dotnet` only has 6.0 and 7.0 and must stay as it is. Before any `dotnet` command: `export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1`.
 - `global.json` pins the SDK (10.0.404, later feature bands allowed) and makes `dotnet test` use Microsoft.Testing.Platform, which xUnit v3 needs.
-- **Node 24** through fnm (`fnm use` in `frontend/`, or `fnm exec --using=v24.14.0 pnpm ...`), and **pnpm 12** from the `packageManager` field. The machine's default shell Node is older and cannot run the frontend toolchain. `frontend/pnpm-workspace.yaml` sets `minimumReleaseAge` to 7 days; do not remove it.
+- **Node 24** through fnm (`fnm use` in `frontend/` or `storefront/`, or `fnm exec --using=v24.14.0 pnpm ...`), and **pnpm 12** from the `packageManager` field. The machine's default shell Node is older and cannot run the frontend toolchain. `frontend/pnpm-workspace.yaml` sets `minimumReleaseAge` to 7 days; do not remove it.
 - **Docker** for SQL Server. On Apple Silicon, Docker Desktop needs Rosetta emulation turned on, because SQL Server images are amd64 only. `compose.yaml` pins the image tag; integration tests use the same tag.
 
 ## Commands
@@ -28,6 +28,8 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | `frontend/` | `pnpm dev` | Vite on `http://localhost:5173`, with `/api` proxied to the API |
 | `frontend/` | `pnpm generate:api` | Regenerate `src/api/` from `openapi/rental-mimic.json`; build the backend first |
 | `frontend/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The frontend checks |
+| `storefront/` | `pnpm install`, then `pnpm dev` | The public website (M11) on `http://localhost:5190`; its server reads the API at `API_URL` (default `http://localhost:5180`) |
+| `storefront/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The storefront's checks |
 | repo root | `scripts/e2e.sh` | Playwright tests against the app image, on a new `RentalMimicE2E` database with the clock at 2 March 2027; needs `pnpm exec playwright install chromium` once, and Node 24 (`fnm exec --using=v24.14.0 scripts/e2e.sh`) |
 
 CI runs the backend build and tests and every frontend check, builds and starts the app image, runs the Playwright tests, and fails if `openapi/rental-mimic.json` or `frontend/src/api/` is not current. Run the same before pushing; after an API change, commit both.

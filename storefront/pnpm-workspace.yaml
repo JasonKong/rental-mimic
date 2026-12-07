@@ -1,0 +1,10 @@
+# Only install package versions that have been public for at least 7 days,
+# so a freshly published (possibly compromised) release is never picked up.
+minimumReleaseAge: 10080
+
+# Dependency install scripts stay off unless listed here as true. sharp (Next.js's optional
+# image optimiser) ships prebuilt binaries as optional dependencies; the storefront serves its
+# images unoptimised, since the API already stores them at the size they are shown.
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
