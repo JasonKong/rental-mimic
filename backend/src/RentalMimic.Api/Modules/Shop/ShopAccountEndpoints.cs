@@ -38,6 +38,7 @@ public static class ShopAccountEndpoints
         var auth = shop.MapGroup("/auth").AllowAnonymous();
         auth.MapShopRegistration();
         auth.MapShopConfirmation();
+        auth.MapShopPasswordReset();
 
         auth.MapPost("/login", LoginAsync)
             .WithName("ShopLogin")

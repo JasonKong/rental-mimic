@@ -12,6 +12,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
 {
     public const string ConfirmPath = "/account/confirm";
     public const string ForgotPath = "/account/forgot";
+    public const string ResetPath = "/account/reset";
 
     /// <summary>What each email is for, as the outbox, its logs and its traces name it.</summary>
     public static class Purposes
@@ -19,6 +20,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string ConfirmEmail = "ConfirmEmail";
         public const string AccountExists = "AccountExists";
         public const string StaffAddress = "StaffAddress";
+        public const string ResetPassword = "ResetPassword";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -33,6 +35,20 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph("Thanks for opening an account with Mimic Hire. Confirm your email address to finish:")
             .Link("Confirm your email", ConfirmLink(user, token))
             .Paragraph("The link works for 3 days, once. If you did not open an account, you can ignore this email.")
+            .Build());
+
+    public void QueueResetPassword(AppUser user, string token) => outbox.Queue(
+        user.Email!,
+        Purposes.ResetPassword,
+        new EmailBuilder("Reset your Mimic Hire password")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph("Someone, perhaps you, asked to reset the password of your Mimic Hire account. To choose a new one:")
+            .Link("Choose a new password", options.Value.Link(ResetPath, new Dictionary<string, string>
+            {
+                ["id"] = user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["token"] = token,
+            }))
+            .Paragraph("The link works for 1 hour, once, and signs you out everywhere. If you did not ask, you can ignore this email: your password has not changed.")
             .Build());
 
     /// <summary>To a registration with the address of a customer login that is already confirmed.</summary>

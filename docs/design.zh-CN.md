@@ -1093,7 +1093,7 @@ stateDiagram-v2
 - 链接里的令牌和 Identity 自带的一样：生成时间、登录的 id、用途和登录的安全戳，用数据保护密钥签名。它们按应用的时钟生成，所以有效期可以测试；用 base64url 编码，所以能原样放进链接。确认和重置各有自己的密钥，安全戳的任何变化都会让已发出的所有链接失效。
 - `POST /api/shop/auth/confirm` 接收登录的 id 和邮件链接里的令牌，确认地址，绑定或新建客户，更新安全戳让链接只能用一次，然后登录。过期、用过或错误的令牌回答 400 `TOKEN_INVALID`。确认链接有效 3 天。`POST /api/shop/auth/confirm/resend` 接收一个邮箱，无论如何都回答 202。
 - `POST /api/shop/auth/login` 接收邮箱和密码。错误的密码计入 Identity 的锁定（连续 5 次，锁 5 分钟），和员工一样。密码错误、未知邮箱、员工登录、被锁定或已关闭的账户都得到同样的 401。邮箱未确认的登录可以登录，回答里会说明；M13 不让它预订。
-- `POST /api/shop/auth/forgot` 接收一个邮箱，无论如何都回答 202；客户登录会收到一个有效 1 小时的重置链接。`POST /api/shop/auth/reset` 接收登录的 id、令牌和新密码；它更新安全戳，所以链接只能用一次、所有会话都会结束，而且它不直接登录。
+- `POST /api/shop/auth/forgot` 接收一个邮箱，无论如何都回答 202；客户登录会收到一个有效 1 小时的重置链接。`POST /api/shop/auth/reset` 接收登录的 id、令牌和新密码；它更新安全戳，所以链接只能用一次、所有会话都会结束，而且它不直接登录。只有有效的客户登录会收到链接，不论是否已确认。重置也会结束因密码错误造成的锁定。链接有效而新密码不符合规则时，是一个字段错误，链接仍然可用。
 - `POST /api/shop/auth/logout` 结束会话。
 - 登录的限流（每个客户端每分钟 10 次，M6）覆盖登录、注册、确认、重发、忘记密码和重置密码，经前台按访客计数（M11）。
 - 客户的登录（包括失败的）、退出、注册、确认、重置、关闭、锁定和解锁都写进审计日志（M10），新增的种类是 `CustomerRegistered`、`CustomerEmailConfirmed`、`CustomerPasswordReset`、`CustomerClosed`、`CustomerLocked` 和 `CustomerUnlocked`；登录沿用已有的种类。
