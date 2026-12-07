@@ -52,7 +52,11 @@ public static class OrderStateMachine
     /// <summary>The last day a quote made on <paramref name="today"/> (at its branch) is valid.</summary>
     public static DateOnly QuoteValidUntil(DateOnly today) => today.AddDays(QuoteValidDays);
 
-    public static OrderTransition Decide(OrderStatus status, OrderAction action, OrderDates dates)
+    /// <summary>
+    /// The outcome of <paramref name="action"/>. A check-in that leaves units out keeps the order
+    /// on rent; the caller says so with <paramref name="unitsStillOut"/> (M8).
+    /// </summary>
+    public static OrderTransition Decide(OrderStatus status, OrderAction action, OrderDates dates, bool unitsStillOut = false)
     {
         ArgumentNullException.ThrowIfNull(dates);
         return (status, action) switch
@@ -69,7 +73,7 @@ public static class OrderStateMachine
                 ? new OrderTransition.Allowed(OrderStatus.OnRent)
                 : new OrderTransition.Refused($"The order can be checked out from {Format(dates.PickupDate)}."),
             (OrderStatus.Reserved, OrderAction.Cancel) => new OrderTransition.Allowed(OrderStatus.Cancelled),
-            (OrderStatus.OnRent, OrderAction.CheckIn) => new OrderTransition.Allowed(OrderStatus.Returned),
+            (OrderStatus.OnRent, OrderAction.CheckIn) => new OrderTransition.Allowed(unitsStillOut ? OrderStatus.OnRent : OrderStatus.Returned),
             (OrderStatus.Returned, OrderAction.Close) => new OrderTransition.Allowed(OrderStatus.Closed),
             _ => new OrderTransition.Refused($"{Describe(status)} cannot be {Past(action)}."),
         };

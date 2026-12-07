@@ -5,7 +5,13 @@ import type { OrderResponse } from '../../api/model';
 import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
-import { quoteOrder, reservedEvents, reservedOrder, returnedOrder } from './orderTestData';
+import {
+  partlyReturnedOrder,
+  quoteOrder,
+  reservedEvents,
+  reservedOrder,
+  returnedOrder,
+} from './orderTestData';
 
 const path = `/orders/${reservedOrder.id}`;
 
@@ -105,6 +111,39 @@ describe('order page', () => {
     expect(units.getByText('Damaged')).toBeInTheDocument();
     expect(units.getByText('Cracked side mirror')).toBeInTheDocument();
     expect(units.getByText('Under repair')).toBeInTheDocument();
+  });
+
+  it('shows the units still out and the parts of a line returned at different times', async () => {
+    serveOrder(partlyReturnedOrder);
+
+    renderApp(path);
+
+    const parts = within(await screen.findByRole('region', { name: 'Priced in parts' }));
+    expect(
+      parts.getByText('The total is provisional until the last unit is back.', { exact: false }),
+    ).toBeInTheDocument();
+    const rows = parts.getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByText('EXC-0001')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Wed 3 Mar 2027, 12:00 pm')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('2 days')).toBeInTheDocument();
+    expect(within(rows[0]!).getAllByText('336.00', { selector: 'td' })).toHaveLength(2);
+    expect(within(rows[1]!).getByText('EXC-0002')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Still out')).toBeInTheDocument();
+    expect(within(rows[1]!).getAllByText('504.00', { selector: 'td' })).toHaveLength(2);
+    const units = section('Units');
+    expect(units.getByText('Wed 3 Mar 2027, 12:00 pm')).toBeInTheDocument();
+    expect(units.getByText('Still out')).toBeInTheDocument();
+  });
+
+  it('shows no parts for a line whose units came back together', async () => {
+    serveOrder(returnedOrder);
+
+    renderApp(path);
+
+    expect(await screen.findByText('Actual return')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Priced in parts' })).not.toBeInTheDocument();
+    expect(section('Units').queryByText('Still out')).not.toBeInTheDocument();
   });
 
   it('says when an order on rent is overdue', async () => {

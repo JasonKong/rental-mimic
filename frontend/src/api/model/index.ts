@@ -100,6 +100,7 @@ export * from './orderCustomer';
 export * from './orderEventData';
 export * from './orderEventResponse';
 export * from './orderEventType';
+export * from './orderLinePart';
 export * from './orderLineRequest';
 export * from './orderLineResponse';
 export * from './orderPriceList';

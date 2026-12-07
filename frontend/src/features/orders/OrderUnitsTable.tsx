@@ -46,7 +46,14 @@ export function OrderUnitsTable({ order }: { order: OrderResponse }) {
         {
           key: 'returned',
           title: 'Returned',
-          render: (_, unit) => (unit.returnedAt === null ? '' : formatOrderTime(unit.returnedAt)),
+          render: (_, unit) =>
+            unit.returnedAt !== null ? (
+              formatOrderTime(unit.returnedAt)
+            ) : order.status === 'OnRent' ? (
+              <Tag>Still out</Tag>
+            ) : (
+              ''
+            ),
         },
         {
           key: 'condition',

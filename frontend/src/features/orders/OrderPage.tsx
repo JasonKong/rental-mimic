@@ -11,6 +11,7 @@ import { PricedLinesTable, PriceTotals } from '../quotes/PriceTables';
 import { CheckInDialog } from './CheckInDialog';
 import { CheckOutDialog } from './CheckOutDialog';
 import { OrderActions, type OrderDialog } from './OrderActions';
+import { OrderLinePartsTable } from './OrderLinePartsTable';
 import { formatOrderTime } from './orderFormat';
 import { OrderStatusTag } from './OrderStatusTag';
 import { OrderTimeline } from './OrderTimeline';
@@ -63,6 +64,16 @@ function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
           lines={data.lines.map((line) => ({ ...line, minimumCharge: line.rates.minimumCharge }))}
         />
       </Section>
+      {data.lines.some((line) => line.parts.length > 1) && (
+        <Section title="Priced in parts">
+          <Typography.Paragraph type="secondary">
+            Units that came back at different times are priced for their own periods; units still
+            out are priced to the planned return, or to now once that has passed.
+            {data.status === 'OnRent' && ' The total is provisional until the last unit is back.'}
+          </Typography.Paragraph>
+          <OrderLinePartsTable order={data} />
+        </Section>
+      )}
       <Section title="Units">
         {data.status === 'Cancelled' && data.lines.some((line) => line.assets.length > 0) && (
           <Typography.Paragraph type="secondary">

@@ -99,6 +99,33 @@ internal static class OrderViews
             {
                 var rates = OrderJson.Read<ProductRateCard>(line.RatesSnapshot);
                 var breakdown = OrderJson.Read<LineBreakdown>(line.Breakdown);
+                IReadOnlyList<QuoteUnit> Working(IEnumerable<BreakdownUnit> units) =>
+                    [.. units.Select(u => new QuoteUnit(u.Unit, u.Count, M(u.Rate), M(u.Count * u.Rate)))];
+                string[] TagsOf(IEnumerable<int> ids) => [.. ids.Select(id => assets[id].AssetTag).Order(StringComparer.Ordinal)];
+                IReadOnlyList<OrderLinePart> parts = breakdown.Parts is { } stored
+                    ? [.. stored.Select(p => new OrderLinePart(
+                        p.AssetIds.Count,
+                        TagsOf(p.AssetIds),
+                        Local(p.ReturnedAt),
+                        p.IsHalfDay,
+                        p.ChargeableDays,
+                        Working(p.Units),
+                        M(p.RentalCharge),
+                        p.MinimumChargeApplied,
+                        M(p.Gross)))]
+                    :
+                    [
+                        new OrderLinePart(
+                            line.Quantity,
+                            TagsOf(line.Assets.Select(a => a.AssetId)),
+                            line.Assets.Count > 0 && line.Assets.All(a => a.ReturnedAt == line.Assets[0].ReturnedAt) ? Local(line.Assets[0].ReturnedAt) : null,
+                            line.IsHalfDay,
+                            line.ChargeableDays,
+                            Working(breakdown.Units),
+                            M(breakdown.RentalCharge),
+                            breakdown.MinimumChargeApplied,
+                            M(line.Gross)),
+                    ];
                 return new OrderLineResponse(
                     line.Id,
                     line.ProductId,
@@ -113,12 +140,13 @@ internal static class OrderViews
                         M(rates.MinimumCharge)),
                     line.IsHalfDay,
                     line.ChargeableDays,
-                    [.. breakdown.Units.Select(u => new QuoteUnit(u.Unit, u.Count, M(u.Rate), M(u.Count * u.Rate)))],
+                    Working(breakdown.Units),
                     M(breakdown.RentalCharge),
                     breakdown.MinimumChargeApplied,
                     M(line.Gross),
                     M(line.Discount),
                     M(line.Net),
+                    parts,
                     [.. line.Assets
                         .Select(a => new OrderUnit(
                             a.AssetId,

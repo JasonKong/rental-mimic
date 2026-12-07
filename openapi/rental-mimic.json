@@ -8002,6 +8002,61 @@
           "Cancelled"
         ]
       },
+      "OrderLinePart": {
+        "required": [
+          "quantity",
+          "assetTags",
+          "returnedAt",
+          "isHalfDay",
+          "chargeableDays",
+          "units",
+          "rentalCharge",
+          "minimumChargeApplied",
+          "gross"
+        ],
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assetTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "returnedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isHalfDay": {
+            "type": "boolean"
+          },
+          "chargeableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteUnit"
+            }
+          },
+          "rentalCharge": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "minimumChargeApplied": {
+            "type": "boolean"
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
       "OrderLineRequest": {
         "required": [
           "productId",
@@ -8035,6 +8090,7 @@
           "gross",
           "discount",
           "net",
+          "parts",
           "assets"
         ],
         "type": "object",
@@ -8087,6 +8143,12 @@
           },
           "net": {
             "$ref": "#/components/schemas/Money"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLinePart"
+            }
           },
           "assets": {
             "type": "array",

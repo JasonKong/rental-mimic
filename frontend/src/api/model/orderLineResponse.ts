@@ -6,6 +6,7 @@
  * OpenAPI spec version: v1
  */
 import type { Money } from './money';
+import type { OrderLinePart } from './orderLinePart';
 import type { OrderRates } from './orderRates';
 import type { OrderUnit } from './orderUnit';
 import type { QuoteUnit } from './quoteUnit';
@@ -25,5 +26,6 @@ export interface OrderLineResponse {
   gross: Money;
   discount: Money;
   net: Money;
+  parts: OrderLinePart[];
   assets: OrderUnit[];
 }

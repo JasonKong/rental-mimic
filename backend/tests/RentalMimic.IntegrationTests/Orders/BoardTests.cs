@@ -128,6 +128,41 @@ public sealed class BoardTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task Conflicts_look_at_each_unit_of_an_order_returned_in_parts()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var onRent = await ReservedAsync(staff, NewOrder(lines: (Mini.Id, 2)));
+        var friday = await ReservedAsync(staff, NewOrder(pickupAt: Friday8, returnAt: Friday17, lines: (Mini.Id, 2)));
+        using (var tuesday = await LaterAsync(ToTuesday8))
+        {
+            onRent = await CheckedOutAsync(tuesday, onRent);
+        }
+
+        using var nine = await LaterAsync(TimeSpan.FromHours(73)); // Friday 09:00, after the next pickup.
+        Assert.Equal(
+            [(BoardConflictKind.Overdue, "EXC-0001"), (BoardConflictKind.Overdue, "EXC-0002")],
+            (await BoardAsync(nine)).Conflicts.Select(c => (c.Kind, c.AssetTag)).Order());
+
+        await SendAsync(
+            nine,
+            HttpMethod.Post,
+            $"/api/orders/{onRent.Id}/check-in",
+            new { units = new[] { new { assetId = AucklandMinis[0].Id, condition = ReturnCondition.Good } } },
+            IfMatch(onRent));
+        var board = await BoardAsync(nine);
+
+        Assert.Equal(
+            [(BoardConflictKind.Overdue, "EXC-0002"), (BoardConflictKind.LateReturn, "EXC-0001")],
+            board.Conflicts.Select(c => (c.Kind, c.AssetTag)).OrderBy(c => c.AssetTag != "EXC-0002"));
+        Assert.All(board.Conflicts, c => Assert.Equal((onRent.Id, friday.Id), (c.OrderId, c.Next?.OrderId)));
+        Assert.Equal([onRent.Number], Numbers(board.Overdue));
+
+        using var ten = await LaterAsync(TimeSpan.FromHours(1)); // EXC-0001's hour of turnaround is over.
+        var still = Assert.Single((await BoardAsync(ten)).Conflicts);
+        Assert.Equal((BoardConflictKind.Overdue, "EXC-0002"), (still.Kind, still.AssetTag));
+    }
+
+    [Fact]
     public async Task A_late_return_with_the_longest_turnaround_conflicts_until_the_week_is_over()
     {
         await Api.QueryAsync(db => db.Set<Product>().Where(p => p.Id == Mini.Id)

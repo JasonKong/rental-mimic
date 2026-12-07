@@ -308,10 +308,7 @@ internal sealed class OrderSeeder(
 
         order.ActualReturnAt = at;
         order.Status = OrderStatus.Returned;
-        OrderPricing.SetAmounts(order, OrderPricing.PriceWithSnapshot(
-            order,
-            BranchTime.AtBranch(order.ActualPickupAt!.Value, branch.TimeZoneId).DateTime,
-            BranchTime.AtBranch(at, branch.TimeZoneId).DateTime));
+        OrderPricing.PriceByReturn(order, branch.TimeZoneId, at);
         await availability.EndBookingsAsync([.. units.Select(u => u.BookingId)], at, ct);
 
         IReadOnlyList<string>? damagedTags = null;
