@@ -42,9 +42,14 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
     public async Task Every_public_endpoint_answers_without_sign_in()
     {
         await Api.CreateProductAsync(await Api.CreateCategoryAsync("Excavators", await Api.CreateCategoryAsync("Earthmoving")), "EXC-17", "Mini excavator");
+        await Api.CreateBranchAsync(await Api.CreateRegionAsync("NTH", "North"), "AKL01", "Auckland");
         using var client = CreateClient();
 
-        foreach (var path in new[] { "/api/public/categories", "/api/public/products", "/api/public/products/mini-excavator" })
+        foreach (var path in new[]
+        {
+            "/api/public/categories", "/api/public/products", "/api/public/products/mini-excavator",
+            "/api/public/branches", "/api/public/branches/auckland",
+        })
         {
             Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Get, path)).StatusCode);
         }

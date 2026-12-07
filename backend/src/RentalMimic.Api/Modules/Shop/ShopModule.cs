@@ -21,6 +21,7 @@ public static class ShopModule
             .WithTags(PublicTag)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         publicApi.MapPublicCatalogue();
+        publicApi.MapPublicBranches();
         return api;
     }
 }

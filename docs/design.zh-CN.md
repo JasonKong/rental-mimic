@@ -965,14 +965,14 @@ stateDiagram-v2
 - 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行。
 - 它的客户端由 orval 从同一个 `openapi/rental-mimic.json` 生成到 `storefront/src/api/`，只包含 `Public` 标签（从 M12 起还有 `Shop`），从不手改。
 
-| 路径 | 显示 | 渲染 |
+| 路径 | 显示 | API 读取 |
 | --- | --- | --- |
 | `/` | 顶级分类和分店 | 缓存 |
 | `/equipment` | 顶级分类及其子分类 | 缓存 |
-| `/equipment/[category]` | 一个分类里上架的产品，分页；顶级分类还列出子分类；`?q=` 搜索 | 缓存；搜索按请求渲染 |
+| `/equipment/[category]` | 一个分类里上架的产品，分页；顶级分类还列出子分类；`?q=` 搜索 | 缓存；搜索每次都重新读取 |
 | `/equipment/[category]/[product]` | 一个产品：图片、描述、规格 | 缓存 |
 | `/branches`、`/branches/[branch]` | 分店列表；一个分店的地址、电话、营业时间和未来八周的闭店日 | 缓存 |
-| `/privacy`、`/terms` | 简短的虚构页面 | 静态 |
+| `/privacy`、`/terms` | 简短的虚构页面 | 无：预渲染 |
 | `/sitemap.xml`、`/robots.txt` | 来自公开 API | 缓存 |
 
 - 产品的 URL 用它所在子分类的 slug。在别的分类下请求一个产品，会重定向（308）到它自己的 URL。
@@ -980,7 +980,8 @@ stateDiagram-v2
 
 **缓存**
 
-- 前台用 Next.js 的 `'use cache'` 缓存页面和页面背后的 API 读取，并按显示的内容打标签：`categories`、`products`、`product:{id}`、`branches` 和 `branch:{id}`。缓存条目一小时后也会过期，用来兜住没送到的通知。
+- 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products`、`product:{slug}`、`branches` 和 `branch:{slug}`。标签用 slug，因为公开响应里没有 id；slug 改变时，API 同时给出旧的和新的。缓存的读取一小时后也会过期，用来兜住没送到的通知。
+- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
 - 后台改了分类、产品或其图片、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，以共享密钥作 bearer token，前台逐个重新验证这些标签。
 - 通知经过一个 outbox。Shop 模块里的一个保存拦截器在改动的同一事务里加入 `StorefrontNotices` 行，所以失败的改动什么也不发。一个后台服务每两秒发送到期的行，前台回答 2xx 就删除，其余的稍后重试：5 秒后，然后加倍，最多到 5 分钟，最多 20 次。
 - 没有前台时（`Storefront:RevalidateUrl` 为空，测试和默认的开发环境都是这样）什么也不记录。绕过变更跟踪器保存的改动（`ExecuteUpdate`）不会记录；目录和分店的写入都不这样做。
