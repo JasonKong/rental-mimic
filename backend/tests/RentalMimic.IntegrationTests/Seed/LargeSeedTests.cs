@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -88,6 +89,17 @@ public sealed class LargeSeedTests(ApiFactory api) : ApiTest(api)
             where u == null || u.OrderLineId != b.OrderLineId || u.AssetId != b.AssetId
             select b.Id).CountAsync(Ct));
         Assert.Equal(0, stray);
+
+        // Its orders are priced from the branch's list: none is for a customer with a list of its own (M9).
+        var ownListCustomers = await Api.QueryAsync(db => db.Set<PriceList>().Where(l => l.CustomerId != null)
+            .Select(l => l.CustomerId!.Value).ToListAsync(Ct));
+        var priced = await Api.QueryAsync(db => db.Set<Order>()
+            .Where(o => o.Id > lastSeeded)
+            .Select(o => new { o.CustomerId, o.PriceListId, Lines = o.Lines.Select(l => l.PriceListId).ToList() })
+            .ToListAsync(Ct));
+        Assert.Equal(2, ownListCustomers.Count);
+        Assert.DoesNotContain(priced, o => ownListCustomers.Contains(o.CustomerId));
+        Assert.All(priced, o => Assert.All(o.Lines, list => Assert.Equal(o.PriceListId, list)));
     }
 
     [Fact]

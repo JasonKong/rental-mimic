@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo) and M8 (transfers and partial returns) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md) and [M8](reports/M8.md). M7 (performance and upkeep) and M9 (pricing extensions) are in progress.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo), M8 (transfers and partial returns) and M9 (pricing extensions) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md), [M8](reports/M8.md) and [M9](reports/M9.md). M7 (performance and upkeep) is in progress, and M10 (users and real time) is next.
 
 ## Overview
 
@@ -836,7 +836,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 **API**
 
 - `ProductRates` gains `weekendRate` and `longTermRate`, both optional amount strings; `PUT /api/price-lists/{id}/rates` takes them.
-- `POST /api/price-lists` takes `customerId` instead of `regionId` for a customer's list. `GET /api/price-lists?customerId=` lists one customer's lists; without it, the customer lists come after the regional ones, by customer name, newest version first. A list's summary and page carry its customer.
+- `POST /api/price-lists` takes `customerId` instead of `regionId` for a customer's list. `GET /api/price-lists?customerId=` lists one customer's lists; without it, the customer lists come after the regional ones, by customer name, then currency, newest version first. A list's summary and page carry its customer.
 - Each quote and order line gains `priceList` (the list it was priced from) and `rate` (`standard`, `weekend` or `longTerm`). `ChargeUnit` gains `Weekend` and `LongTermMonth`.
 
 **UI**
@@ -852,7 +852,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 - Integration: the choice of list per line (customer, region, default), currencies, `ValidFrom` boundaries, a newer customer version without a product, the discount rule, the snapshot on orders, and the authorization of customer lists; the new rates through the price list API and their check constraint.
 - Frontend: the editor's new columns, the customer's lists, and the quote's working with the rate and list per line.
 
-**Seed**: weekend rates of two day rates for products under 300 a day, and long-term rates of ten day rates for products from 100 a day, in every list. Two account customers get an NZD list from 1 January 2026: one with a discount, for a dozen products at 10 % below the default list, and one without, for eight products at 15 % below. Customer lists are matched by customer and start date.
+**Seed**: weekend rates of two day rates for products under 300 a day, and long-term rates of ten day rates for products from 100 a day, in every list; North's lists adjust them with the other rates. Two account customers get an NZD list from 1 January 2026, each named after its customer. The first active account customer with a discount, Totara Earthworks Ltd at 20 %, gets the eight excavators and the first four loaders at 10 % below the default list. The first without one, Basalt Civil Ltd, gets the eight boom lifts at 15 % below. A customer's list is added only for an active account customer, and is matched by customer and start date. `seed-large` leaves out customers with a list of their own, because it prices each product's orders from one quote, from the branch's list.
 
 **Exit criteria**: every rule above has a test that names it; the property tests run in CI with the new generators; the quote calculator shows the same numbers as the API; CI is green.
 

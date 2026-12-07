@@ -2,7 +2,7 @@
 
 更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）和 M8（调拨与部分归还）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md) 和 [M8](reports/M8.zh-CN.md) 的交付报告。M7（性能与维护）和 M9（价格扩展）正在进行。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M8（调拨与部分归还）和 M9（价格扩展）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M8](reports/M8.zh-CN.md) 和 [M9](reports/M9.zh-CN.md) 的交付报告。M7（性能与维护）正在进行，接下来是 M10（用户与实时）。
 
 ## 概述
 
@@ -836,7 +836,7 @@ stateDiagram-v2
 **API**
 
 - `ProductRates` 增加 `weekendRate` 和 `longTermRate`，都是可选的金额字符串；`PUT /api/price-lists/{id}/rates` 接受它们。
-- 为客户开价格表时，`POST /api/price-lists` 用 `customerId` 代替 `regionId`。`GET /api/price-lists?customerId=` 列出一个客户的价格表；不带它时，客户价格表排在区域价格表之后，按客户名称排序，最新版本在前。价格表的摘要和页面带上它的客户。
+- 为客户开价格表时，`POST /api/price-lists` 用 `customerId` 代替 `regionId`。`GET /api/price-lists?customerId=` 列出一个客户的价格表；不带它时，客户价格表排在区域价格表之后，按客户名称、再按币种排序，最新版本在前。价格表的摘要和页面带上它的客户。
 - 报价和订单的每一行增加 `priceList`（计价所用的价格表）和 `rate`（`standard`、`weekend` 或 `longTerm`）。`ChargeUnit` 增加 `Weekend` 和 `LongTermMonth`。
 
 **界面**
@@ -852,7 +852,7 @@ stateDiagram-v2
 - 集成：每一行价格表的选择（客户、区域、默认），货币，`ValidFrom` 边界，客户的新版本缺少某产品，折扣规则，订单上的快照，客户价格表的授权；通过价格表 API 读写新租金标准及其检查约束。
 - 前端：编辑器的新列，客户的价格表，以及报价中每一行的价格和价格表的计算过程。
 
-**种子数据**：在每张价格表里，日租低于 300 的产品有两天日租的周末价，日租 100 及以上的产品有十天日租的长租价。两个账户客户各得到一张从 2026 年 1 月 1 日起的 NZD 价格表：一个有折扣，为十二个产品定价，比默认价格表低 10%；一个没有折扣，为八个产品定价，低 15%。客户价格表按客户和开始日期匹配。
+**种子数据**：在每张价格表里，日租低于 300 的产品有两天日租的周末价，日租 100 及以上的产品有十天日租的长租价；北部的价格表随其他价格一起调整它们。两个账户客户各得到一张从 2026 年 1 月 1 日起的 NZD 价格表，以客户命名。第一个有折扣的有效账户客户 Totara Earthworks Ltd（20%）得到八种挖掘机和前四种装载机，比默认价格表低 10%；第一个没有折扣的 Basalt Civil Ltd 得到八种臂式升降机，低 15%。客户价格表只为有效的账户客户添加，按客户和开始日期匹配。`seed-large` 不使用有自己价格表的客户，因为它用一份报价、按分店的价格表为每个产品的订单定价。
 
 **退出标准**：上面每条规则都有一个点名它的测试；属性测试用新的生成器在 CI 中运行；报价计算器显示的数字与 API 一致；CI 通过。
 
