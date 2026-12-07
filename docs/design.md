@@ -370,7 +370,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
 5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time, and an order's booking ends at the actual return when it is checked in, whenever that is.
 6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold, an order or a maintenance block starts no earlier than the current minute and no more than 365 days ahead, and covers at most 365 days.
-7. Allocation picks free assets in asset-tag order, after any the caller prefers: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts.
+7. Allocation picks the free assets the caller prefers first: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts. It takes the rest by best fit, the unit whose free stretch around the period is shortest first, as the M8 section describes; before M8 it took them in asset-tag order.
 8. A hold lasts 15 minutes and can be released early.
 
 **Allocation under concurrency**
