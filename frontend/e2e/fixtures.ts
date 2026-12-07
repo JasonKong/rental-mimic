@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 
 /** When the e2e container's clock starts (compose.e2e.yaml); the browser's starts there too. */
 export const start = new Date('2027-03-02T09:00:00+13:00');
@@ -46,6 +46,19 @@ export const test = base.extend<{ signIn: (email: string) => Promise<void> }>({
 export async function signInApi(request: APIRequestContext, email: string) {
   const response = await request.post('/api/auth/login', { data: { email, password: password() } });
   expect(response.status()).toBe(200);
+}
+
+/**
+ * Checks that a notification says this and closes it, as a user would: the notifications stack
+ * over the page's buttons, and stay while the pointer is on them.
+ */
+export async function closeNotice(page: Page, text: string | RegExp): Promise<string> {
+  const notice = page.getByRole('alert').filter({ hasText: text });
+  await expect(notice).toBeVisible();
+  const said = await notice.innerText();
+  await notice.getByRole('button', { name: 'Close' }).click();
+  await expect(notice).toBeHidden();
+  return said;
 }
 
 export { expect };

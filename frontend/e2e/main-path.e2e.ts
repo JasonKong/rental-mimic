@@ -1,21 +1,7 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { closeNotice, expect, test } from './fixtures';
 
 const pickup = '2027-03-02T10:00';
 const returnAt = '2027-03-04T16:00';
-
-/**
- * Checks that a notification says this and closes it, as a user would: the notifications stack
- * over the order's buttons, and stay while the pointer is on them.
- */
-async function closeNotice(page: Page, text: string | RegExp): Promise<string> {
-  const notice = page.getByRole('alert').filter({ hasText: text });
-  await expect(notice).toBeVisible();
-  const said = await notice.innerText();
-  await notice.getByRole('button', { name: 'Close' }).click();
-  await expect(notice).toBeHidden();
-  return said;
-}
 
 test('staff take an order from finding equipment to closing it', async ({ page, signIn }) => {
   await signIn('akl.staff@example.test');

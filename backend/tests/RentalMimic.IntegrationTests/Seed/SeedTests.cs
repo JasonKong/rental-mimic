@@ -35,7 +35,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
                 MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4, PriceRates: 60 + 60 + 60 + 58,
-                Orders: 7 * OrderSeedData.Orders.Count),
+                Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 12), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));

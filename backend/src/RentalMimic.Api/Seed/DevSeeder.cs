@@ -25,11 +25,12 @@ public sealed record SeedResult(
     int Customers,
     int PriceLists,
     int PriceRates,
-    int Orders)
+    int Orders,
+    int Transfers)
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders == 0;
+        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders + Transfers == 0;
 }
 
 /// <summary>
@@ -50,6 +51,7 @@ public sealed class DevSeeder(
     IPricingService pricing,
     IAvailabilityService availability,
     IBranchCalendar calendar,
+    IAssetMoves moves,
     TimeProvider time)
 {
     public Task<SeedResult> SeedAsync(string password, CancellationToken ct = default) =>
@@ -101,6 +103,7 @@ public sealed class DevSeeder(
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
         var orders = await new OrderSeeder(db, pricing, availability, calendar, time).AddMissingAsync(adminId, ct);
+        var transfers = await new TransferSeeder(db, availability, moves, calendar, time).AddMissingAsync(adminId, ct);
 
         return new SeedResult(
             newRegions.Count,
@@ -116,7 +119,8 @@ public sealed class DevSeeder(
             customers,
             priceLists,
             priceRates,
-            orders);
+            orders,
+            transfers);
     }
 
     private async Task<int> AddMissingCustomersAsync(CancellationToken ct)

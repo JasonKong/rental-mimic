@@ -60,12 +60,21 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
 
             Assert.Equal((DateOnly.FromDateTime(Local(order.PickupAt)), DateOnly.FromDateTime(Local(order.ReturnAt))), (order.PickupDate, order.ReturnDate));
 
-            // The amounts are what the snapshot gives for the period charged: the actual one once returned.
-            var charged = order.ActualReturnAt is { } back ? (Local(order.ActualPickupAt!.Value), Local(back)) : (Local(order.PickupAt), Local(order.ReturnAt));
+            // The amounts are what the snapshot gives for the period charged: once a unit is back
+            // (M8), each unit from the actual pickup to its own return, and the planned return for
+            // those still out; before, the planned period.
+            var anyBack = order.Lines.Any(l => l.Assets.Any(u => u.ReturnedAt is not null));
+            var charged = anyBack ? (Local(order.ActualPickupAt!.Value), Local(order.ActualReturnAt ?? order.ReturnAt)) : (Local(order.PickupAt), Local(order.ReturnAt));
             var priced = PriceCalculator.Calculate(new PricingInput(
                 charged.Item1,
                 charged.Item2,
-                [.. order.Lines.Select(l => new PricingLine(l.ProductId, l.Quantity, JsonSerializer.Deserialize<ProductRateCard>(l.RatesSnapshot, JsonSerializerOptions.Web)!))],
+                [
+                    .. order.Lines.Select(l => new PricingLine(
+                        l.ProductId,
+                        l.Quantity,
+                        JsonSerializer.Deserialize<ProductRateCard>(l.RatesSnapshot, JsonSerializerOptions.Web)!,
+                        anyBack ? [.. l.Assets.GroupBy(u => u.ReturnedAt ?? order.ReturnAt).Select(g => new PricingPart(g.Count(), Local(g.Key)))] : null)),
+                ],
                 order.DiscountPercent,
                 order.TaxRate));
             Assert.Equal((priced.Gross, priced.Discount, priced.Subtotal, priced.Tax, priced.Total), (order.Gross, order.Discount, order.Subtotal, order.Tax, order.Total));
@@ -106,6 +115,11 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
             {
                 Assert.True(order.ActualReturnAt < now);
                 Assert.All(units, u => Assert.Equal((order.ActualReturnAt, order.ActualReturnAt!.Value), (u.ReturnedAt, bookings[u.BookingId].EndAt)));
+            }
+            else
+            {
+                // A unit back on an order on rent (M8): its booking ended at its return; the others run to the planned return.
+                Assert.All(units, u => Assert.Equal(u.ReturnedAt ?? order.ReturnAt, bookings[u.BookingId].EndAt));
             }
         }
 

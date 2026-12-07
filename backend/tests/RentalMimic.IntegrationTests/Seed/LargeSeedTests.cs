@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
 
@@ -86,6 +88,49 @@ public sealed class LargeSeedTests(ApiFactory api) : ApiTest(api)
             where u == null || u.OrderLineId != b.OrderLineId || u.AssetId != b.AssetId
             select b.Id).CountAsync(Ct));
         Assert.Equal(0, stray);
+    }
+
+    [Fact]
+    public async Task Some_assets_arrived_by_a_transfer_before_their_first_booking_and_some_leave_after_their_last()
+    {
+        var (result, _) = await FillAsync();
+        var now = Api.Time.GetUtcNow();
+        var units = await Api.QueryAsync(db => (
+            from t in db.Set<Transfer>()
+            join u in db.Set<TransferAsset>() on t.Id equals u.TransferId
+            join b in db.Set<Booking>() on u.BookingId equals b.Id
+            join a in db.Set<Asset>() on u.AssetId equals a.Id
+            select new
+            {
+                t.Number, t.Status, t.FromBranchId, t.ToBranchId, t.DispatchAt, t.ReceivedAt,
+                a.BranchId, u.AssetId, b.Kind, BookingStatus = b.Status, b.StartAt, b.BlockedUntil, b.Note,
+            }).ToListAsync(Ct));
+        var others = await Api.QueryAsync(db => db.Set<Booking>()
+            .Where(b => b.Status == BookingStatus.Active && b.Kind != BookingKind.Transfer)
+            .GroupBy(b => b.AssetId)
+            .Select(g => new { AssetId = g.Key, First = g.Min(b => b.StartAt), Last = g.Max(b => b.BlockedUntil) })
+            .ToDictionaryAsync(g => g.AssetId, Ct));
+
+        // The development seed's transfers are within days of now; the large seed's before or after its window.
+        var arrived = units.Where(u => u.DispatchAt < now.AddDays(-LargeSeeder.DaysBack)).ToList();
+        var leaving = units.Where(u => u.DispatchAt > now.AddDays(LargeSeeder.DaysAhead)).ToList();
+
+        Assert.InRange(result.ReceivedTransfers, result.Assets / 40, result.Assets / 10);
+        Assert.InRange(result.RequestedTransfers, 0, result.Assets / 25);
+        Assert.Equal((result.ReceivedTransfers, result.RequestedTransfers), (arrived.Count, leaving.Count));
+        Assert.All(arrived, u =>
+        {
+            Assert.Equal((TransferStatus.Received, u.ToBranchId, BookingKind.Transfer, BookingStatus.Active), (u.Status, u.BranchId, u.Kind, u.BookingStatus));
+            Assert.Equal(u.ReceivedAt, u.BlockedUntil);
+            Assert.True(!others.TryGetValue(u.AssetId, out var booked) || booked.First >= u.BlockedUntil, $"{u.Number} arrived after a booking");
+            Assert.Equal($"{u.Number} to", u.Note?[..(u.Number.Length + 3)]);
+        });
+        Assert.All(leaving, u =>
+        {
+            Assert.Equal((TransferStatus.Requested, u.FromBranchId, BookingStatus.Active), (u.Status, u.BranchId, u.BookingStatus));
+            Assert.Equal((u.DispatchAt, TransferBookings.OpenEnd), (u.StartAt, u.BlockedUntil));
+            Assert.True(!others.TryGetValue(u.AssetId, out var booked) || booked.Last <= u.StartAt, $"{u.Number} leaves before a booking ends");
+        });
     }
 
     [Fact]

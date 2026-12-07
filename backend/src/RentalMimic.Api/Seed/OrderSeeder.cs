@@ -177,6 +177,11 @@ internal sealed class OrderSeeder(
             CheckOut(order, at, by, await TagsAsync(order, ct));
         }
 
+        if (seed.Stage == SeedOrderStage.OnRent && seed.UnitsBack > 0 && Earlier(at.AddDays(1), now.AddHours(-1)) is var back && back > at)
+        {
+            await CheckInAsync(order, branch, back, by, null, ct, seed.UnitsBack);
+        }
+
         if (seed.Stage is SeedOrderStage.Returned or SeedOrderStage.Closed)
         {
             var late = order.ReturnAt.AddDays(1);
@@ -282,13 +287,17 @@ internal sealed class OrderSeeder(
     }
 
     /// <summary>
-    /// As check-in does: prices the actual period with the snapshot and ends the bookings. With a
-    /// note, the first unit that has nothing else booked comes back damaged, so its repair
-    /// strands no booking.
+    /// As check-in does: takes back the first <paramref name="count"/> units still out, or all of
+    /// them, prices each unit to its own return with the snapshot and ends their bookings; the
+    /// order is returned with its last units. With a note, the first unit that has nothing else
+    /// booked comes back damaged, so its repair strands no booking.
     /// </summary>
-    private async Task CheckInAsync(Order order, BranchInfo branch, DateTimeOffset at, int by, string? damageNote, CancellationToken ct)
+    private async Task CheckInAsync(
+        Order order, BranchInfo branch, DateTimeOffset at, int by, string? damageNote, CancellationToken ct, int? count = null)
     {
-        var units = order.Lines.OrderBy(l => l.Id).SelectMany(l => l.Assets).ToList();
+        var stillOut = order.Lines.OrderBy(l => l.Id).SelectMany(l => l.Assets).Where(u => u.ReturnedAt is null).ToList();
+        var units = count is { } n ? stillOut.Take(n).ToList() : stillOut;
+        var to = units.Count < stillOut.Count ? OrderStatus.OnRent : OrderStatus.Returned;
         OrderLineAsset? damaged = null;
         foreach (var unit in damageNote is null ? [] : units)
         {
@@ -306,8 +315,12 @@ internal sealed class OrderSeeder(
             unit.ReturnNote = unit == damaged ? damageNote : null;
         }
 
-        order.ActualReturnAt = at;
-        order.Status = OrderStatus.Returned;
+        if (to == OrderStatus.Returned)
+        {
+            order.ActualReturnAt = at;
+        }
+
+        order.Status = to;
         OrderPricing.PriceByReturn(order, branch.TimeZoneId, at);
         await availability.EndBookingsAsync([.. units.Select(u => u.BookingId)], at, ct);
 
@@ -328,8 +341,10 @@ internal sealed class OrderSeeder(
             damagedTags = [asset.AssetTag];
         }
 
+        var ids = units.Select(u => u.AssetId).ToList();
+        var tags = (await db.Assets().Where(a => ids.Contains(a.Id)).Select(a => a.AssetTag).ToListAsync(ct)).Order(StringComparer.Ordinal).ToList();
         order.Events.Add(OrderEndpoints.Event(
-            OrderEventType.CheckedIn, OrderStatus.OnRent, OrderStatus.Returned, at, by, new(Total: OrderPricing.TotalOf(order), Damaged: damagedTags)));
+            OrderEventType.CheckedIn, OrderStatus.OnRent, to, at, by, new(Total: OrderPricing.TotalOf(order), Units: tags, Damaged: damagedTags)));
     }
 
     private static void Cancel(Order order, OrderStatus from, DateTimeOffset at, int by, string? reason)
