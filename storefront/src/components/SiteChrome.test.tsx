@@ -1,6 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
+import { vi } from 'vitest';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+vi.mock('@/api/endpoints', () => ({
+  getShopMe: vi.fn(async () => ({ status: 401, headers: new Headers(), data: {} })),
+}));
 
 describe('SiteHeader', () => {
   it('links the brand home and lists the main pages', () => {
@@ -15,6 +21,16 @@ describe('SiteHeader', () => {
     expect(within(nav).getByRole('link', { name: 'Branches' })).toHaveAttribute(
       'href',
       '/branches',
+    );
+  });
+
+  it('offers to sign in until the browser finds a signed-in customer', async () => {
+    render(<SiteHeader />);
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(await within(nav).findByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/account/sign-in',
     );
   });
 

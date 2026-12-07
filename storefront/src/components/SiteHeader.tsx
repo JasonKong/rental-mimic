@@ -1,11 +1,12 @@
 import Link from 'next/link';
+import { AccountLink } from './account/AccountLink';
 
 const links = [
   { href: '/equipment', label: 'Equipment' },
   { href: '/branches', label: 'Branches' },
 ];
 
-/** The brand, the main navigation, and a link that skips past them for keyboard users. */
+/** The brand, the main navigation with the account link (M12), and a link that skips past them for keyboard users. */
 export function SiteHeader() {
   return (
     <header className="border-b border-brand-100 bg-white">
@@ -28,6 +29,9 @@ export function SiteHeader() {
                 </Link>
               </li>
             ))}
+            <li>
+              <AccountLink />
+            </li>
           </ul>
         </nav>
       </div>

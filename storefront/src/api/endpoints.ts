@@ -6,6 +6,9 @@
  * OpenAPI spec version: v1
  */
 import type {
+  ChangeShopPasswordRequest,
+  CloseShopAccountRequest,
+  HttpValidationProblemDetails,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   ProblemDetails,
@@ -13,9 +16,52 @@ import type {
   PublicBranchSummary,
   PublicCategory,
   PublicProduct,
+  ShopConfirmRequest,
+  ShopForgotRequest,
+  ShopLoginRequest,
+  ShopMeResponse,
+  ShopRegisterRequest,
+  ShopResendRequest,
+  ShopResetRequest,
+  UpdateShopMeRequest,
 } from './model';
 
 import { apiFetch } from '../lib/apiFetch';
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit['headers']
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit['headers'],
+    Record<string, unknown>
+  >;
+};
 
 export type listPublicCategoriesResponse200 = {
   data: PublicCategory[];
@@ -247,5 +293,476 @@ export const getPublicBranch = async (
   return apiFetch<getPublicBranchResponse>(getGetPublicBranchUrl(slug), {
     ...options,
     method: 'GET',
+  });
+};
+
+export type shopRegisterResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type shopRegisterResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopRegisterResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopRegisterResponseSuccess = shopRegisterResponse202 & {
+  headers: Headers;
+};
+export type shopRegisterResponseError = (shopRegisterResponse400 | shopRegisterResponse429) & {
+  headers: Headers;
+};
+
+export type shopRegisterResponse = shopRegisterResponseSuccess | shopRegisterResponseError;
+
+export const getShopRegisterUrl = () => {
+  return `/api/shop/auth/register`;
+};
+
+export const shopRegister = async (
+  shopRegisterRequest: ShopRegisterRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopRegisterResponse> => {
+  return apiFetch<shopRegisterResponse>(getShopRegisterUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopRegisterRequest),
+  });
+};
+
+export type shopConfirmEmailResponse200 = {
+  data: ShopMeResponse;
+  status: 200;
+};
+
+export type shopConfirmEmailResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopConfirmEmailResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopConfirmEmailResponseSuccess = shopConfirmEmailResponse200 & {
+  headers: Headers;
+};
+export type shopConfirmEmailResponseError = (
+  shopConfirmEmailResponse400 | shopConfirmEmailResponse429
+) & {
+  headers: Headers;
+};
+
+export type shopConfirmEmailResponse =
+  shopConfirmEmailResponseSuccess | shopConfirmEmailResponseError;
+
+export const getShopConfirmEmailUrl = () => {
+  return `/api/shop/auth/confirm`;
+};
+
+export const shopConfirmEmail = async (
+  shopConfirmRequest: ShopConfirmRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopConfirmEmailResponse> => {
+  return apiFetch<shopConfirmEmailResponse>(getShopConfirmEmailUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopConfirmRequest),
+  });
+};
+
+export type shopResendConfirmationResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type shopResendConfirmationResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopResendConfirmationResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopResendConfirmationResponseSuccess = shopResendConfirmationResponse202 & {
+  headers: Headers;
+};
+export type shopResendConfirmationResponseError = (
+  shopResendConfirmationResponse400 | shopResendConfirmationResponse429
+) & {
+  headers: Headers;
+};
+
+export type shopResendConfirmationResponse =
+  shopResendConfirmationResponseSuccess | shopResendConfirmationResponseError;
+
+export const getShopResendConfirmationUrl = () => {
+  return `/api/shop/auth/confirm/resend`;
+};
+
+export const shopResendConfirmation = async (
+  shopResendRequest: ShopResendRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopResendConfirmationResponse> => {
+  return apiFetch<shopResendConfirmationResponse>(getShopResendConfirmationUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopResendRequest),
+  });
+};
+
+export type shopForgotPasswordResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type shopForgotPasswordResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopForgotPasswordResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopForgotPasswordResponseSuccess = shopForgotPasswordResponse202 & {
+  headers: Headers;
+};
+export type shopForgotPasswordResponseError = (
+  shopForgotPasswordResponse400 | shopForgotPasswordResponse429
+) & {
+  headers: Headers;
+};
+
+export type shopForgotPasswordResponse =
+  shopForgotPasswordResponseSuccess | shopForgotPasswordResponseError;
+
+export const getShopForgotPasswordUrl = () => {
+  return `/api/shop/auth/forgot`;
+};
+
+export const shopForgotPassword = async (
+  shopForgotRequest: ShopForgotRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopForgotPasswordResponse> => {
+  return apiFetch<shopForgotPasswordResponse>(getShopForgotPasswordUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopForgotRequest),
+  });
+};
+
+export type shopResetPasswordResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type shopResetPasswordResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopResetPasswordResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopResetPasswordResponseSuccess = shopResetPasswordResponse204 & {
+  headers: Headers;
+};
+export type shopResetPasswordResponseError = (
+  shopResetPasswordResponse400 | shopResetPasswordResponse429
+) & {
+  headers: Headers;
+};
+
+export type shopResetPasswordResponse =
+  shopResetPasswordResponseSuccess | shopResetPasswordResponseError;
+
+export const getShopResetPasswordUrl = () => {
+  return `/api/shop/auth/reset`;
+};
+
+export const shopResetPassword = async (
+  shopResetRequest: ShopResetRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopResetPasswordResponse> => {
+  return apiFetch<shopResetPasswordResponse>(getShopResetPasswordUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopResetRequest),
+  });
+};
+
+export type shopLoginResponse200 = {
+  data: ShopMeResponse;
+  status: 200;
+};
+
+export type shopLoginResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type shopLoginResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type shopLoginResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type shopLoginResponseSuccess = shopLoginResponse200 & {
+  headers: Headers;
+};
+export type shopLoginResponseError = (
+  shopLoginResponse400 | shopLoginResponse401 | shopLoginResponse429
+) & {
+  headers: Headers;
+};
+
+export type shopLoginResponse = shopLoginResponseSuccess | shopLoginResponseError;
+
+export const getShopLoginUrl = () => {
+  return `/api/shop/auth/login`;
+};
+
+export const shopLogin = async (
+  shopLoginRequest: ShopLoginRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopLoginResponse> => {
+  return apiFetch<shopLoginResponse>(getShopLoginUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shopLoginRequest),
+  });
+};
+
+export type shopLogoutResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type shopLogoutResponseSuccess = shopLogoutResponse204 & {
+  headers: Headers;
+};
+export type shopLogoutResponse = shopLogoutResponseSuccess;
+
+export const getShopLogoutUrl = () => {
+  return `/api/shop/auth/logout`;
+};
+
+export const shopLogout = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<shopLogoutResponse> => {
+  return apiFetch<shopLogoutResponse>(getShopLogoutUrl(), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export type getShopMeResponse200 = {
+  data: ShopMeResponse;
+  status: 200;
+};
+
+export type getShopMeResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopMeResponseSuccess = getShopMeResponse200 & {
+  headers: Headers;
+};
+export type getShopMeResponseError = getShopMeResponse401 & {
+  headers: Headers;
+};
+
+export type getShopMeResponse = getShopMeResponseSuccess | getShopMeResponseError;
+
+export const getGetShopMeUrl = () => {
+  return `/api/shop/me`;
+};
+
+export const getShopMe = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopMeResponse> => {
+  return apiFetch<getShopMeResponse>(getGetShopMeUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type updateShopMeResponse200 = {
+  data: ShopMeResponse;
+  status: 200;
+};
+
+export type updateShopMeResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type updateShopMeResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type updateShopMeResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type updateShopMeResponse412 = {
+  data: ProblemDetails;
+  status: 412;
+};
+
+export type updateShopMeResponse428 = {
+  data: ProblemDetails;
+  status: 428;
+};
+
+export type updateShopMeResponseSuccess = updateShopMeResponse200 & {
+  headers: Headers;
+};
+export type updateShopMeResponseError = (
+  | updateShopMeResponse400
+  | updateShopMeResponse401
+  | updateShopMeResponse403
+  | updateShopMeResponse412
+  | updateShopMeResponse428
+) & {
+  headers: Headers;
+};
+
+export type updateShopMeResponse = updateShopMeResponseSuccess | updateShopMeResponseError;
+
+export const getUpdateShopMeUrl = () => {
+  return `/api/shop/me`;
+};
+
+export const updateShopMe = async (
+  updateShopMeRequest: UpdateShopMeRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<updateShopMeResponse> => {
+  return apiFetch<updateShopMeResponse>(getUpdateShopMeUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateShopMeRequest),
+  });
+};
+
+export type changeShopPasswordResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type changeShopPasswordResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type changeShopPasswordResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type changeShopPasswordResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type changeShopPasswordResponseSuccess = changeShopPasswordResponse204 & {
+  headers: Headers;
+};
+export type changeShopPasswordResponseError = (
+  changeShopPasswordResponse400 | changeShopPasswordResponse401 | changeShopPasswordResponse429
+) & {
+  headers: Headers;
+};
+
+export type changeShopPasswordResponse =
+  changeShopPasswordResponseSuccess | changeShopPasswordResponseError;
+
+export const getChangeShopPasswordUrl = () => {
+  return `/api/shop/me/password`;
+};
+
+export const changeShopPassword = async (
+  changeShopPasswordRequest: ChangeShopPasswordRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<changeShopPasswordResponse> => {
+  return apiFetch<changeShopPasswordResponse>(getChangeShopPasswordUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeShopPasswordRequest),
+  });
+};
+
+export type closeShopAccountResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type closeShopAccountResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type closeShopAccountResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type closeShopAccountResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type closeShopAccountResponseSuccess = closeShopAccountResponse204 & {
+  headers: Headers;
+};
+export type closeShopAccountResponseError = (
+  closeShopAccountResponse400 | closeShopAccountResponse401 | closeShopAccountResponse429
+) & {
+  headers: Headers;
+};
+
+export type closeShopAccountResponse =
+  closeShopAccountResponseSuccess | closeShopAccountResponseError;
+
+export const getCloseShopAccountUrl = () => {
+  return `/api/shop/me/close`;
+};
+
+export const closeShopAccount = async (
+  closeShopAccountRequest: CloseShopAccountRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<closeShopAccountResponse> => {
+  return apiFetch<closeShopAccountResponse>(getCloseShopAccountUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(closeShopAccountRequest),
   });
 };
