@@ -34,8 +34,11 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
             .ToList();
 
         Assert.Equal(
-            ["/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health", "/api/shop/auth/login", "/api/shop/auth/logout",
-             "/api/shop/auth/register"],
+            [
+                "/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health",
+                "/api/shop/auth/confirm", "/api/shop/auth/confirm/resend", "/api/shop/auth/login", "/api/shop/auth/logout",
+                "/api/shop/auth/register",
+            ],
             anonymous);
     }
 
