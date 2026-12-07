@@ -70,7 +70,7 @@ public sealed class SeedDataTests
     }
 
     [Fact]
-    public void Users_are_one_admin_a_manager_per_region_and_staff_per_branch()
+    public void Users_are_one_admin_a_manager_per_region_and_staff_at_every_branch()
     {
         Assert.All(SeedData.Users, u => Assert.EndsWith("@example.test", u.Email, StringComparison.Ordinal));
         Assert.Equal(SeedData.Users.Count, SeedData.Users.Select(u => u.Email).Distinct().Count());
@@ -83,8 +83,20 @@ public sealed class SeedDataTests
         Assert.All(managers, m => Assert.Null(m.BranchCode));
 
         var staff = SeedData.Users.Where(u => u.Role == UserRole.Staff).ToList();
-        Assert.Equal(SeedData.Branches.Select(b => b.Code).Order(), staff.Select(s => s.BranchCode!).Order());
+        Assert.Equal(SeedData.Branches.Select(b => b.Code).Order(), staff.Select(s => s.BranchCode!).Distinct().Order());
         Assert.All(staff, s => Assert.Null(s.RegionCode));
+    }
+
+    [Fact]
+    public void Auckland_also_has_a_shift_lead_with_a_fixed_key_and_a_staff_member_who_has_left()
+    {
+        var auckland = SeedData.Users.Where(u => u.BranchCode == "AKL01").Select(u => u.Email).Order();
+
+        Assert.Equal(["akl.former@example.test", "akl.lead@example.test", "akl.staff@example.test"], auckland);
+        Assert.Equal([SeedData.FormerStaffEmail], SeedData.Users.Where(u => !u.IsActive).Select(u => u.Email));
+        Assert.Equal([SeedData.ShiftLeadEmail], SeedData.Users.Where(u => u.AuthenticatorKey is not null).Select(u => u.Email));
+        // Base32, as Identity keeps authenticator keys and apps take them: 20 bytes, 32 characters.
+        Assert.Matches("^[A-Z2-7]{32}$", SeedData.ShiftLeadAuthenticatorKey);
     }
 
     private static void AssertValid<T>(IValidator<T> validator, T value)
