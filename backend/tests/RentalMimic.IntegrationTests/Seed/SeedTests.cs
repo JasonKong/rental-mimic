@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             new SeedResult(
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
-                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4, PriceRates: 60 + 60 + 60 + 58,
+                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
                 Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count),
             result);
         var counts = await CountsAsync();
@@ -89,13 +90,72 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(2, customers.Count(c => !c.IsActive));
 
         var lists = await Api.QueryAsync(db => db.Set<PriceList>().Include(l => l.Region).Include(l => l.Rates)
-            .OrderBy(l => l.Id).ToListAsync(Ct));
+            .Where(l => l.CustomerId == null).OrderBy(l => l.Id).ToListAsync(Ct));
         Assert.Equal(
             [("Default 2026", null, Currency.NZD, 60), ("Australia 2026", "AUS", Currency.AUD, 60), ("North 2026", "NTH", Currency.NZD, 60), ("North from July 2027", "NTH", Currency.NZD, 58)],
             lists.Select(l => (l.Name, l.Region?.Code, l.Currency, l.Rates.Count)));
         var mini = await Api.QueryAsync(db => db.Set<Product>().Where(p => p.Sku == "EXC-17").Select(p => p.Id).SingleAsync(Ct));
         var northRate = lists[2].Rates.Single(r => r.ProductId == mini);
         Assert.Equal((168m, 672m, 2016m), (northRate.DayRate, northRate.WeekRate, northRate.MonthRate));
+    }
+
+    /// <summary>
+    /// Every list has a weekend at two days for products under 300 a day, and a long-term rate of
+    /// ten days for products from 100 a day (M9); North's lists adjust them with the others.
+    /// </summary>
+    [Theory]
+    [InlineData("Default 2026", "EXC-17", "160", "320", "1600")]
+    [InlineData("Default 2026", "GNP-2", "60", "120", null)]
+    [InlineData("Default 2026", "EXC-300", "573", null, "5730")]
+    [InlineData("Australia 2026", "EXC-17", "152", "304", "1520")]
+    [InlineData("North 2026", "EXC-17", "168", "336", "1680")]
+    public async Task Seeded_lists_have_weekend_and_long_term_rates(string list, string sku, string day, string? weekend, string? longTerm)
+    {
+        await SeedAsync();
+
+        var rates = await RatesAsync();
+
+        var rate = rates.Single(r => r.List == list && r.Sku == sku).Rate;
+        Assert.Equal((Amount(day), Amount(weekend), Amount(longTerm)), (rate.DayRate, rate.WeekendRate, rate.LongTermRate));
+        Assert.All(
+            rates.Where(r => r.List == "Default 2026").Select(r => r.Rate),
+            r => Assert.Equal((r.DayRate < 300, r.DayRate >= 100), (r.WeekendRate == r.DayRate * 2, r.LongTermRate == r.DayRate * 10)));
+
+        static decimal? Amount(string? value) => value is null ? null : decimal.Parse(value, CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public async Task Seeding_an_empty_database_adds_two_customers_own_lists()
+    {
+        await SeedAsync();
+
+        var lists = await Api.QueryAsync(db => db.Set<PriceList>().Include(l => l.Customer)
+            .Where(l => l.CustomerId != null).OrderBy(l => l.Id).ToListAsync(Ct));
+        Assert.Equal(
+            [
+                ("Totara Earthworks Ltd 2026", "Totara Earthworks Ltd", 20m, Currency.NZD, new DateOnly(2026, 1, 1)),
+                ("Basalt Civil Ltd 2026", "Basalt Civil Ltd", 0m, Currency.NZD, new DateOnly(2026, 1, 1)),
+            ],
+            lists.Select(l => (l.Name, l.Customer!.Name, l.Customer.DiscountPercent, l.Currency, l.ValidFrom)));
+        var rates = await RatesAsync();
+        Assert.Equal(
+            ["CTL-26", "EXC-130", "EXC-17", "EXC-200", "EXC-27", "EXC-300", "EXC-35", "EXC-55", "EXC-80", "SSL-18", "SSL-28", "SSL-35"],
+            rates.Where(r => r.List == lists[0].Name).Select(r => r.Sku).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["KBL-12", "KBL-16", "KBL-20", "TBL-18", "TBL-26", "TBL-40", "TRB-12", "TRB-15"],
+            rates.Where(r => r.List == lists[1].Name).Select(r => r.Sku).Order(StringComparer.Ordinal));
+
+        // 10 % and 15 % below the default list, every rate, to the cent.
+        var defaults = rates.Where(r => r.List == "Default 2026").ToDictionary(r => r.Sku, r => Card(r.Rate));
+        foreach (var (list, percent) in lists.Zip([-10m, -15m]))
+        {
+            Assert.All(
+                rates.Where(r => r.List == list.Name),
+                r => Assert.Equal(RateAdjustment.Apply(defaults[r.Sku], percent), Card(r.Rate)));
+        }
+
+        var mini = rates.Single(r => r.List == lists[0].Name && r.Sku == "EXC-17").Rate;
+        Assert.Equal((144m, 288m, 1440m), (mini.DayRate, mini.WeekendRate, mini.LongTermRate));
     }
 
     [Fact]
@@ -245,11 +305,27 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         var result = await SeedAsync();
 
-        Assert.Equal((47, 3, 60 + 60 + 58), (result.Customers, result.PriceLists, result.PriceRates));
+        Assert.Equal((47, 3 + 2, 60 + 60 + 58 + 12 + 8), (result.Customers, result.PriceLists, result.PriceRates));
         var kept = await Api.QueryAsync(db => db.Set<Customer>().SingleAsync(c => c.Id == ownCustomer.Id, Ct));
         Assert.Equal("09 000 0001", kept.Phone);
         Assert.Equal(0, await Api.QueryAsync(db => db.Set<PriceRate>().CountAsync(r => r.PriceListId == ownList.Id, Ct)));
         Assert.Equal(1, await Api.QueryAsync(db => db.Set<PriceList>().CountAsync(l => l.RegionId == north.Id && l.ValidFrom == new DateOnly(2026, 1, 1), Ct)));
+    }
+
+    [Fact]
+    public async Task Seeding_leaves_a_customers_own_list_from_the_same_date_and_adds_none_for_an_inactive_customer()
+    {
+        var totara = await Api.CreateAccountAsync("Totara Earthworks Ltd", "accounts@totara.example", 20);
+        var ownList = await Api.CreateCustomerPriceListAsync("Totara's own", totara, new DateOnly(2026, 1, 1));
+        await Api.CreateAccountAsync("Basalt Civil Ltd", "accounts@basalt.example", isActive: false);
+
+        var result = await SeedAsync();
+
+        Assert.Equal((46, 4, 60 + 60 + 60 + 58), (result.Customers, result.PriceLists, result.PriceRates));
+        var ownLists = await Api.QueryAsync(db => db.Set<PriceList>().Where(l => l.CustomerId != null)
+            .Select(l => new { l.Name, l.CustomerId }).ToListAsync(Ct));
+        Assert.Equal([("Totara's own", (int?)totara.Id)], ownLists.Select(l => (l.Name, l.CustomerId)));
+        Assert.Equal(0, await Api.QueryAsync(db => db.Set<PriceRate>().CountAsync(r => r.PriceListId == ownList.Id, Ct)));
     }
 
     [Theory]
@@ -339,6 +415,19 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                     .Order(StringComparer.Ordinal),
             ];
         });
+
+    private Task<List<(string List, string Sku, PriceRate Rate)>> RatesAsync() =>
+        Api.QueryAsync(async db => (await (
+                from r in db.Set<PriceRate>()
+                join l in db.Set<PriceList>() on r.PriceListId equals l.Id
+                join p in db.Set<Product>() on r.ProductId equals p.Id
+                select new { l.Name, p.Sku, Rate = r })
+            .ToListAsync(Ct))
+            .Select(r => (r.Name, r.Sku, r.Rate))
+            .ToList());
+
+    private static ProductRateCard Card(PriceRate r) =>
+        new(r.HalfDayRate, r.DayRate, r.WeekRate, r.MonthRate, r.MinimumCharge, r.WeekendRate, r.LongTermRate);
 
     private async Task<SeedResult> SeedAsync()
     {

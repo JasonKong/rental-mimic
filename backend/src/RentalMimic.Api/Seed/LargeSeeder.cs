@@ -79,8 +79,11 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
         db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
         var now = time.GetUtcNow();
         var added = await AddAssetsAsync(size.Assets, ct);
+        // A customer with a list of its own is left out: every order of a product is priced from one
+        // template quote, from the branch's list, with the customer's discount.
+        var ownLists = db.PriceLists().Where(l => l.CustomerId != null);
         var customers = await db.Customers()
-            .Where(c => c.IsActive)
+            .Where(c => c.IsActive && !ownLists.Any(l => l.CustomerId == c.Id))
             .OrderBy(c => c.Id)
             .Select(c => new QuotedCustomer(c.Id, c.Code, c.Name, c.DiscountPercent))
             .ToListAsync(ct);

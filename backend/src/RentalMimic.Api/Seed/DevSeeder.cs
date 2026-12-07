@@ -37,10 +37,10 @@ public sealed record SeedResult(
 /// Adds the records of <see cref="SeedData"/>, <see cref="CatalogueSeedData"/>,
 /// <see cref="AvailabilitySeedData"/>, <see cref="PricingSeedData"/> and <see cref="OrderSeedData"/> that
 /// are missing, matched by region code, branch code, email, category name under its parent, SKU,
-/// asset tag, customer name, and a price list's region and start date; a branch with no orders gets
-/// the seeded orders. What exists is left as it is: a branch that is
-/// already there keeps its own details, hours and closures, a product keeps its own details and
-/// assets, and a price list keeps its own rates. A maintenance block is added to an asset in
+/// asset tag, customer name, a price list's region and start date, and a customer's own list's
+/// customer and start date; a branch with no orders gets the seeded orders. What exists is left
+/// as it is: a branch that is already there keeps its own details, hours and closures, a product
+/// keeps its own details and assets, and a price list keeps its own rates. A maintenance block is added to an asset in
 /// service that has never had one, when nothing else is booked then. Everything is written in one
 /// transaction.
 /// </summary>
@@ -100,6 +100,7 @@ public sealed class DevSeeder(
         var maintenance = await AddMissingMaintenanceAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
         var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
+        var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
         var orders = await new OrderSeeder(db, pricing, availability, calendar, time).AddMissingAsync(adminId, ct);
@@ -117,8 +118,8 @@ public sealed class DevSeeder(
             catalogue.StatusChanges,
             maintenance,
             customers,
-            priceLists,
-            priceRates,
+            priceLists + customerLists,
+            priceRates + customerRates,
             orders,
             transfers);
     }
@@ -166,19 +167,7 @@ public sealed class DevSeeder(
             }
 
             var list = new PriceList { Name = seed.Name, RegionId = regionId, Currency = seed.Currency, ValidFrom = seed.ValidFrom };
-            list.Rates.AddRange(seed.Rates
-                .Where(r => productIds.ContainsKey(r.Sku))
-                .Select(r => new PriceRate
-                {
-                    ProductId = productIds[r.Sku],
-                    HalfDayRate = r.Rates.HalfDayRate,
-                    DayRate = r.Rates.DayRate,
-                    WeekRate = r.Rates.WeekRate,
-                    MonthRate = r.Rates.MonthRate,
-                    MinimumCharge = r.Rates.MinimumCharge,
-                    WeekendRate = r.Rates.WeekendRate,
-                    LongTermRate = r.Rates.LongTermRate,
-                }));
+            list.Rates.AddRange(NewRates(seed.Rates, productIds));
             lists.Add(list);
         }
 
@@ -186,6 +175,60 @@ public sealed class DevSeeder(
         await db.SaveChangesAsync(ct);
         return (lists.Count, lists.Sum(l => l.Rates.Count));
     }
+
+    /// <summary>
+    /// A customer's own list is added only when the customer exists as an active account customer
+    /// and has no list from the same date; rates only for products that exist.
+    /// </summary>
+    private async Task<(int Lists, int Rates)> AddMissingCustomerPriceListsAsync(CancellationToken ct)
+    {
+        var names = PricingSeedData.CustomerLists.Select(l => l.CustomerName).ToList();
+        var customers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var customer in await db.Customers()
+            .Where(c => names.Contains(c.Name) && c.Type == CustomerType.Account && c.IsActive)
+            .OrderBy(c => c.Id)
+            .Select(c => new { c.Name, c.Id })
+            .ToListAsync(ct))
+        {
+            customers.TryAdd(customer.Name, customer.Id);
+        }
+
+        var existing = (await db.PriceLists().Where(l => l.CustomerId != null).Select(l => new { l.CustomerId, l.ValidFrom }).ToListAsync(ct))
+            .Select(l => (l.CustomerId!.Value, l.ValidFrom))
+            .ToHashSet();
+        var productIds = await db.Products().ToDictionaryAsync(p => p.Sku, p => p.Id, StringComparer.OrdinalIgnoreCase, ct);
+        var lists = new List<PriceList>();
+        foreach (var seed in PricingSeedData.CustomerLists)
+        {
+            if (!customers.TryGetValue(seed.CustomerName, out var customerId) || existing.Contains((customerId, seed.ValidFrom)))
+            {
+                continue;
+            }
+
+            var list = new PriceList { Name = seed.Name, CustomerId = customerId, Currency = seed.Currency, ValidFrom = seed.ValidFrom };
+            list.Rates.AddRange(NewRates(seed.Rates, productIds));
+            lists.Add(list);
+        }
+
+        db.AddRange(lists);
+        await db.SaveChangesAsync(ct);
+        return (lists.Count, lists.Sum(l => l.Rates.Count));
+    }
+
+    private static IEnumerable<PriceRate> NewRates(IEnumerable<PricingSeedData.RateSeed> rates, Dictionary<string, int> productIds) =>
+        rates
+            .Where(r => productIds.ContainsKey(r.Sku))
+            .Select(r => new PriceRate
+            {
+                ProductId = productIds[r.Sku],
+                HalfDayRate = r.Rates.HalfDayRate,
+                DayRate = r.Rates.DayRate,
+                WeekRate = r.Rates.WeekRate,
+                MonthRate = r.Rates.MonthRate,
+                MinimumCharge = r.Rates.MinimumCharge,
+                WeekendRate = r.Rates.WeekendRate,
+                LongTermRate = r.Rates.LongTermRate,
+            });
 
     private async Task<int> AddMissingMaintenanceAsync(CancellationToken ct)
     {
