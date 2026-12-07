@@ -4,8 +4,10 @@
 # docker compose up -d --wait            SQL Server alone, for development
 # docker compose --profile app up --build  the whole app on http://localhost:8180 (APP_PORT to change),
 #                                          the storefront on http://localhost:8280 (STOREFRONT_PORT),
-#                                          and the app's traces and metrics on http://localhost:18888
+#                                          the app's traces and metrics on http://localhost:18888,
+#                                          and the emails it sends on http://localhost:8025
 # docker compose up -d dashboard          the dashboard alone, for an API run with dotnet run
+# docker compose up -d mailpit            Mailpit alone, for an API run with dotnet run
 name: rental-mimic
 
 services:
@@ -39,6 +41,8 @@ services:
     depends_on:
       sqlserver:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: Demo
       ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicDemo;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
@@ -51,6 +55,10 @@ services:
       Storefront__ApiToken: "demo-storefront-token-not-a-secret-2026"
       Storefront__RevalidateUrl: http://storefront:3000/hooks/revalidate
       Storefront__RevalidateSecret: "demo-revalidate-secret-not-a-real-one-2026"
+      # Emails (M12) go to Mailpit, and their links to the storefront.
+      Email__SmtpHost: mailpit
+      Email__SmtpPort: "1025"
+      Email__SiteUrl: http://localhost:${STOREFRONT_PORT:-8280}
     ports:
       - "127.0.0.1:${APP_PORT:-8180}:8080"
     volumes:
@@ -86,6 +94,16 @@ services:
     ports:
       - "127.0.0.1:18888:18888"
       - "127.0.0.1:4317:18889"
+
+  # Mailpit (M12) catches every email the app sends and delivers none: read them on
+  # http://localhost:8025. It takes SMTP on 1025, and on 127.0.0.1:1025 from an API run on the
+  # host (Email__SmtpHost=localhost, Email__SmtpPort=1025). It keeps the emails in memory.
+  mailpit:
+    profiles: [app]
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
 volumes:
   sqlserver-data:

@@ -1096,10 +1096,10 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Email outbox**
 
-- An email is a row in `EmailOutbox`, written in the same transaction as the change that sends it, so a change that fails sends nothing. A background service sends the due rows every 5 seconds over SMTP (MailKit), each send a trace span, and tries a failure again after 1 minute, doubling up to 1 hour, at most 10 times. A sent row keeps its time and loses its bodies, which hold the links; sent rows are deleted after 30 days.
+- An email is a row in `EmailOutbox`, written in the same transaction as the change that sends it, so a change that fails sends nothing. A background service sends the due rows every 5 seconds over SMTP (MailKit), each send a trace span, and tries a failure again after 1 minute, doubling up to 1 hour, at most 10 times. A sent row keeps its time and loses its bodies, which hold the links; so does a row given up, which keeps its last error for the logs. Rows sent or given up are deleted after 30 days. A send's trace span carries the email's purpose and its try, and the logs its purpose and id; neither names the recipient.
 - Every email has a plain text and an HTML body, built in code from short templates with every value encoded. Links point at the storefront's address, `Email:SiteUrl`.
-- Settings: `Email:SmtpHost`, `Email:SmtpPort`, `Email:From`, `Email:SiteUrl`. Without a host, as in the tests and by default in development, nothing is sent and the rows wait; the tests read the rows. A host without a valid `From` and `SiteUrl` stops the API from starting.
-- Development, the demo and the end-to-end tests send to Mailpit, a local mail catcher, in compose: its web page on `http://localhost:8025`, SMTP on 1025.
+- Settings: `Email:SmtpHost`, `Email:SmtpPort`, `Email:From`, `Email:SiteUrl`. Without a host, as in the tests and by default in development, nothing is sent and the rows wait; the tests read the rows. `From` must be a name and an address, `SiteUrl` an absolute http or https URL without a query, and the port between 1 and 65535; they are checked on every start, with a host or without, and a wrong one stops the API from starting.
+- Development, the demo and the end-to-end tests send to Mailpit, a local mail catcher, in compose: its web page on `http://localhost:8025`, SMTP on 1025. An API run with `dotnet run` sends to it with `Email:SmtpHost=localhost` and `Email:SmtpPort=1025`.
 
 **My account**
 

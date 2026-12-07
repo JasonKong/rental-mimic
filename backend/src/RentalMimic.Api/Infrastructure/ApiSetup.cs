@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
 using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Email;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Idempotency;
 using RentalMimic.Api.Infrastructure.OpenApi;
@@ -35,6 +36,7 @@ public static class ApiSetup
         services.AddAuth(environment);
         services.AddRateLimits(configuration);
         services.AddImageStore(configuration);
+        services.AddEmail();
         services.AddApiDocument();
         services.AddIdempotency();
         services.AddTelemetry(configuration, environment);
