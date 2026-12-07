@@ -1,12 +1,11 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { expect, password, storefrontTest as test, storefrontUrl } from './fixtures';
+import { emailText, expect, password, storefrontTest as test, storefrontUrl } from './fixtures';
 
 /**
  * Customer accounts on the storefront (M12), with the emails read from Mailpit's API: compose
  * starts Mailpit with the app. Mailpit keeps the emails of earlier runs, so each run registers a new
  * address.
  */
-const mailpit = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
 const backOffice = process.env.E2E_BASE_URL ?? 'http://localhost:8180';
 
 /** The made-up account customer with a discount, whose confirmed login the seed adds. */
@@ -14,44 +13,15 @@ const seeded = { email: 'accounts@totara-earthworks.example', name: 'Totara Eart
 
 test.use({ baseURL: storefrontUrl });
 
-interface MailpitSummary {
-  ID: string;
-  Subject: string;
-}
-
-/**
- * The storefront link in the newest email to `to` with this subject. The app sends from its outbox
- * every few seconds, so this waits for the email to arrive.
- */
+/** The storefront link in the newest email to `to` with this subject. */
 async function linkInEmail(
   request: APIRequestContext,
   to: string,
   subject: string,
 ): Promise<string> {
-  let link: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const search = await request.get(`${mailpit}/api/v1/search`, {
-          params: { query: `to:${to}` },
-        });
-        const { messages } = (await search.json()) as { messages: MailpitSummary[] };
-        const message = messages.find((m) => m.Subject === subject);
-        if (message === undefined) {
-          return undefined;
-        }
-
-        const body = (await (
-          await request.get(`${mailpit}/api/v1/message/${message.ID}`)
-        ).json()) as { Text: string };
-        link = /^https?:\/\/\S+\/account\/\S+$/m.exec(body.Text)?.[0];
-        return link;
-      },
-      { message: `The email "${subject}" to ${to} with a link`, timeout: 30_000 },
-    )
-    .toBeDefined();
+  const link = /^https?:\/\/\S+\/account\/\S+$/m.exec(await emailText(request, to, subject))?.[0];
   if (link === undefined) {
-    throw new Error('No link.');
+    throw new Error(`The email "${subject}" to ${to} has no link.`);
   }
 
   return link;

@@ -1,6 +1,7 @@
 using Bogus;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
@@ -73,6 +74,97 @@ internal sealed class OrderSeeder(
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// The seeded storefront login's one online order (M13), at Auckland, the seed's first branch:
+    /// one unit of the first product by SKU that has a unit free and a price, from an hour after
+    /// opening on the first open day a week ahead to an hour before closing two open days later. The
+    /// login placed it a few hours before the seed runs, and it was confirmed at once, as the shop
+    /// does, so it is reserved and can still be cancelled online. Added only when the login exists
+    /// and its customer has no online order yet.
+    /// </summary>
+    public async Task<int> AddOnlineOrderAsync(CancellationToken ct)
+    {
+        var email = PricingSeedData.OnlineCustomer.Email;
+        var code = SeedData.Branches[0].Code;
+        var login = await db.Users
+            .Where(u => u.Email == email && u.Kind == UserKind.Customer && u.CustomerId != null)
+            .Select(u => new { u.Id, CustomerId = u.CustomerId!.Value })
+            .SingleOrDefaultAsync(ct);
+        var branch = await db.Branches()
+            .Where(b => b.Code == code && b.IsActive)
+            .Select(b => new BranchInfo(b.Id, b.Code, b.TimeZoneId))
+            .SingleOrDefaultAsync(ct);
+        if (login is null
+            || branch is null
+            || await db.Orders().AnyAsync(o => o.CustomerId == login.CustomerId && o.Source == OrderSource.Online, ct))
+        {
+            return 0;
+        }
+
+        var now = time.GetUtcNow();
+        var today = BranchRules.LocalDate(now, branch.TimeZoneId);
+        var openDays = (await calendar.GetAsync(branch.Id, today.AddDays(7), today.AddDays(30), ct) ?? [])
+            .Where(d => d.IsOpen)
+            .OrderBy(d => d.Date)
+            .ToList();
+        if (openDays.Count < 3)
+        {
+            return 0;
+        }
+
+        var (pickupDay, returnDay) = (openDays[0], openDays[2]);
+        var localPickup = pickupDay.Date.ToDateTime(pickupDay.OpensAt!.Value.AddHours(1));
+        var localReturn = returnDay.Date.ToDateTime(returnDay.ClosesAt!.Value.AddHours(-1));
+        if (BranchTime.ToInstant(localPickup, branch.TimeZoneId) is not { } pickupAt
+            || BranchTime.ToInstant(localReturn, branch.TimeZoneId) is not { } returnAt)
+        {
+            return 0;
+        }
+
+        var products = await db.Products()
+            .Where(p => p.IsActive)
+            .OrderBy(p => p.Sku)
+            .Select(p => new ProductInfo(p.Id, p.TurnaroundMinutes))
+            .ToListAsync(ct);
+        foreach (var product in products)
+        {
+            if (await FreeAsync(branch, now, product, pickupAt, returnAt, ct) < 1
+                || await pricing.QuoteAsync(
+                    new QuoteQuery(branch.Id, localPickup, localReturn, [new QuoteLineRequest(product.Id, 1)], login.CustomerId), ct)
+                    is not QuoteResult.Priced priced)
+            {
+                continue;
+            }
+
+            var placedAt = now.AddHours(-3);
+            var order = new Order
+            {
+                Number = OrderNumber.For(branch.Code, await db.NextOrderNumberAsync(ct)),
+                BranchId = branch.Id,
+                Status = OrderStatus.Quote,
+                Source = OrderSource.Online,
+                QuoteValidUntil = OrderStateMachine.QuoteValidUntil(BranchRules.LocalDate(placedAt, branch.TimeZoneId)),
+            };
+            OrderPricing.Reprice(order, priced.Quote, localPickup, localReturn);
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.Created, null, OrderStatus.Quote, placedAt, login.Id, new(Total: OrderPricing.TotalOf(order))));
+            db.Add(order);
+            await db.SaveChangesAsync(ct);
+
+            var units = await AllocateAsync(order, branch, null, ct);
+            order.Status = OrderStatus.Reserved;
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.Confirmed, OrderStatus.Quote, OrderStatus.Reserved, placedAt, login.Id, new(Total: OrderPricing.TotalOf(order), Units: units)));
+            await db.SaveChangesAsync(ct);
+            await db.Orders()
+                .Where(o => o.Id == order.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, placedAt).SetProperty(o => o.CreatedBy, login.Id), ct);
+            return 1;
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -234,7 +326,7 @@ internal sealed class OrderSeeder(
         for (var i = 0; i < place.Products.Count && lines.Count < seed.Lines; i++)
         {
             var product = place.Products[(start + i) % place.Products.Count];
-            if (!allocates || await FreeAsync(place, product, pickupAt, returnAt, ct) >= seed.Quantity)
+            if (!allocates || await FreeAsync(place.Branch, place.Now, product, pickupAt, returnAt, ct) >= seed.Quantity)
             {
                 lines.Add((product.Id, seed.Quantity));
             }
@@ -243,15 +335,16 @@ internal sealed class OrderSeeder(
         return lines.Count == seed.Lines ? lines : null;
     }
 
-    private async Task<int> FreeAsync(Placement place, ProductInfo product, DateTimeOffset pickupAt, DateTimeOffset returnAt, CancellationToken ct)
+    private async Task<int> FreeAsync(
+        BranchInfo branch, DateTimeOffset now, ProductInfo product, DateTimeOffset pickupAt, DateTimeOffset returnAt, CancellationToken ct)
     {
         var blockedUntil = BookingOverlap.BlockedUntil(returnAt, product.TurnaroundMinutes);
         var ids = await db.Assets()
-            .Where(a => a.ProductId == product.Id && a.BranchId == place.Branch.Id && a.Status == AssetStatus.InService)
+            .Where(a => a.ProductId == product.Id && a.BranchId == branch.Id && a.Status == AssetStatus.InService)
             .Select(a => a.Id)
             .ToListAsync(ct);
         var busy = await db.Bookings()
-            .Live(place.Now)
+            .Live(now)
             .Overlapping(pickupAt, blockedUntil)
             .Where(b => ids.Contains(b.AssetId))
             .Select(b => b.AssetId)

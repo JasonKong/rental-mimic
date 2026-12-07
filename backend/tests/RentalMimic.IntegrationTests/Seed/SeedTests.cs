@@ -42,7 +42,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 14,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
                 MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, CustomerLogins: 1, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
-                Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60),
+                Orders: 7 * OrderSeedData.Orders.Count + 1, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 14), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -530,7 +530,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         // A reset deletes the rows but does not set the IDs back, so every branch has another ID now.
         Assert.NotEqual(firstAuckland, await AucklandIdAsync());
-        Assert.Equal((7 * OrderSeedData.Orders.Count, 3 * TransferSeedData.Transfers.Count), (result.Orders, result.Transfers));
+        Assert.Equal((7 * OrderSeedData.Orders.Count + 1, 3 * TransferSeedData.Transfers.Count), (result.Orders, result.Transfers));
         Assert.Equal(first, await RentalsAsync());
     }
 
