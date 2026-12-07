@@ -102,8 +102,9 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Signs in with a session cookie. A wrong email, a wrong password, a disabled account and a
-    /// locked one all get the same 401, so the answer does not reveal which accounts exist. For an
+    /// Signs in with a session cookie. A wrong email, a wrong password, a disabled account, a
+    /// locked one and a customer's login (M12) all get the same 401, so the answer does not reveal
+    /// which accounts exist. For an
     /// account with two-factor sign-in, the answer is <c>twoFactorRequired</c> and a short-lived
     /// cookie for the second step, without signing in.
     /// </summary>
@@ -111,7 +112,7 @@ public static class AuthEndpoints
         LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await users.FindByEmailAsync(request.Email);
-        if (user is not null)
+        if (user is { Kind: UserKind.Staff })
         {
             var result = await signIn.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
             if (result.Succeeded)

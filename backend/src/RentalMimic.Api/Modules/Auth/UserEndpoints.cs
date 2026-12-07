@@ -191,8 +191,10 @@ public static class UserEndpoints
         public string? Version { get; init; }
     }
 
+    /// <summary>Staff only: customer logins (M12) are not users here, and are not found.</summary>
     private static IQueryable<UserRow> Rows(AppDbContext db) =>
         from u in db.Users.AsNoTracking()
+        where u.Kind == UserKind.Staff
         select new UserRow
         {
             Id = u.Id,
@@ -313,7 +315,7 @@ public static class UserEndpoints
         HttpContext http,
         CancellationToken ct)
     {
-        var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var user = await FindAsync(users, id);
         if (user is null)
         {
             return ApiProblem.NotFound("The user");
@@ -559,8 +561,11 @@ public static class UserEndpoints
         return null;
     }
 
-    private static Task<AppUser?> FindAsync(UserManager<AppUser> users, int id) =>
-        users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>A staff user by id; a customer login (M12) is not found.</summary>
+    private static async Task<AppUser?> FindAsync(UserManager<AppUser> users, int id) =>
+        await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { Kind: UserKind.Staff } user
+            ? user
+            : null;
 
     private static bool IsSelf(HttpContext http, AppUser user) =>
         UserScope.From(http.User)?.UserId == user.Id;
