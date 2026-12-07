@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -7,11 +8,14 @@ namespace RentalMimic.Api.Infrastructure.Data;
 
 /// <summary>
 /// The one DbContext of the application. Each module configures its own entities with
-/// <see cref="IEntityTypeConfiguration{TEntity}"/> classes in its folder.
+/// <see cref="IEntityTypeConfiguration{TEntity}"/> classes in its folder. It also keeps ASP.NET
+/// Core's data protection keys (M12), so every instance signs and reads the same cookies and links.
 /// </summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options)
-    : IdentityDbContext<AppUser, IdentityRole<int>, int>(options)
+    : IdentityDbContext<AppUser, IdentityRole<int>, int>(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

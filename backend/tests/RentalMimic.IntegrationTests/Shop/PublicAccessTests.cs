@@ -23,7 +23,7 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
 
     /// <summary>The image also serves the back office's files without sign-in; the tests run without them.</summary>
     [Fact]
-    public void Only_the_public_api_health_and_sign_in_answer_without_sign_in()
+    public void Only_the_public_api_health_and_the_two_sign_ins_answer_without_sign_in()
     {
         var anonymous = Api.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -34,7 +34,7 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
             .ToList();
 
         Assert.Equal(
-            ["/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health"],
+            ["/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health", "/api/shop/auth/login", "/api/shop/auth/logout"],
             anonymous);
     }
 

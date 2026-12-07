@@ -130,7 +130,7 @@ public sealed class AuditLog(AppDbContext db, TimeProvider time, ICurrentUser cu
         SubjectUserId = draft.SubjectUserId,
         Email = draft.Email,
         Details = draft.Details,
-        IpAddress = http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+        IpAddress = http.HttpContext is { } context ? ClientAddress.ForRecord(context) : null,
     });
 }
 

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
@@ -45,6 +46,21 @@ public static class ClientAddress
 
         var visitor = context.Request.Headers[VisitorHeader].ToString().Trim();
         return visitor.Length == 0 ? null : "visitor " + visitor;
+    }
+
+    /// <summary>
+    /// The address to record for the request (M12): the visitor the storefront names when that is
+    /// an IP address, and otherwise the connection's.
+    /// </summary>
+    public static string? ForRecord(HttpContext context)
+    {
+        if (IsFromStorefront(context)
+            && IPAddress.TryParse(context.Request.Headers[VisitorHeader].ToString().Trim(), out var visitor))
+        {
+            return visitor.ToString();
+        }
+
+        return context.Connection.RemoteIpAddress?.ToString();
     }
 
     /// <summary>Whether the request carries the storefront's token. Compared in constant time.</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Data;
@@ -32,7 +33,11 @@ public static class AuthSetup
             .AddTokenProvider<AuthenticatorTokenProvider<AppUser>>(TokenOptions.DefaultAuthenticatorProvider)
             .AddClaimsPrincipalFactory<AppUserClaimsFactory>();
 
-        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        // The keys that sign the cookies and the emails' links live in the database (M12), so a
+        // restart or a second instance neither ends sessions nor breaks a link already sent.
+        services.AddDataProtection()
+            .SetApplicationName("RentalMimic")
+            .PersistKeysToDbContext<AppDbContext>();
 
         // Every request checks the cookie against the user's security stamp and reads its claims
         // again (M10): a disabled user or a new password ends sessions at once, and a new role,
@@ -43,6 +48,10 @@ public static class AuthSetup
         var securePolicy = environment.IsDevelopment() || environment.IsDemo()
             ? CookieSecurePolicy.SameAsRequest
             : CookieSecurePolicy.Always;
+        // Identity's cookies first: their own settings come before the ones below, which change them.
+        var authentication = services.AddAuthentication(IdentityConstants.ApplicationScheme);
+        authentication.AddIdentityCookies();
+        authentication.AddShopCookie(securePolicy);
         services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
         {
             options.Cookie.Name = TwoFactorCookieName;
@@ -74,7 +83,8 @@ public static class AuthSetup
             .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(UserRole.Admin)))
             .AddPolicy(Policies.ManageBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageBranch)))
             .AddPolicy(Policies.ManageRegion, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageRegion)))
-            .AddPolicy(Policies.WorkAtBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.WorkAtBranch)));
+            .AddPolicy(Policies.WorkAtBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.WorkAtBranch)))
+            .AddPolicy(ShopSession.Policy, ShopSession.CustomerPolicy());
 
         return services;
     }

@@ -35,8 +35,9 @@ public sealed class AppSecurityStampValidator(SignInManager<AppUser> signIn) : I
 {
     public async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
+        // Only staff sign in with this cookie; a customer login (M12) never passes.
         var user = await signIn.ValidateSecurityStampAsync(context.Principal);
-        if (user is null)
+        if (user is not { Kind: UserKind.Staff })
         {
             context.RejectPrincipal();
             await signIn.SignOutAsync();

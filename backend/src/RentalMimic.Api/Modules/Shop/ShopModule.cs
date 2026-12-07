@@ -4,12 +4,16 @@ using RentalMimic.Api.Infrastructure.Security;
 namespace RentalMimic.Api.Modules.Shop;
 
 /// <summary>
-/// What the storefront reads and, from M12, what customers do there. Its endpoints sit under
+/// What the storefront reads and, from M12, what customers do there. The anonymous reads sit under
 /// <c>/api/public</c>; they read the Catalogue and Branches modules and never write to them.
+/// Customers' accounts sit under <c>/api/shop</c>, with their own cookie (see <see cref="ShopSession"/>).
 /// </summary>
 public static class ShopModule
 {
     public const string PublicTag = "Public";
+
+    /// <summary>The customers' endpoints (M12), which only the storefront's client includes.</summary>
+    public const string ShopTag = "Shop";
 
     /// <summary>The storefront notices (M11): the outbox's interceptor, its sender, and the service that runs it.</summary>
     public static IServiceCollection AddShopModule(this IServiceCollection services)
@@ -28,7 +32,10 @@ public static class ShopModule
         return services;
     }
 
-    /// <summary>The anonymous, read-only endpoints under <c>/api/public</c>, with the public rate limit.</summary>
+    /// <summary>
+    /// The anonymous, read-only endpoints under <c>/api/public</c>, with the public rate limit, and
+    /// the customers' endpoints under <c>/api/shop</c>.
+    /// </summary>
     public static RouteGroupBuilder MapShopModule(this RouteGroupBuilder api)
     {
         var publicApi = api.MapGroup("/public")
@@ -38,6 +45,8 @@ public static class ShopModule
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         publicApi.MapPublicCatalogue();
         publicApi.MapPublicBranches();
+
+        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount();
         return api;
     }
 }
