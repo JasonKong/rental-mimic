@@ -47,6 +47,7 @@ export * from './shopMeResponse';
 export * from './shopOrderBranch';
 export * from './shopOrderLine';
 export * from './shopOrderResponse';
+export * from './shopOrderSummary';
 export * from './shopRegisterRequest';
 export * from './shopResendRequest';
 export * from './shopResetRequest';
