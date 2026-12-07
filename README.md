@@ -57,7 +57,7 @@ Only Docker is needed. From the repository root:
 docker compose --profile app up --build
 ```
 
-This builds one image holding the API and the UI, starts it with SQL Server, applies the migrations and seeds the made-up company. Once the log says the app is listening, open http://localhost:8180 (set `APP_PORT` to use another port). Every seeded user's password is `Seed__Password` in [`compose.yaml`](compose.yaml). The data lives in its own database, `RentalMimicDemo`, beside the development one; `docker compose --profile app down -v` deletes both.
+This builds two images, one holding the API and the back office and one holding the storefront, starts them with SQL Server, applies the migrations and seeds the made-up company. Once the log says the app is listening, open the back office on http://localhost:8180 and the public storefront on http://localhost:8280 (set `APP_PORT` and `STOREFRONT_PORT` to use other ports). A change made in the back office shows on the storefront within a few seconds. Every seeded user's password is `Seed__Password` in [`compose.yaml`](compose.yaml). The data lives in its own database, `RentalMimicDemo`, beside the development one; `docker compose --profile app down -v` deletes both.
 
 The API's traces and metrics, with the SQL each request sent, are in the Aspire dashboard on http://localhost:18888, and the emails it sends are in Mailpit on http://localhost:8025.
 
