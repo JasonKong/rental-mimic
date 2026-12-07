@@ -7,6 +7,7 @@
  */
 import type { BoardConflict } from './boardConflict';
 import type { BoardOrder } from './boardOrder';
+import type { BoardTransfer } from './boardTransfer';
 import type { OrderBranch } from './orderBranch';
 
 export interface BranchBoard {
@@ -18,4 +19,6 @@ export interface BranchBoard {
   overdue: BoardOrder[];
   expiringQuotes: BoardOrder[];
   conflicts: BoardConflict[];
+  transfersToDispatch: BoardTransfer[];
+  transfersInTransit: BoardTransfer[];
 }

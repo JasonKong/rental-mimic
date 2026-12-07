@@ -7,6 +7,7 @@ import {
   formatDayOfMonth,
   formatMonth,
   freeLevel,
+  isUntilReceived,
   localMidnight,
 } from './availabilityFormat';
 
@@ -63,6 +64,23 @@ describe('availability formatting', () => {
     };
     expect(describeBooking(maintenance, 'Pacific/Auckland')).toBe(
       'Maintenance (Annual service): Tue 2 Mar, 8:00 am to Tue 2 Mar, 5:00 pm',
+    );
+
+    const onItsWay: TimelineBooking = {
+      ...maintenance,
+      kind: 'Transfer',
+      blockedUntil: '9999-12-31T13:00:00+13:00',
+      note: 'TRF-00012 to HLZ01',
+    };
+    expect(isUntilReceived(onItsWay)).toBe(true);
+    expect(describeBooking(onItsWay, 'Pacific/Auckland')).toBe(
+      'Transfer (TRF-00012 to HLZ01): from Tue 2 Mar, 8:00 am, due Tue 2 Mar, 5:00 pm, until received',
+    );
+
+    const received = { ...onItsWay, blockedUntil: onItsWay.endAt };
+    expect(isUntilReceived(received)).toBe(false);
+    expect(describeBooking(received, 'Pacific/Auckland')).toBe(
+      'Transfer (TRF-00012 to HLZ01): Tue 2 Mar, 8:00 am to Tue 2 Mar, 5:00 pm',
     );
   });
 

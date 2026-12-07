@@ -87,6 +87,34 @@ export const aucklandBoard: BranchBoard = {
       next: null,
     },
   ],
+  transfersToDispatch: [
+    {
+      id: 601,
+      number: 'TRF-00012',
+      status: 'Requested',
+      fromCode: 'AKL01',
+      fromName: 'Auckland',
+      toCode: 'HLZ01',
+      toName: 'Hamilton',
+      dispatchAt: '2027-03-01T09:00:00+13:00',
+      arriveAt: '2027-03-02T12:00:00+13:00',
+      units: ['EXC-0004', 'EXC-0005'],
+    },
+  ],
+  transfersInTransit: [
+    {
+      id: 602,
+      number: 'TRF-00013',
+      status: 'InTransit',
+      fromCode: 'HLZ01',
+      fromName: 'Hamilton',
+      toCode: 'AKL01',
+      toName: 'Auckland',
+      dispatchAt: '2027-02-26T15:00:00+13:00',
+      arriveAt: '2027-03-02T10:00:00+13:00',
+      units: ['LDR-0002'],
+    },
+  ],
 };
 
 /** A quiet day: nothing in any section. */
@@ -97,4 +125,6 @@ export const emptyBoard: BranchBoard = {
   overdue: [],
   expiringQuotes: [],
   conflicts: [],
+  transfersToDispatch: [],
+  transfersInTransit: [],
 };

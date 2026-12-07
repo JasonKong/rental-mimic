@@ -35,6 +35,7 @@ import { invalidateAvailability } from './availabilityCache';
 import {
   bookingKindLabels,
   describeBooking,
+  isUntilReceived,
   formatDayOfMonth,
   localMidnight,
 } from './availabilityFormat';
@@ -336,8 +337,9 @@ function BookingBar({
   canRemove: boolean;
 }) {
   const left = at(Date.parse(booking.startAt));
-  const end = at(Date.parse(booking.endAt));
   const right = at(Date.parse(booking.blockedUntil));
+  // A transfer on its way is booked to the edge of the range, not in turnaround after its arrival.
+  const end = isUntilReceived(booking) ? right : at(Date.parse(booking.endAt));
   if (right <= left) {
     return null;
   }
@@ -377,7 +379,7 @@ function BookingBar({
             textAlign: 'left',
           }}
         >
-          {booking.kind === 'Maintenance' && booking.note
+          {(booking.kind === 'Maintenance' || booking.kind === 'Transfer') && booking.note
             ? booking.note
             : bookingKindLabels[booking.kind]}
         </span>
