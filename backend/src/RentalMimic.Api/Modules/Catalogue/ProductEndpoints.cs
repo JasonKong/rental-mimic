@@ -71,7 +71,6 @@ public sealed record UpdateProductRequest(
 internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetails>
 {
     public const int MaxSpecs = 20;
-    public const int MaxTurnaroundMinutes = 7 * 24 * 60;
 
     public ProductDetailsValidator()
     {
@@ -82,7 +81,7 @@ internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetail
             .MaximumLength(100).WithMessage("Use at most 100 characters.");
         RuleFor(p => p.Description).MaximumLength(2000).WithMessage("Use at most 2,000 characters.");
         RuleFor(p => p.CategoryId).GreaterThan(0).WithMessage(ProductEndpoints.ChooseSubcategory);
-        RuleFor(p => p.TurnaroundMinutes).InclusiveBetween(0, MaxTurnaroundMinutes)
+        RuleFor(p => p.TurnaroundMinutes).InclusiveBetween(0, CatalogueRules.MaxTurnaroundMinutes)
             .WithMessage("Use 0 to 10,080 minutes (one week).");
         RuleFor(p => p.Specs).Must(specs => specs.Count <= MaxSpecs).WithMessage($"Use at most {MaxSpecs} specifications.");
         RuleForEach(p => p.Specs).ChildRules(spec =>

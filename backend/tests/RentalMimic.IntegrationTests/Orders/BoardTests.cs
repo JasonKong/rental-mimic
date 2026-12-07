@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
@@ -124,6 +125,37 @@ public sealed class BoardTests(ApiFactory api) : OrderTestBase(api)
 
         using var eleven = await LaterAsync(TimeSpan.FromHours(1)); // The mini's hour of turnaround is over.
         Assert.Empty((await BoardAsync(eleven)).Conflicts);
+    }
+
+    [Fact]
+    public async Task A_late_return_with_the_longest_turnaround_conflicts_until_the_week_is_over()
+    {
+        await Api.QueryAsync(db => db.Set<Product>().Where(p => p.Id == Mini.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.TurnaroundMinutes, CatalogueRules.MaxTurnaroundMinutes), Ct));
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var onRent = await ReservedAsync(staff);
+
+        // Both minis a week and a day after the planned return, so EXC-0001 is among them.
+        var nextWeek = await ReservedAsync(staff, NewOrder(pickupAt: "2027-03-12T08:00", returnAt: "2027-03-12T17:00", lines: (Mini.Id, 2)));
+        using (var tuesday = await LaterAsync(ToTuesday8))
+        {
+            onRent = await CheckedOutAsync(tuesday, onRent);
+        }
+
+        using (var friday = await LaterAsync(TimeSpan.FromHours(73))) // Friday 09:00, 16 hours late.
+        {
+            await CheckedInAsync(friday, onRent);
+        }
+
+        // Friday a week later, 07:00: EXC-0001 is blocked until 09:00, past the 08:00 pickup.
+        using var almost = await LaterAsync(TimeSpan.FromHours(7 * 24 - 2));
+        var late = Assert.Single((await BoardAsync(almost)).Conflicts);
+        Assert.Equal(
+            (BoardConflictKind.LateReturn, "EXC-0001", onRent.Id, nextWeek.Id),
+            (late.Kind, late.AssetTag, late.OrderId, late.Next?.OrderId));
+
+        using var over = await LaterAsync(TimeSpan.FromHours(3));
+        Assert.Empty((await BoardAsync(over)).Conflicts);
     }
 
     [Fact]

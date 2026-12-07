@@ -38,7 +38,13 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
     public void Configure(EntityTypeBuilder<Product> product)
     {
-        product.ToTable("Products", table => table.HasCheckConstraint("CK_Products_Specs", "ISJSON([Specs]) = 1"));
+        product.ToTable("Products", table =>
+        {
+            table.HasCheckConstraint("CK_Products_Specs", "ISJSON([Specs]) = 1");
+
+            // The board's late returns rely on it (CatalogueRules.MaxTurnaroundMinutes).
+            table.HasCheckConstraint("CK_Products_Turnaround", $"[TurnaroundMinutes] BETWEEN 0 AND {CatalogueRules.MaxTurnaroundMinutes}");
+        });
         product.Property(p => p.Sku).HasMaxLength(20).IsUnicode(false);
         product.HasIndex(p => p.Sku).IsUnique();
         product.Property(p => p.Name).HasMaxLength(100);

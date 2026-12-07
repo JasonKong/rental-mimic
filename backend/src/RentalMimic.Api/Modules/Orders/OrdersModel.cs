@@ -100,6 +100,12 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.HasIndex(o => new { o.BranchId, o.PickupDate });
         order.HasIndex(o => o.PickupDate).IncludeProperties(o => new { o.BranchId, o.Status });
 
+        // The branch board's overdue orders, late returns and quotes about to expire: the branch's
+        // orders on rent, those returned in the last week and its quotes, without reading every
+        // order it has closed (measured on the large seed in M7).
+        order.HasIndex(o => new { o.BranchId, o.Status, o.ActualReturnAt })
+            .IncludeProperties(o => new { o.ReturnAt, o.QuoteValidUntil });
+
         order.HasOne<Branch>().WithMany().HasForeignKey(o => o.BranchId).OnDelete(DeleteBehavior.Restrict);
         order.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
         order.HasOne<PriceList>().WithMany().HasForeignKey(o => o.PriceListId).OnDelete(DeleteBehavior.Restrict);

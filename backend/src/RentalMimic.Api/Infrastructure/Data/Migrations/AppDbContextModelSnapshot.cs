@@ -770,6 +770,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.ToTable("Products", null, t =>
                         {
                             t.HasCheckConstraint("CK_Products_Specs", "ISJSON([Specs]) = 1");
+
+                            t.HasCheckConstraint("CK_Products_Turnaround", "[TurnaroundMinutes] BETWEEN 0 AND 10080");
                         });
                 });
 
@@ -967,6 +969,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasIndex("BranchId", "PickupDate");
 
                     b.HasIndex("CustomerId", "PickupDate");
+
+                    b.HasIndex("BranchId", "Status", "ActualReturnAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("BranchId", "Status", "ActualReturnAt"), new[] { "ReturnAt", "QuoteValidUntil" });
 
                     b.HasIndex("BranchId", "Status", "PickupDate");
 
