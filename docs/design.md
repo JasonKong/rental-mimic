@@ -789,6 +789,73 @@ stateDiagram-v2
 
 **Exit criteria**: every rule above has a test that names it; the transfer concurrency test passes in 10 CI runs in a row; holds and confirmations on the larger seed are measured before and after best-fit, and the design records the numbers; CI is green.
 
+## M9 Pricing extensions
+
+**Goal**: price a weekend and a long hire as rental companies do, and give a customer its own rates, without breaking the invariants M4's calculator keeps.
+
+**Data**
+
+| Table | Change |
+| --- | --- |
+| PriceRates | WeekendRate (optional), LongTermRate (optional) |
+| PriceLists | CustomerId (optional): a list belongs to a region, to one customer, or to neither (a default list) |
+| OrderLines | PriceListId: the list the line was priced from |
+
+- Both new rates are whole cents, up to 9,999,999.99, like the others. A weekend rate is at least the day rate: a weekend is longer than a day, and the rate never competes with a half day or a single day. A long-term rate is above 0 and at most the month rate. `CK_PriceRates_Amounts` keeps these rules in the database too.
+- A list never has both a region and a customer; a check constraint keeps this. The unique index on (RegionId, ValidFrom) covers the lists without a customer. A customer has at most one list per currency and `ValidFrom`, backed by a unique index on (CustomerId, Currency, ValidFrom) for the lists with one.
+- `OrderLines.PriceListId` is filled from the order's list for the orders that exist. An order's `RatesSnapshot` written before M9 has neither new rate, and prices as before.
+
+**Weekend rate**
+
+A hire picked up on a Friday from 12:00 and returned by 12:00 on the Monday after costs at most the weekend rate per unit:
+
+- The window runs from 12:00 on Friday to 12:00 on Monday on the branch's wall clock, as chargeable time is measured, so a daylight saving change inside it changes nothing. The return is compared less the grace period: a return at 13:00 on Monday is inside it.
+- The pickup may be on any day of the window, as long as both ends are in the same window. A hire picked up on a Thursday, or returned after Monday's grace, has no weekend rate.
+- Inside the window, the rental charge for one unit is the weekend rate when that is less than the charge for its chargeable days. The breakdown is then `1 × weekend`. A weekend covers at most 3 chargeable days, so its unit counts as 3 days in the breakdown.
+- The minimum charge, the discount and the tax apply after it, as before.
+
+**Long-term rate**
+
+A long-term rate is a rate per 28 days for hires of 84 chargeable days or more:
+
+- For 84 days or more, the rental charge is the cheapest combination of days, weeks and long-term months, as for the month rate. The breakdown names the units `long-term month`.
+- A shorter hire never costs more than 84 days at the long-term rate: when that charge is less than the hire's own, the hire costs it, and its breakdown is the 84 days' units. So a longer hire never costs less.
+- A half-day hire is never long-term.
+
+When two of the month, weekend and long-term workings cost the same, the plain working wins; then the weekend; then the long-term. The quote line says which rate applied: `standard`, `weekend` or `longTerm`.
+
+**Customer price lists**
+
+- An admin starts a list for one account customer, in NZD or AUD, from a `ValidFrom` date; its customer and currency are fixed once it exists. It need not price every product. New versions are copies, as for other lists.
+- For each line of a quote, the customer's list in the branch region's currency with the latest `ValidFrom` on or before the pickup date comes first, if it prices the product. Otherwise the line is priced from the regional or default list, as before. A customer's list with a later `ValidFrom` replaces an earlier one entirely: a product the newer version leaves out falls back to the regional or default list, not to the older version.
+- The regional or default list must still apply, as M4 says: a customer's list adds to it. A quote's `priceList` stays that list; each line now names its own.
+- A line priced from the customer's list gets no customer discount: its rates are already the customer's. Lines from the regional or default list get the discount as before.
+- Orders keep each line's list in `OrderLines.PriceListId`; repricing an order (M5's edit) chooses again.
+- Everyone signed in reads the customer lists, as they read other lists; only admins start or change them. A list for a walk-in or an inactive customer is refused with a field error.
+
+**API**
+
+- `ProductRates` gains `weekendRate` and `longTermRate`, both optional amount strings; `PUT /api/price-lists/{id}/rates` takes them.
+- `POST /api/price-lists` takes `customerId` instead of `regionId` for a customer's list. `GET /api/price-lists?customerId=` lists one customer's lists; without it, the customer lists come after the regional ones, by customer name, newest version first. A list's summary and page carry its customer.
+- Each quote and order line gains `priceList` (the list it was priced from) and `rate` (`standard`, `weekend` or `longTerm`). `ChargeUnit` gains `Weekend` and `LongTermMonth`.
+
+**UI**
+
+- The price list editor has two more columns, Weekend and Long-term, with the same validation and field errors as the others; "+x %" adjusts them too.
+- The customer's page lists its price lists, and an admin starts one there. The price lists page shows customer lists in their own group.
+- The quote calculator and the order page show each line's price list, and a tag when the weekend or the long-term rate applied. A line from the customer's list shows no discount and says why.
+
+**Tests**
+
+- Table-driven: the weekend window's edges (Friday 11:59 and 12:00, Monday 13:00 and 13:01), across the start and the end of daylight saving, with a half day, with the minimum charge, and with a weekend rate that is not cheaper; the long-term rate at 83, 84 and 85 days, with the week and month rates around them; the tie-breaking order.
+- Property tests (FsCheck), extended to random weekend and long-term rates and to pickups on every day of the week: a longer hire from the same pickup never costs less; a weekend or long-term rate never makes a hire cost more than without it; no amount is negative; the discount applies after the rental charge and before tax, and never to a line from a customer's list.
+- Integration: the choice of list per line (customer, region, default), currencies, `ValidFrom` boundaries, a newer customer version without a product, the discount rule, the snapshot on orders, and the authorization of customer lists; the new rates through the price list API and their check constraint.
+- Frontend: the editor's new columns, the customer's lists, and the quote's working with the rate and list per line.
+
+**Seed**: weekend rates of two day rates for products under 300 a day, and long-term rates of ten day rates for products from 100 a day, in every list. Two account customers get an NZD list from 1 January 2026: one with a discount, for a dozen products at 10 % below the default list, and one without, for eight products at 15 % below. Customer lists are matched by customer and start date.
+
+**Exit criteria**: every rule above has a test that names it; the property tests run in CI with the new generators; the quote calculator shows the same numbers as the API; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -801,6 +868,7 @@ stateDiagram-v2
 | M6 | Hardening and demo | Containers, end-to-end tests, performance, observability |
 | M7 | Performance and upkeep | Query plans and statistics at volume, automated dependency updates |
 | M8 | Transfers and partial returns | A second state machine, authorization at both ends of a move, pricing per unit, property tests for allocation |
+| M9 | Pricing extensions | Rules that compete for the cheapest price, keeping invariants as rules are added, data that belongs to one customer |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
@@ -808,7 +876,6 @@ When a milestone ends, a delivery report goes into `docs/reports/M<n>.md`, with 
 
 ## Later ideas
 
-- Weekend and long-term rates; price lists for individual customers.
 - A live branch board with SignalR.
 - A user management screen and two-factor sign-in.
 - Deploying the container to a cloud service.
