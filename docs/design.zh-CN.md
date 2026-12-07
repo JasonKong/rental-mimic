@@ -1061,7 +1061,7 @@ stateDiagram-v2
 
 | 表 | 变更 |
 | --- | --- |
-| Users | Kind（`Staff` 或 `Customer`，默认 `Staff`）、CustomerId（可空，有值时唯一，外键指向一个 `Account` 客户）。客户登录开始使用 Identity 的 `EmailConfirmed` 和 `PhoneNumber` |
+| Users | Kind（`Staff` 或 `Customer`，默认 `Staff`）、CustomerId（可空，有值时唯一，外键指向一个 `Account` 客户）、ClosedAt（可空：客户自己关闭登录的时间）。客户登录开始使用 Identity 的 `EmailConfirmed` 和 `PhoneNumber` |
 | EmailOutbox | Id、To、Subject、TextBody、HtmlBody、Purpose、CreatedAt、Attempts、NextAttemptAt、SentAt、LastError：还没发出的邮件，以及已发出的邮件何时发出 |
 | DataProtectionKeys | ASP.NET Core 的数据保护密钥，用来签名 cookie 和邮件里的链接 |
 
@@ -1107,10 +1107,11 @@ stateDiagram-v2
 
 **我的账户**
 
-- `GET /api/shop/me`：邮箱、是否已确认、姓名、电话，以及有了客户之后的客户 id。有了客户之后，姓名和电话是客户的，在那之前是注册时填的。
-- `PUT /api/shop/me` 修改姓名和电话，对客户带 `If-Match`；需要已确认的邮箱。
-- `PUT /api/shop/me/password` 接收当前密码和新密码；这个登录的其他会话结束，当前会话重新登录。
-- `POST /api/shop/me/close` 接收密码并关闭账户：登录被停用，会话结束；客户和它的订单保留。关闭的账户不能从前台重新打开；分店可以解锁它。
+- `GET /api/shop/me`：邮箱、是否已确认、姓名、电话，以及有了客户之后的客户 id。有了客户之后，姓名和电话是客户的，在那之前是注册时填的。有了客户之后，客户的版本就是 ETag。
+- `PUT /api/shop/me` 修改姓名和电话，对客户带 `If-Match`，因为员工也可能在改它；需要已确认的邮箱，没有确认的登录得到 403。
+- `PUT /api/shop/me/password` 接收当前密码和新密码；这个登录的其他会话结束，当前会话重新登录。当前密码不对是 `currentPassword` 上的字段错误。
+- `POST /api/shop/me/close` 接收密码并关闭账户：登录被停用并标记为已关闭（`ClosedAt`），会话结束；客户和它的订单保留。员工锁定的登录被停用但没有 `ClosedAt`。关闭的账户不能从前台重新打开；分店可以解锁它。在那之前，忘记密码和重发确认邮件都不会给它发信，用它的地址注册会收到一封邮件，说明分店可以重新打开它。
+- 修改密码和关闭账户计入登录限流，因为在那里输错密码和别处一样是一次猜测。
 
 **后台**
 
