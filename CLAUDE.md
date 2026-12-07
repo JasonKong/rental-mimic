@@ -54,6 +54,7 @@ CI runs the backend build and tests and every frontend check, builds and starts 
 4. Squash-merge once CI is green.
 5. A change to the design updates `docs/design.md` and its translation in the same PR.
 6. A milestone ends with a delivery report, `docs/reports/M<n>.md` and `docs/reports/M<n>.zh-CN.md`, as the Roadmap section of the design describes. Then the GitHub milestone is closed.
+7. Dependabot opens pull requests on Monday mornings, New Zealand time (`.github/dependabot.yml`; the design's M7 section says what it covers). They need no issue. Squash-merge them once CI is green, after reading the release notes of a major update. Do not push to a Dependabot branch: comment `@dependabot rebase` or `@dependabot recreate` on the pull request instead, or close it with a comment saying why.
 
 ## Data and sources
 
