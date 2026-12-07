@@ -8,10 +8,12 @@
 import type {
   ChangeShopPasswordRequest,
   CloseShopAccountRequest,
+  GetPublicAvailabilityParams,
   HttpValidationProblemDetails,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   ProblemDetails,
+  PublicAvailability,
   PublicBranch,
   PublicBranchSummary,
   PublicCategory,
@@ -291,6 +293,59 @@ export const getPublicBranch = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getPublicBranchResponse> => {
   return apiFetch<getPublicBranchResponse>(getGetPublicBranchUrl(slug), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type getPublicAvailabilityResponse200 = {
+  data: PublicAvailability;
+  status: 200;
+};
+
+export type getPublicAvailabilityResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type getPublicAvailabilityResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type getPublicAvailabilityResponseSuccess = getPublicAvailabilityResponse200 & {
+  headers: Headers;
+};
+export type getPublicAvailabilityResponseError = (
+  getPublicAvailabilityResponse400 | getPublicAvailabilityResponse429
+) & {
+  headers: Headers;
+};
+
+export type getPublicAvailabilityResponse =
+  getPublicAvailabilityResponseSuccess | getPublicAvailabilityResponseError;
+
+export const getGetPublicAvailabilityUrl = (params: GetPublicAvailabilityParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/public/availability?${stringifiedParams}`
+    : `/api/public/availability`;
+};
+
+export const getPublicAvailability = async (
+  params: GetPublicAvailabilityParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getPublicAvailabilityResponse> => {
+  return apiFetch<getPublicAvailabilityResponse>(getGetPublicAvailabilityUrl(params), {
     ...options,
     method: 'GET',
   });

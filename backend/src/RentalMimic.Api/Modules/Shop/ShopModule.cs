@@ -5,7 +5,8 @@ namespace RentalMimic.Api.Modules.Shop;
 
 /// <summary>
 /// What the storefront reads and, from M12, what customers do there. The anonymous reads sit under
-/// <c>/api/public</c>; they read the Catalogue and Branches modules and never write to them.
+/// <c>/api/public</c>; they read the Catalogue and Branches modules, and from M13 availability and
+/// list prices, and never write to them.
 /// Customers' accounts sit under <c>/api/shop</c>, with their own cookie (see <see cref="ShopSession"/>).
 /// </summary>
 public static class ShopModule
@@ -46,6 +47,7 @@ public static class ShopModule
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         publicApi.MapPublicCatalogue();
         publicApi.MapPublicBranches();
+        publicApi.MapPublicAvailability();
 
         api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount();
         return api;
