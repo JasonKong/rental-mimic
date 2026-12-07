@@ -31,6 +31,10 @@ A simplified back office for an equipment rental company: branches, an equipment
 | M8 | Transfers and partial returns: moving assets between branches, returning some units first, best-fit allocation |
 | M9 | Pricing extensions: weekend and long-term rates, price lists for one customer |
 | M10 | Users and real time: user management, two-factor sign-in, an audit log, a live branch board |
+| M11 | Public catalogue: a Next.js storefront to browse the equipment and branches without signing in |
+| M12 | Customer accounts: online sign-up, email confirmation and password reset (planned) |
+| M13 | Online booking: a cart of holds, ordering online, staff handling online orders (planned) |
+| M14 | Payments and going live: a deposit in a payment provider's test mode, deployment (planned, optional) |
 
 ## Stack
 
