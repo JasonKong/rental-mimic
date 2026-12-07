@@ -1417,6 +1417,36 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Shop.StorefrontNotice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Tag")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("StorefrontNotices", (string)null);
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.Transfer", b =>
                 {
                     b.Property<int>("Id")

@@ -5,15 +5,18 @@ export const cacheSeconds = 3600;
 
 /**
  * The cache tags of what the storefront shows. The API names them when the back office changes
- * something, and the storefront drops every read that carries one.
+ * something (its StorefrontTags), and the storefront drops every read that carries one. They are
+ * coarse: a product's change can move it between categories and change the counts, so it drops
+ * the category reads anyway.
  */
 export const tags = {
   categories: 'categories',
   products: 'products',
-  product: (slug: string) => `product:${slug}`,
   branches: 'branches',
-  branch: (slug: string) => `branch:${slug}`,
 } as const;
+
+/** Every tag, as the revalidate hook accepts them. */
+export const knownTags: readonly string[] = Object.values(tags);
 
 /**
  * The fetch options of a cached API read, tagged with what it shows. Reading one also makes the

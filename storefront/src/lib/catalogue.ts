@@ -80,10 +80,7 @@ export async function getProduct(slug: string): Promise<PublicProduct | null> {
     return null;
   }
 
-  const response = await getPublicProduct(
-    slug,
-    await cachedRead(tags.products, tags.product(slug), tags.categories),
-  );
+  const response = await getPublicProduct(slug, await cachedRead(tags.products, tags.categories));
   if (response.status === 404) {
     return null;
   }
