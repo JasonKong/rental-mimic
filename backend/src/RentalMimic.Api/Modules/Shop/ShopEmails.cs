@@ -13,6 +13,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
     public const string ConfirmPath = "/account/confirm";
     public const string ForgotPath = "/account/forgot";
     public const string ResetPath = "/account/reset";
+    public const string OrdersPath = "/account/orders";
 
     /// <summary>What each email is for, as the outbox, its logs and its traces name it.</summary>
     public static class Purposes
@@ -22,6 +23,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string StaffAddress = "StaffAddress";
         public const string ResetPassword = "ResetPassword";
         public const string AccountClosed = "AccountClosed";
+        public const string OrderConfirmed = "OrderConfirmed";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -85,6 +87,32 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
                 + "It belongs to a Mimic Hire staff login, so it cannot also sign in to the website.")
             .Paragraph("To hire as a customer, register with another address. If it was not you, you can ignore this email: nothing has changed.")
             .Build());
+
+    /// <summary>To a customer who placed an order on the storefront (M13): what, where and when, and the total to pay at the branch.</summary>
+    public void QueueOrderConfirmed(AppUser user, ShopOrderResponse order)
+    {
+        var email = new EmailBuilder($"Your Mimic Hire booking {order.Number}")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph($"Thanks for booking with Mimic Hire. Booking {order.Number} is reserved for you, and you pay at the branch when you pick it up.")
+            .Paragraph($"Branch: {order.Branch.Name}, {order.Branch.AddressLine}, {order.Branch.City} {order.Branch.Postcode}. Phone {order.Branch.Phone}.")
+            .Paragraph($"Pickup: {When(order.PickupAt)}. Return: {When(order.ReturnAt)}. Times are the branch's.");
+        foreach (var line in order.Lines)
+        {
+            email.Paragraph($"{line.Quantity} × {line.Name}: {line.Net.Amount} {line.Net.Currency}");
+        }
+
+        outbox.Queue(
+            user.Email!,
+            Purposes.OrderConfirmed,
+            email
+                .Paragraph($"Total to pay at the branch: {order.Total.Amount} {order.Total.Currency}, including {order.Tax.Amount} {order.Tax.Currency} tax.")
+                .Link("See your booking", options.Value.Link($"{OrdersPath}/{order.Number}", new Dictionary<string, string>()))
+                .Build());
+    }
+
+    /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
+    internal static string When(DateTimeOffset atBranch) =>
+        atBranch.ToString("ddd d MMM yyyy, h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Greeting(string? name) => string.IsNullOrWhiteSpace(name) ? "Kia ora," : $"Kia ora {name},";
 }
