@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders) and M6 (hardening and demo) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md) and [M6](reports/M6.md). M7 (performance and upkeep) and M8 (transfers and partial returns) are in progress.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo) and M8 (transfers and partial returns) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md) and [M8](reports/M8.md). M7 (performance and upkeep) and M9 (pricing extensions) are in progress.
 
 ## Overview
 
