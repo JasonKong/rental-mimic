@@ -136,6 +136,28 @@ public sealed class ShopMyOrderTests(ApiFactory api) : OrderTestBase(api)
         await AssertProblem(again, HttpStatusCode.Conflict, "INVALID_TRANSITION");
     }
 
+    [Fact]
+    public async Task Every_order_answer_says_not_to_cache_it()
+    {
+        using var client = await BuyerAsync();
+        var cart = await (await SendAsync(
+                client,
+                HttpMethod.Post,
+                "/api/shop/cart/lines",
+                new { product = Mini.Slug, quantity = 1, branch = "auckland", pickupAt = Thursday8, returnAt = Friday17 }))
+            .ReadOkJsonAsync<CartResponse>();
+
+        var placed = await SendAsync(
+            client, HttpMethod.Post, "/api/shop/orders", new { expectedTotal = cart.Price!.Total.Amount }, $"\"{cart.Version}\"");
+        var order = await placed.ReadOkJsonAsync<ShopOrderResponse>(HttpStatusCode.Created);
+        var list = await client.GetAsync(new Uri("/api/shop/orders", UriKind.Relative), Ct);
+        var one = await client.GetAsync(new Uri($"/api/shop/orders/{order.Number}", UriKind.Relative), Ct);
+        var cancelled = await SendAsync(client, HttpMethod.Post, $"/api/shop/orders/{order.Number}/cancel", ifMatch: $"\"{order.Version}\"");
+
+        Assert.All([list, one, cancelled], response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.All([placed, list, one, cancelled], response => Assert.True(response.Headers.CacheControl?.NoStore));
+    }
+
     private async Task<HttpClient> BuyerAsync(string email = Buyer, int? customerId = null)
     {
         await Api.CreateCustomerLoginAsync(email, customerId ?? Account.Id);
