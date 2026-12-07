@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BranchBoard } from '../../api/model';
 import { admin, auckland, aucklandStaff, hamilton, summaryOf } from '../../test/fixtures';
+import { boardHub } from '../../test/boardHub';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
 import type { MeResponse } from '../../api/model';
@@ -263,5 +264,62 @@ describe('branch board', () => {
     await user.click(screen.getByRole('button', { name: /Refresh/ }));
 
     await waitFor(() => expect(requests).toHaveLength(3));
+  });
+
+  it('reads the board again when the hub says it changed, at most once a second', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: mondayNight });
+    const requests = serveBoard();
+    renderApp('/board');
+    await screen.findByText(
+      'As of Mon 1 Mar 2027, 10:00 pm at the branch. Refreshes every minute.',
+    );
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(boardHub.branches()).toEqual([auckland.id]);
+
+    act(() => boardHub.changed(auckland.id));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(requests).toHaveLength(2);
+
+    // The first change is read at once; the rest of the second, together, when it is up.
+    act(() => {
+      boardHub.changed(auckland.id);
+      boardHub.changed(auckland.id);
+      boardHub.changed(hamilton.id);
+      boardHub.changed(auckland.id);
+    });
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await vi.advanceTimersByTimeAsync(1_000);
+    await waitFor(() => expect(requests).toHaveLength(4));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(requests).toHaveLength(4);
+
+    // Another branch's change is not this board's.
+    act(() => boardHub.changed(hamilton.id));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(requests).toHaveLength(4);
+  });
+
+  it('joins the board of the branch it shows, and leaves it', async () => {
+    serveBoard(aucklandBoard, admin);
+    const { router } = renderApp(`/board?branchId=${hamilton.id}`);
+    await screen.findByText(/^HLZ01 Hamilton, /);
+    expect(boardHub.branches()).toEqual([hamilton.id]);
+
+    await act(() => router.navigate(`/board?branchId=${auckland.id}`));
+    await screen.findByText(/^AKL01 Auckland, /);
+    expect(boardHub.branches()).toEqual([auckland.id]);
+
+    await act(() => router.navigate('/'));
+    expect(boardHub.branches()).toEqual([]);
+  });
+
+  it('says when it is not live', async () => {
+    boardHub.state = 'offline';
+    serveBoard();
+    renderApp('/board');
+
+    expect(await screen.findByText('Not live')).toBeInTheDocument();
+    expect(screen.queryByText('Live')).not.toBeInTheDocument();
   });
 });

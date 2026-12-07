@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace RentalMimic.Api.Infrastructure.Data;
 
@@ -8,14 +9,16 @@ public static class DataSetup
 
     public static IServiceCollection AddData(this IServiceCollection services, IConfiguration configuration)
     {
+        // Interceptors are scoped, one per context; modules add their own as IInterceptor.
         services.AddScoped<AuditInterceptor>();
+        services.AddScoped<IInterceptor>(provider => provider.GetRequiredService<AuditInterceptor>());
         services.AddDbContext<AppDbContext>((provider, options) =>
         {
             var connectionString = configuration.GetConnectionString(ConnectionStringName)
                 ?? throw new InvalidOperationException($"ConnectionStrings:{ConnectionStringName} is not set.");
             options
                 .UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure())
-                .AddInterceptors(provider.GetRequiredService<AuditInterceptor>());
+                .AddInterceptors(provider.GetServices<IInterceptor>());
         });
         return services;
     }

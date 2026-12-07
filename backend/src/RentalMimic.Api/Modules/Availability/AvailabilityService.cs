@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.LiveBoard;
 
 namespace RentalMimic.Api.Modules.Availability;
 
@@ -137,7 +138,8 @@ public interface IAvailabilityService
     Task EndBookingsAsync(IReadOnlyCollection<int> bookingIds, DateTimeOffset endAt, CancellationToken ct);
 }
 
-internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, ICurrentUser currentUser) : IAvailabilityService
+internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, ICurrentUser currentUser, BoardChanges board)
+    : IAvailabilityService
 {
     private sealed record Candidate(int Id, string AssetTag);
 
@@ -423,18 +425,25 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
         await db.SaveChangesAsync(ct);
     }
 
-    private Task<int> ReleaseWhereAsync(IQueryable<Booking> bookings, CancellationToken ct)
+    /// <summary>Releases the active ones, around the change tracker, so it tells the boards itself.</summary>
+    private async Task<int> ReleaseWhereAsync(IQueryable<Booking> bookings, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var userId = currentUser.UserId;
-        return bookings
-            .Where(b => b.Status == BookingStatus.Active)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(b => b.Status, BookingStatus.Released)
-                    .SetProperty(b => b.UpdatedAt, now)
-                    .SetProperty(b => b.UpdatedBy, userId),
-                ct);
+        var active = bookings.Where(b => b.Status == BookingStatus.Active);
+        var assets = await board.AssetsOfAsync(active, ct);
+        var released = await active.ExecuteUpdateAsync(
+            set => set
+                .SetProperty(b => b.Status, BookingStatus.Released)
+                .SetProperty(b => b.UpdatedAt, now)
+                .SetProperty(b => b.UpdatedBy, userId),
+            ct);
+        if (released > 0)
+        {
+            await board.AssetsChangedAsync(db, assets, ct);
+        }
+
+        return released;
     }
 }
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Telemetry;
+using RentalMimic.Api.Modules.LiveBoard;
 
 namespace RentalMimic.Api.Modules.Availability;
 
@@ -8,20 +9,27 @@ namespace RentalMimic.Api.Modules.Availability;
 /// Rule 3: marks expired holds <c>Released</c>. An expired hold stopped counting the moment it
 /// expired; this only tidies up, so that the bookings index holds live bookings.
 /// </summary>
-public sealed class HoldExpiry(AppDbContext db, TimeProvider time)
+public sealed class HoldExpiry(AppDbContext db, TimeProvider time, BoardChanges board)
 {
-    /// <summary>Returns how many holds it released.</summary>
-    public Task<int> ReleaseExpiredAsync(CancellationToken ct)
+    /// <summary>Returns how many holds it released, and tells the boards of their assets' branches.</summary>
+    public async Task<int> ReleaseExpiredAsync(CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        return db.Bookings()
-            .Where(b => b.Status == BookingStatus.Active && b.ExpiresAt != null && b.ExpiresAt <= now)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(b => b.Status, BookingStatus.Released)
-                    .SetProperty(b => b.UpdatedAt, now)
-                    .SetProperty(b => b.UpdatedBy, (int?)null),
-                ct);
+        var expired = db.Bookings()
+            .Where(b => b.Status == BookingStatus.Active && b.ExpiresAt != null && b.ExpiresAt <= now);
+        var assets = await board.AssetsOfAsync(expired, ct);
+        var released = await expired.ExecuteUpdateAsync(
+            set => set
+                .SetProperty(b => b.Status, BookingStatus.Released)
+                .SetProperty(b => b.UpdatedAt, now)
+                .SetProperty(b => b.UpdatedBy, (int?)null),
+            ct);
+        if (released > 0)
+        {
+            await board.AssetsChangedAsync(db, assets, ct);
+        }
+
+        return released;
     }
 }
 

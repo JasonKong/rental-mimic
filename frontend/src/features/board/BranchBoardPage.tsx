@@ -1,6 +1,18 @@
 import { LeftOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, Empty, Flex, Select, Skeleton, Space, Table, Typography } from 'antd';
+import {
+  Button,
+  Card,
+  Empty,
+  Flex,
+  Select,
+  Skeleton,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -19,13 +31,15 @@ import { formatOrderClock, formatOrderTime } from '../orders/orderFormat';
 import { formatMoney } from '../quotes/quoteFormat';
 import { boardRefreshMs, conflictLabels } from './boardFormat';
 import { readBoardView, writeBoardView, type BoardView } from './boardParams';
+import type { LiveState } from './boardConnection';
+import { useLiveBoard } from './useLiveBoard';
 
 /**
  * A branch's day: the pickups and returns due on the date, the transfers to dispatch on it or
  * before, and, as of now, overdue orders, units in conflict, transfers on their way to the branch
  * and quotes about to expire. Each row links to its order or transfer. The branch and the
  * date are in the URL; without a date the board is for today at the branch. It is read again
- * every minute.
+ * every minute, and when the board hub says the branch's orders, bookings or transfers changed.
  */
 export function BranchBoardPage() {
   const me = useSession();
@@ -45,6 +59,7 @@ export function BranchBoardPage() {
       meta: { handlesErrors: true },
     },
   });
+  const live = useLiveBoard(branchId, () => void board.refetch());
 
   // Today is kept out of the URL, so a bookmarked board moves on with the days.
   const change = (next: Partial<BoardView>) => {
@@ -70,6 +85,7 @@ export function BranchBoardPage() {
         <Typography.Title level={3}>Branch board</Typography.Title>
         {data && (
           <Space wrap>
+            <LiveTag state={live} />
             <Typography.Text type="secondary">
               As of {formatOrderTime(data.at)} at the branch. Refreshes every minute.
             </Typography.Text>
@@ -418,5 +434,20 @@ function TransferTable({
         { key: 'units', title: 'Units', render: (_, transfer) => transfer.units.join(', ') },
       ]}
     />
+  );
+}
+
+/** Whether changes show as they happen. Without the hub the board still reads itself every minute. */
+function LiveTag({ state }: { state: LiveState }) {
+  return state === 'live' ? (
+    <Tooltip title="Changes at the branch show as they happen.">
+      <Tag color="success">Live</Tag>
+    </Tooltip>
+  ) : (
+    <Tooltip
+      title={state === 'connecting' ? 'Connecting…' : 'Changes show when the board next refreshes.'}
+    >
+      <Tag>Not live</Tag>
+    </Tooltip>
   );
 }

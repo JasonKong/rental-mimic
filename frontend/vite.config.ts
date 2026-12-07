@@ -25,7 +25,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': 'http://localhost:5180',
+      // ws: the board hub's WebSocket (/api/hubs/board).
+      '/api': { target: 'http://localhost:5180', ws: true },
     },
   },
   test: {

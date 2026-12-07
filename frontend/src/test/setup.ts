@@ -1,7 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import { boardHub } from './boardHub';
 import { server } from './server';
+
+// No test connects to the board hub: boardHub stands in for it.
+vi.mock('../features/board/boardConnection', () => import('./boardHub'));
 
 // A page renders after the session check and its own requests, and antd styles each
 // component on first use. With every test file running at once (and on CI's smaller
@@ -42,6 +46,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  boardHub.reset();
   const calls = consoleError.mock.calls;
   consoleError.mockClear();
   if (calls.length > 0) {
