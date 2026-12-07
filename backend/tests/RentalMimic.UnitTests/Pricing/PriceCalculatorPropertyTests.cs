@@ -88,6 +88,7 @@ public sealed class PriceCalculatorPropertyTests
         }));
     }
 
+    /// <summary>A half day costs at most its rate, and a day or more at most the days × DayRate.</summary>
     [Fact]
     public void The_rental_charge_never_exceeds_the_days_times_the_day_rate()
     {
@@ -95,7 +96,7 @@ public sealed class PriceCalculatorPropertyTests
         {
             var line = PriceCalculator.Calculate(c.Input()).Lines[0];
             return line.Time.IsHalfDay
-                ? line.RentalCharge == c.Rates.HalfDayRate && c.Rates.HalfDayRate <= c.Rates.DayRate
+                ? line.RentalCharge <= c.Rates.HalfDayRate && c.Rates.HalfDayRate <= c.Rates.DayRate
                 : line.RentalCharge <= line.Time.Days * c.Rates.DayRate;
         }));
     }

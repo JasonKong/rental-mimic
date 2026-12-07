@@ -66,15 +66,16 @@ public sealed class LongTermRateTests
     }
 
     [Fact]
-    public void A_half_day_is_never_long_term()
+    public void A_half_day_is_long_term_only_when_a_single_day_would_cost_less()
     {
-        // A long-term rate this low would cap a single day, but not a half day.
-        var rates = Rates with { HalfDayRate = 100m, LongTermRate = 30m };
-        var halfDay = PriceCalculator.Calculate(new PricingInput(
-            Pickup, Pickup.AddHours(4), [new PricingLine(1, 1, rates)], 0m, 0m)).Lines[0];
+        // 84 days at 40 cost 120, more than the half day; at 30 they cost 90, which caps a
+        // single day, and a half day never costs more than a single day.
+        PricedLine HalfDay(decimal longTerm) => PriceCalculator.Calculate(new PricingInput(
+            Pickup, Pickup.AddHours(4), [new PricingLine(1, 1, Rates with { HalfDayRate = 100m, LongTermRate = longTerm })], 0m, 0m)).Lines[0];
 
-        Assert.Equal((true, AppliedRate.Standard, 100m), (halfDay.Time.IsHalfDay, halfDay.Rate, halfDay.RentalCharge));
-        Assert.Equal((AppliedRate.LongTerm, 90m), (Price(1, rates).Rate, Price(1, rates).RentalCharge));
+        Assert.Equal((true, AppliedRate.Standard, 100m), (HalfDay(40m).Time.IsHalfDay, HalfDay(40m).Rate, HalfDay(40m).RentalCharge));
+        Assert.Equal((true, AppliedRate.LongTerm, 90m), (HalfDay(30m).Time.IsHalfDay, HalfDay(30m).Rate, HalfDay(30m).RentalCharge));
+        Assert.Equal((AppliedRate.LongTerm, 90m), (Price(1, Rates with { HalfDayRate = 100m, LongTermRate = 30m }).Rate, Price(1, Rates with { HalfDayRate = 100m, LongTermRate = 30m }).RentalCharge));
     }
 
     [Fact]
