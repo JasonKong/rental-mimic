@@ -261,7 +261,7 @@ public sealed partial class OrderTests(ApiFactory api) : OrderTestBase(api)
             .ReadOkJsonAsync<PagedResult<OrderSummary>>()).Items.Single();
         Assert.Equal(
             new OrderSummary(
-                wednesday.Id, wednesday.Number, OrderStatus.Quote, World.Auckland.Id, "AKL01", Account.Id, Account.Code, "Harbour Builders",
+                wednesday.Id, wednesday.Number, OrderStatus.Quote, OrderSource.BackOffice, World.Auckland.Id, "AKL01", Account.Id, Account.Code, "Harbour Builders",
                 wednesday.PickupAt, wednesday.ReturnAt, new DateOnly(2027, 3, 15), wednesday.Total),
             summary);
     }

@@ -173,11 +173,13 @@ public sealed record OrderLineResponse(
 /// <summary>
 /// An order. The times are instants at the branch's offset; <c>quoteValidUntil</c> is a
 /// branch-local date. <c>allowedActions</c> are the actions its status and dates allow now.
+/// <c>source</c> is where it was placed: by staff or on the storefront (M13).
 /// </summary>
 public sealed record OrderResponse(
     int Id,
     string Number,
     OrderStatus Status,
+    OrderSource Source,
     OrderBranch Branch,
     OrderCustomer Customer,
     DateTimeOffset PickupAt,
@@ -200,11 +202,12 @@ public sealed record OrderResponse(
     DateTimeOffset CreatedAt,
     string Version);
 
-/// <summary>An order in a list. The times are instants at the branch's offset.</summary>
+/// <summary>An order in a list, with where it was placed (M13). The times are instants at the branch's offset.</summary>
 public sealed record OrderSummary(
     int Id,
     string Number,
     OrderStatus Status,
+    OrderSource Source,
     int BranchId,
     string BranchCode,
     int CustomerId,
@@ -215,7 +218,11 @@ public sealed record OrderSummary(
     DateOnly QuoteValidUntil,
     Money Total);
 
-/// <summary>Something that happened to an order, and who did it. <c>at</c> is an instant at the branch's offset.</summary>
+/// <summary>
+/// Something that happened to an order, and who did it. <c>at</c> is an instant at the branch's
+/// offset. <c>byCustomer</c> is true when a customer's storefront login acted (M13), which the back
+/// office shows as "Online customer".
+/// </summary>
 public sealed record OrderEventResponse(
     int Id,
     OrderEventType Type,
@@ -224,4 +231,5 @@ public sealed record OrderEventResponse(
     DateTimeOffset At,
     int By,
     string ByName,
+    bool ByCustomer,
     OrderEventData? Data);

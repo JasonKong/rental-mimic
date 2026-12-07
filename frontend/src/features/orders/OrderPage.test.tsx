@@ -51,6 +51,21 @@ const actions = () => within(screen.getByRole('group', { name: 'Order actions' }
 const actionLabels = ['Edit', 'Confirm', 'Check out', 'Check in', 'Close', 'Cancel order'];
 
 describe('order page', () => {
+  it("tags an order placed online, and shows the customer's login in its history", async () => {
+    serveOrder({ ...reservedOrder, source: 'Online' });
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/events`, () =>
+        HttpResponse.json(
+          reservedEvents.map((event) => ({ ...event, byName: 'Ana Lee', byCustomer: true })),
+        ),
+      ),
+    );
+
+    renderApp(path);
+
+    expect(await screen.findByText('Online', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(await section('History').findAllByText('by Online customer (Ana Lee)')).toHaveLength(2);
+  });
   it('shows the header, the lines with their working, the units, the totals and the history', async () => {
     serveOrder();
 

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { OrderSummary } from '../../api/model';
@@ -170,6 +170,20 @@ describe('order list', () => {
 
     await waitFor(() => expect(router.state.location.search).toBe('?status=Quote&page=3'));
     await waitFor(() => expect(lastQuery(requests)).toMatchObject({ status: 'Quote', page: '3' }));
+  });
+
+  it('filters by where the order was placed, and tags the orders placed online', async () => {
+    const requests = serveOrders([{ ...reserved, source: 'Online' }, quote], 2);
+    const { router, user } = renderApp('/orders');
+    const online = (await screen.findByRole('link', { name: 'AKL01-000123' })).closest('tr')!;
+    expect(within(online).getByText('Online', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(screen.getAllByText('Online', { selector: '.ant-tag' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('combobox', { name: 'Placed' }));
+    await user.click(await screen.findByTitle('Online'));
+
+    await waitFor(() => expect(router.state.location.search).toBe('?source=Online'));
+    await waitFor(() => expect(lastQuery(requests)).toMatchObject({ source: 'Online' }));
   });
 
   it('marks an order on rent after its return time as overdue', async () => {

@@ -5659,6 +5659,14 @@
             }
           },
           {
+            "name": "source",
+            "in": "query",
+            "description": "Only orders placed by staff (BackOffice) or on the storefront (Online).",
+            "schema": {
+              "$ref": "#/components/schemas/OrderSource"
+            }
+          },
+          {
             "name": "customerId",
             "in": "query",
             "description": "Only this customer's orders.",
@@ -9806,6 +9814,7 @@
           "id",
           "number",
           "status",
+          "source",
           "customerId",
           "customerCode",
           "customerName",
@@ -9826,6 +9835,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OrderSource"
           },
           "customerId": {
             "type": "integer",
@@ -11701,6 +11713,7 @@
           "at",
           "by",
           "byName",
+          "byCustomer",
           "data"
         ],
         "type": "object",
@@ -11735,6 +11748,9 @@
           },
           "byName": {
             "type": "string"
+          },
+          "byCustomer": {
+            "type": "boolean"
           },
           "data": {
             "oneOf": [
@@ -12032,6 +12048,7 @@
           "id",
           "number",
           "status",
+          "source",
           "branch",
           "customer",
           "pickupAt",
@@ -12065,6 +12082,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OrderSource"
           },
           "branch": {
             "$ref": "#/components/schemas/OrderBranch"
@@ -12154,6 +12174,12 @@
           }
         }
       },
+      "OrderSource": {
+        "enum": [
+          "BackOffice",
+          "Online"
+        ]
+      },
       "OrderStatus": {
         "enum": [
           "Quote",
@@ -12169,6 +12195,7 @@
           "id",
           "number",
           "status",
+          "source",
           "branchId",
           "branchCode",
           "customerId",
@@ -12190,6 +12217,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OrderSource"
           },
           "branchId": {
             "type": "integer",

@@ -7,12 +7,13 @@ describe('order filters in the URL', () => {
   it('reads every filter', () => {
     expect(
       read(
-        'q=akl&branchId=10&status=OnRent&customerId=42&from=2027-03-01&to=2027-03-31&page=2&pageSize=50',
+        'q=akl&branchId=10&status=OnRent&source=Online&customerId=42&from=2027-03-01&to=2027-03-31&page=2&pageSize=50',
       ),
     ).toEqual({
       q: 'akl',
       branchId: 10,
       status: 'OnRent',
+      source: 'Online',
       customerId: 42,
       from: '2027-03-01',
       to: '2027-03-31',
@@ -24,6 +25,7 @@ describe('order filters in the URL', () => {
   it.each([
     ['status=Open', { status: undefined }],
     ['status=onrent', { status: undefined }],
+    ['source=Shop', { source: undefined }],
     ['customerId=-1', { customerId: undefined }],
     ['branchId=x', { branchId: undefined }],
     ['from=2027-02-30', { from: undefined }],

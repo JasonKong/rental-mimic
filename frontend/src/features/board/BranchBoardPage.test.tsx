@@ -159,6 +159,18 @@ describe('branch board', () => {
     expect(incoming.getByText('HLZ01 Hamilton')).toBeInTheDocument();
   });
 
+  it('tags the orders placed online', async () => {
+    serveBoard({
+      ...aucklandBoard,
+      pickups: aucklandBoard.pickups.map((order) => ({ ...order, source: 'Online' as const })),
+    });
+    renderApp('/board');
+
+    const pickups = await waitFor(() => section('Pickups'));
+    expect(await pickups.findByText('Online', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(section('Returns').queryByText('Online', { selector: '.ant-tag' })).toBeNull();
+  });
+
   it('says when a section has nothing in it', async () => {
     serveBoard(emptyBoard);
     renderApp('/board');

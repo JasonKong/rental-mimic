@@ -8,7 +8,10 @@ import {
   orderEventLabels,
 } from './orderFormat';
 
-/** The order's story from its events, oldest first: what happened, when, by whom, and what it recorded. */
+/**
+ * The order's story from its events, oldest first: what happened, when, by whom, and what it
+ * recorded. A customer's storefront login shows as "Online customer" with its name (M13).
+ */
 export function OrderTimeline({ orderId }: { orderId: number }) {
   const events = useListOrderEvents(orderId, { query: { meta: { handlesErrors: true } } });
 
@@ -29,7 +32,9 @@ export function OrderTimeline({ orderId }: { orderId: number }) {
         content: (
           <>
             <Typography.Text strong>{orderEventLabels[event.type]}</Typography.Text>{' '}
-            <Typography.Text type="secondary">by {event.byName}</Typography.Text>
+            <Typography.Text type="secondary">
+              by {event.byCustomer ? `Online customer (${event.byName})` : event.byName}
+            </Typography.Text>
             {describeEventData(event.data).map((line) => (
               <div key={line}>{line}</div>
             ))}
