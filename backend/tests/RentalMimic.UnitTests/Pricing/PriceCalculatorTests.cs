@@ -172,6 +172,27 @@ public sealed class PriceCalculatorTests
         Assert.Equal((ChargeableTime.HalfDay, "1 × half day", 110m, 330m), (line.Time, Describe(line.Units), line.RentalCharge, line.Gross));
     }
 
+    /// <summary>
+    /// A half day never costs more than one chargeable day would (M9): only rates where a week,
+    /// a month or 84 days at the long-term rate cost less than the half-day rate change it.
+    /// </summary>
+    [Theory]
+    [InlineData("a day costs more", 2160, null, "1 × half day", "110.00", AppliedRate.Standard)]
+    [InlineData("a month costs the same", 110, null, "1 × half day", "110.00", AppliedRate.Standard)]
+    [InlineData("a month costs less", 100, null, "1 × month", "100.00", AppliedRate.Standard)]
+    [InlineData("84 days at the long-term rate cost less", 2160, 30, "3 × long-term month", "90.00", AppliedRate.LongTerm)]
+    public void Totals_1_a_half_day_never_costs_more_than_one_day_would(
+        string rule, int month, int? longTerm, string breakdown, string charge, AppliedRate rate)
+    {
+        var rates = Example with { HalfDayRate = 110m, MonthRate = month, LongTermRate = longTerm };
+
+        var line = PriceCalculator.Calculate(new PricingInput(Pickup, After("02:00"), [new PricingLine(7, 1, rates)], 0m, 0m)).Lines[0];
+
+        Assert.True(
+            (ChargeableTime.HalfDay, breakdown, D(charge), rate) == (line.Time, Describe(line.Units), line.RentalCharge, line.Rate),
+            $"{rule}: got {Describe(line.Units)} at {line.RentalCharge}");
+    }
+
     public static TheoryData<string, string, string, string, string> Roundings() => new()
     {
         // rule,                                             gross,    discount %, tax rate, discount

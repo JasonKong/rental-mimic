@@ -313,32 +313,49 @@ public static class PriceCalculator
     private static PricedPart PricePart(DateTime pickupLocal, PricingPart part, ProductRateCard rates)
     {
         var time = ChargeableTimeFor(pickupLocal, part.ReturnLocal, rates.HalfDayRate is not null);
-        IReadOnlyList<ChargeUnitCount> units = time.IsHalfDay
-            ? [new ChargeUnitCount(ChargeUnit.HalfDay, 1, rates.HalfDayRate!.Value)]
-            : CheapestUnits(time.Days, rates);
-
-        // The weekend and long-term rates compete with chargeable days only, each winning only
-        // when it is cheaper than what came before: on a tie the standard working stays, and a
-        // weekend stays over a long-term working.
-        if (!time.IsHalfDay
-            && rates.WeekendRate is { } weekend
-            && weekend < units.Sum(u => u.Amount)
-            && IsWeekendHire(pickupLocal, part.ReturnLocal))
-        {
-            units = [new ChargeUnitCount(ChargeUnit.Weekend, 1, weekend)];
-        }
-
-        if (!time.IsHalfDay
-            && LongTermUnits(time.Days, rates) is { } longTerm
-            && longTerm.Sum(u => u.Amount) < units.Sum(u => u.Amount))
-        {
-            units = longTerm;
-        }
+        var units = time.IsHalfDay
+            ? HalfDayUnits(pickupLocal, part.ReturnLocal, rates)
+            : DayUnits(time.Days, pickupLocal, part.ReturnLocal, rates);
 
         var rentalCharge = units.Sum(u => u.Amount);
         var charged = rentalCharge * part.Quantity;
         var minimum = rates.MinimumCharge * part.Quantity;
         return new PricedPart(part.Quantity, part.ReturnLocal, time, units, rentalCharge, minimum > charged, Math.Max(charged, minimum));
+    }
+
+    /// <summary>
+    /// A half day at the half-day rate, but never more than one chargeable day would cost (M9):
+    /// where a week, a month or 84 days at the long-term rate cost less than the half-day rate,
+    /// the half day costs that, so a longer hire never costs less.
+    /// </summary>
+    private static IReadOnlyList<ChargeUnitCount> HalfDayUnits(DateTime pickupLocal, DateTime returnLocal, ProductRateCard rates)
+    {
+        var halfDay = rates.HalfDayRate ?? throw new InvalidOperationException("Only a product with a half-day rate is billed a half day.");
+        var oneDay = DayUnits(1, pickupLocal, returnLocal, rates);
+        return halfDay <= oneDay.Sum(u => u.Amount) ? [new ChargeUnitCount(ChargeUnit.HalfDay, 1, halfDay)] : oneDay;
+    }
+
+    /// <summary>
+    /// The cheapest working for whole chargeable days. The weekend and long-term rates compete
+    /// with it, each winning only when it is cheaper than what came before: on a tie the standard
+    /// working stays, and a weekend stays over a long-term working.
+    /// </summary>
+    private static IReadOnlyList<ChargeUnitCount> DayUnits(int days, DateTime pickupLocal, DateTime returnLocal, ProductRateCard rates)
+    {
+        var units = CheapestUnits(days, rates);
+        if (rates.WeekendRate is { } weekend
+            && weekend < units.Sum(u => u.Amount)
+            && IsWeekendHire(pickupLocal, returnLocal))
+        {
+            units = [new ChargeUnitCount(ChargeUnit.Weekend, 1, weekend)];
+        }
+
+        if (LongTermUnits(days, rates) is { } longTerm && longTerm.Sum(u => u.Amount) < units.Sum(u => u.Amount))
+        {
+            units = longTerm;
+        }
+
+        return units;
     }
 
     private static decimal RateOf(ChargeUnit unit, ProductRateCard rates) => unit switch

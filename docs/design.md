@@ -498,7 +498,7 @@ Example with DayRate 180, WeekRate 720 and MonthRate 2,160: 3 days cost 540; 5 d
 
 **Totals**
 
-1. Line gross = rental charge × quantity, but at least MinimumCharge × quantity. A half-day hire uses HalfDayRate as the rental charge.
+1. Line gross = rental charge × quantity, but at least MinimumCharge × quantity. A half-day hire uses HalfDayRate as the rental charge, or one day's charge when that is less (M9).
 2. Line discount = line gross × the customer's discount percent, rounded to cents.
 3. Line net = line gross − line discount.
 4. Subtotal = the sum of line nets. Tax = subtotal × the region's tax rate, rounded to cents. Total = subtotal + tax.
@@ -820,7 +820,7 @@ A long-term rate is a rate per 28 days for hires of 84 chargeable days or more:
 
 - For 84 days or more, the rental charge is the cheapest combination of days, weeks and long-term months, as for the month rate. The breakdown names the units `long-term month`.
 - A shorter hire never costs more than 84 days at the long-term rate: when that charge is less than the hire's own, the hire costs it, and its breakdown is the 84 days' units. So a longer hire never costs less.
-- A half-day hire is never long-term.
+- A half-day hire uses the half-day rate, but never costs more than a single chargeable day would. Only rates where a week, a month or 84 days at the long-term rate cost less than the half-day rate change it: the half day then costs that. The property tests found this (#134).
 
 When two of the month, weekend and long-term workings cost the same, the plain working wins; then the weekend; then the long-term. The quote line says which rate applied: `standard`, `weekend` or `longTerm`.
 
