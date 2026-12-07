@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
+using static RentalMimic.IntegrationTests.Infrastructure.ProblemDetailsTests;
 
 namespace RentalMimic.IntegrationTests.Seed;
 
@@ -34,13 +36,13 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal(
             new SeedResult(
-                Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 12,
+                Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 14,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
                 MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
                 Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count),
             result);
         var counts = await CountsAsync();
-        Assert.Equal((4, 7, 42, ExpectedClosures, 12), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
+        Assert.Equal((4, 7, 42, ExpectedClosures, 14), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
 
         var sydney = await Api.QueryAsync(db => db.Set<Branch>().Include(b => b.Region).Include(b => b.OpeningHours)
             .SingleAsync(b => b.Code == "SYD01", Ct));
@@ -349,6 +351,50 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         Assert.NotNull(me);
         Assert.Equal((role, regionId, branchId), (me.Role, me.RegionId, me.HomeBranchId));
+    }
+
+    [Fact]
+    public async Task Seeds_a_staff_member_who_has_left_and_a_shift_lead_who_signs_in_with_a_code()
+    {
+        await SeedAsync();
+        using var client = CreateClient();
+
+        var former = await client.SendJsonAsync(
+            HttpMethod.Post, "/api/auth/login", new { email = SeedData.FormerStaffEmail, password = TestUsers.Password });
+        var password = await (await client.SendJsonAsync(
+            HttpMethod.Post, "/api/auth/login", new { email = SeedData.ShiftLeadEmail, password = TestUsers.Password }))
+            .ReadOkJsonAsync<LoginResponse>();
+        var code = await client.SendJsonAsync(
+            HttpMethod.Post, "/api/auth/login/two-factor", new { code = Totp.Code(SeedData.ShiftLeadAuthenticatorKey) });
+        var lead = await code.ReadOkJsonAsync<MeResponse>();
+
+        await AssertProblem(former, HttpStatusCode.Unauthorized, AuthEndpoints.InvalidCredentials);
+        Assert.Equal(new LoginResponse(true, null), password);
+        var auckland = await Api.QueryAsync(db => db.Set<Branch>().Where(b => b.Code == "AKL01").Select(b => b.Id).SingleAsync(Ct));
+        Assert.Equal(("Kiri Auckland", UserRole.Staff, (int?)auckland), (lead.DisplayName, lead.Role, lead.HomeBranchId));
+    }
+
+    [Fact]
+    public async Task The_audit_log_starts_with_the_seeded_users()
+    {
+        await SeedAsync();
+        var again = await SeedAsync();
+
+        var entries = await Api.QueryAsync(db => db.Set<AuditEntry>()
+            .Join(db.Users, e => e.SubjectUserId, u => u.Id, (e, u) => new { e.Kind, e.ActorUserId, u.Email, e.Details })
+            .ToListAsync(Ct));
+        var adminId = await Api.QueryAsync(db => db.Users.Where(u => u.Email == SeedData.AdminEmail).Select(u => u.Id).SingleAsync(Ct));
+        var leadId = await Api.QueryAsync(db => db.Users.Where(u => u.Email == SeedData.ShiftLeadEmail).Select(u => u.Id).SingleAsync(Ct));
+
+        Assert.Equal(0, again.Users);
+        Assert.Equal(SeedData.Users.Count + 2, entries.Count);
+        Assert.Equal(
+            SeedData.Users.Select(u => u.Email).Order(),
+            entries.Where(e => e.Kind == AuditKind.UserCreated && e.ActorUserId == adminId).Select(e => e.Email).Order());
+        Assert.Contains(entries, e => (e.Kind, e.Email, e.Details) == (AuditKind.UserCreated, "north.manager@example.test", "Created Noa North (north.manager@example.test) as region manager at North."));
+        Assert.Contains(entries, e => (e.Kind, e.Email, e.Details) == (AuditKind.UserCreated, "admin@example.test", "Created Avery Admin (admin@example.test) as admin."));
+        Assert.Contains(entries, e => (e.Kind, e.ActorUserId, e.Email) == (AuditKind.UserDisabled, adminId, SeedData.FormerStaffEmail));
+        Assert.Contains(entries, e => (e.Kind, e.ActorUserId, e.Email) == (AuditKind.TwoFactorEnabled, leadId, SeedData.ShiftLeadEmail));
     }
 
     [Fact]

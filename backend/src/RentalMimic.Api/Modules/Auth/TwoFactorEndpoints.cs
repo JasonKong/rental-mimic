@@ -79,6 +79,9 @@ public static class TwoFactorEndpoints
 
     public const string TwoFactorOff = "TWO_FACTOR_OFF";
 
+    /// <summary>The audit log's words when a user turns it on.</summary>
+    internal const string TurnedOn = "Turned on two-factor sign-in.";
+
     public static RouteGroupBuilder MapTwoFactor(this RouteGroupBuilder auth)
     {
         var twoFactor = auth.MapGroup("/two-factor");
@@ -169,7 +172,7 @@ public static class TwoFactorEndpoints
                 codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorCodes.RecoveryCodeCount) ?? [];
                 return IdentityResult.Success;
             },
-            () => new AuditDraft(AuditKind.TwoFactorEnabled, user.Id, "Turned on two-factor sign-in."),
+            () => new AuditDraft(AuditKind.TwoFactorEnabled, user.Id, TurnedOn),
             ct));
         await signIn.RefreshSignInAsync(user);
         return TypedResults.Ok(new RecoveryCodesResponse([.. codes]));

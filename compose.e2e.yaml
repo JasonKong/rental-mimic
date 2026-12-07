@@ -5,5 +5,8 @@ services:
     environment:
       ConnectionStrings__RentalMimic: "Server=sqlserver,1433;Database=RentalMimicE2E;User Id=sa;Password=RentalMimic-Dev-2026!;Encrypt=True;TrustServerCertificate=True"
       Clock__Start: "2027-03-02T09:00:00+13:00"
+      # The tests sign in a dozen times within a minute, all from this machine: more than the ten
+      # a minute the app lets one address try. The integration tests cover the limit itself.
+      RateLimiting__SignIn__PermitLimit: "100"
       # The script starts the app alone, without the dashboard: nothing to send telemetry to.
       OTEL_EXPORTER_OTLP_ENDPOINT: ""

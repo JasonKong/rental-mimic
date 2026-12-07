@@ -288,7 +288,7 @@ public static class UserEndpoints
             () => new AuditDraft(
                 AuditKind.UserCreated,
                 user.Id,
-                $"Created {user.DisplayName} ({email}) as {DescribeRole(request.Role)}{(place is null ? string.Empty : $" at {place}")}."),
+                DescribeCreated(user.DisplayName, email, request.Role, place)),
             ct);
         if (!created.Succeeded)
         {
@@ -386,7 +386,7 @@ public static class UserEndpoints
                     user.IsActive = false;
                     return users.UpdateSecurityStampAsync(user);
                 },
-                () => new AuditDraft(AuditKind.UserDisabled, user.Id, $"Disabled {user.DisplayName}."),
+                () => new AuditDraft(AuditKind.UserDisabled, user.Id, DescribeDisabled(user.DisplayName)),
                 ct));
         }
 
@@ -520,6 +520,12 @@ public static class UserEndpoints
 
     private static async Task<string?> RegionNameAsync(AppDbContext db, int? id, CancellationToken ct) =>
         id is null ? null : await db.Regions().Where(r => r.Id == id).Select(r => r.Name).SingleOrDefaultAsync(ct);
+
+    /// <summary>The audit log's words for a new user, an admin's or a seeded one.</summary>
+    internal static string DescribeCreated(string displayName, string email, UserRole role, string? place) =>
+        $"Created {displayName} ({email}) as {DescribeRole(role)}{(place is null ? string.Empty : $" at {place}")}.";
+
+    internal static string DescribeDisabled(string displayName) => $"Disabled {displayName}.";
 
     private static string DescribeRole(UserRole role) => role switch
     {

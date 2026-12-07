@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
@@ -47,6 +48,7 @@ public sealed record SeedResult(
 public sealed class DevSeeder(
     AppDbContext db,
     UserManager<AppUser> users,
+    IUserStore<AppUser> userStore,
     RoleManager<IdentityRole<int>> roles,
     IPricingService pricing,
     IAvailabilityService availability,
@@ -95,7 +97,7 @@ public sealed class DevSeeder(
         await db.SaveChangesAsync(ct);
 
         var branchIds = await db.Branches().ToDictionaryAsync(b => b.Code, b => b.Id, ct);
-        var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds);
+        var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds, ct);
         var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
         var maintenance = await AddMissingMaintenanceAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
@@ -402,8 +404,13 @@ public sealed class DevSeeder(
         return branch;
     }
 
+    /// <summary>
+    /// Adds the missing users: a user who has left is disabled, and the shift lead gets two-factor
+    /// sign-in with a fixed key. The audit log records each one the admin created, and what was
+    /// done to them since.
+    /// </summary>
     private async Task<int> AddMissingUsersAsync(
-        string password, Dictionary<string, int> regionIds, Dictionary<string, int> branchIds)
+        string password, Dictionary<string, int> regionIds, Dictionary<string, int> branchIds, CancellationToken ct)
     {
         foreach (var role in Enum.GetNames<UserRole>())
         {
@@ -413,7 +420,7 @@ public sealed class DevSeeder(
             }
         }
 
-        var added = 0;
+        var added = new List<(AppUser User, SeedData.UserSeed Seed)>();
         foreach (var seed in SeedData.Users)
         {
             if (await users.FindByEmailAsync(seed.Email) is not null)
@@ -429,13 +436,60 @@ public sealed class DevSeeder(
                 DisplayName = seed.DisplayName,
                 RegionId = seed.RegionCode is null ? null : regionIds[seed.RegionCode],
                 HomeBranchId = seed.BranchCode is null ? null : branchIds[seed.BranchCode],
+                IsActive = seed.IsActive,
             };
             Check(await users.CreateAsync(user, password), seed.Email);
             Check(await users.AddToRoleAsync(user, seed.Role.ToString()), seed.Email);
-            added++;
+            if (seed.AuthenticatorKey is { } key)
+            {
+                // Identity offers only a random key; the store sets this one, and enabling saves it.
+                await ((IUserAuthenticatorKeyStore<AppUser>)userStore).SetAuthenticatorKeyAsync(user, key, ct);
+                Check(await users.SetTwoFactorEnabledAsync(user, true), seed.Email);
+            }
+
+            added.Add((user, seed));
         }
 
-        return added;
+        await RecordUsersAsync(added, ct);
+        return added.Count;
+    }
+
+    private async Task RecordUsersAsync(List<(AppUser User, SeedData.UserSeed Seed)> added, CancellationToken ct)
+    {
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
+            ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
+        var regionNames = SeedData.Regions.ToDictionary(r => r.Code, r => r.Name);
+        var now = time.GetUtcNow();
+        foreach (var (user, seed) in added)
+        {
+            var place = seed.BranchCode ?? (seed.RegionCode is null ? null : regionNames[seed.RegionCode]);
+            Record(AuditKind.UserCreated, adminId, UserEndpoints.DescribeCreated(seed.DisplayName, seed.Email, seed.Role, place));
+            if (seed.AuthenticatorKey is not null)
+            {
+                Record(AuditKind.TwoFactorEnabled, user.Id, TwoFactorEndpoints.TurnedOn);
+            }
+
+            if (!seed.IsActive)
+            {
+                Record(AuditKind.UserDisabled, adminId, UserEndpoints.DescribeDisabled(seed.DisplayName));
+            }
+
+            void Record(AuditKind kind, int actorId, string details) => db.AuditEntries().Add(new AuditEntry
+            {
+                At = now,
+                Kind = kind,
+                ActorUserId = actorId,
+                SubjectUserId = user.Id,
+                Details = details,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     private static void Check(IdentityResult result, string what)
