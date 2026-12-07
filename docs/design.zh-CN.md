@@ -962,7 +962,8 @@ stateDiagram-v2
 - `storefront/` 里的一个 Next.js 16 应用（App Router、TypeScript、Tailwind CSS v4），有自己的 `package.json`，和后台一样用 Node 24 和 pnpm 12，同样设七天的 `minimumReleaseAge`。
 - 它的服务器代码从 `API_URL`（开发时是 `http://localhost:5180`）调用 API。浏览器只和前台自己的源打交道：前台在它的 proxy（`src/proxy.ts`）里把 `/api/public/*`（从 M12 起还有 `/api/shop/*`）转给 API。proxy 在请求到达时读取 `API_URL`，所以同一个镜像在哪里都能运行；`next.config.ts` 里的 rewrites 会在构建时把地址固定下来。其他 API 路径一律不转。cookie 不按端口隔离，所以后台的端点绝不能经前台访问到。
 - 前台的服务器调用 API 时带一个共享令牌（`X-Storefront-Token`；前台里是 `API_TOKEN`，API 里是 `Storefront:ApiToken`）。它替访客转发的请求还会写明访客（`X-Storefront-Visitor`）：`X-Forwarded-For` 里的最后一个地址，这个头缺失时 Next.js 会用连接的地址补上。没有令牌时，API 不理会这个头。
-- 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行。
+- 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行（`STOREFRONT_PORT`）。
+- 它的镜像（`storefront/Dockerfile`）是 Node 24 Alpine 上的 Next.js standalone 服务器，以 `node` 用户运行；这个用户拥有应用的文件，这样服务器可以把缓存的 API 读取保存在 `.next/cache` 下。它在运行时配置：`API_URL`、`API_TOKEN`、`REVALIDATE_SECRET` 和 `SITE_URL`。compose 给前台和应用相同的一次性 token 和密钥，并让应用的 `Storefront:RevalidateUrl` 指向 compose 网络里的前台。
 - 它的客户端由 orval 从同一个 `openapi/rental-mimic.json` 生成到 `storefront/src/api/`，只包含 `Public` 标签（从 M12 起还有 `Shop`），从不手改。
 
 | 路径 | 显示 | API 读取 |
@@ -1023,7 +1024,7 @@ stateDiagram-v2
 
 **安全头**
 
-- 前台发送和 API 相同的安全头（M6）。它的内容安全策略和 API 的只有一处不同：脚本可以内联，因为 Next.js 把每个页面的数据写进内联脚本。nonce 可以避免这一点，但 nonce 会让每个页面按请求渲染，放弃上面的缓存。前台上没有任何地方从数据渲染 HTML，React 也会转义文本，所以剩下的风险很小。如果前台以后要显示来自数据的 HTML，再重新考虑。
+- 前台在每个响应上发送和 API 相同的安全头（M6），由 `next.config.ts` 设置，并且不发送 `X-Powered-By`。它的内容安全策略和 API 的只有一处不同：脚本可以内联，因为 Next.js 把每个页面的数据写进内联脚本。nonce 可以避免这一点，但它会让每个响应都不同，前台前面就永远无法整页缓存任何页面，而且每个页面都要经过 proxy。前台上没有任何地方从数据渲染 HTML，React 也会转义文本，所以剩下的风险很小。如果前台以后要显示来自数据的 HTML，再重新考虑。开发时策略还允许 `eval`，React 的 fast refresh 需要它。
 
 **API**
 

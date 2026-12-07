@@ -3,7 +3,8 @@
 #
 # docker compose up -d --wait            SQL Server alone, for development
 # docker compose --profile app up --build  the whole app on http://localhost:8180 (APP_PORT to change),
-#                                          and its traces and metrics on http://localhost:18888
+#                                          the storefront on http://localhost:8280 (STOREFRONT_PORT),
+#                                          and the app's traces and metrics on http://localhost:18888
 # docker compose up -d dashboard          the dashboard alone, for an API run with dotnet run
 name: rental-mimic
 
@@ -45,11 +46,33 @@ services:
       Seed__Password: "Demo-Rental-2026"
       # Traces and metrics go to the dashboard.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      # The storefront's token and where to tell it what changed, with the secret it expects; the
+      # same throwaway values as the storefront's API_TOKEN and REVALIDATE_SECRET below.
+      Storefront__ApiToken: "demo-storefront-token-not-a-secret-2026"
+      Storefront__RevalidateUrl: http://storefront:3000/hooks/revalidate
+      Storefront__RevalidateSecret: "demo-revalidate-secret-not-a-real-one-2026"
     ports:
       - "127.0.0.1:${APP_PORT:-8180}:8080"
     volumes:
       # The product pictures the app stores (Storage:ImagesPath).
       - app-images:/data/images
+
+  # The storefront (M11), the public website, on http://localhost:8280. Its server reads the API
+  # inside compose's network; the browser only reaches the storefront, which passes /api/public/*
+  # on to the API. SITE_URL is the address visitors use, for canonical URLs and the sitemap.
+  storefront:
+    profiles: [app]
+    build: ./storefront
+    image: rental-mimic-storefront:local
+    depends_on:
+      - app
+    environment:
+      API_URL: http://app:8080
+      API_TOKEN: "demo-storefront-token-not-a-secret-2026"
+      REVALIDATE_SECRET: "demo-revalidate-secret-not-a-real-one-2026"
+      SITE_URL: http://localhost:${STOREFRONT_PORT:-8280}
+    ports:
+      - "127.0.0.1:${STOREFRONT_PORT:-8280}:3000"
 
   # The standalone Aspire dashboard: traces, metrics and their SQL on http://localhost:18888.
   # It receives OTLP over gRPC on 18889, and on 127.0.0.1:4317 from an API run on the host

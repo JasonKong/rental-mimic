@@ -1,0 +1,10 @@
+# Installed and built inside the image, never copied in from the machine that builds it.
+node_modules
+.next
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+.env*
+Dockerfile
+.dockerignore

@@ -160,17 +160,18 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # The demo image, built on every push and started with SQL Server and the dashboard as a fresh
-  # clone starts it (docker compose --profile app up), then checked from outside: the SPA, the
-  # API, a seeded user, and the request's trace in the dashboard.
+  # The demo images, the app's and the storefront's, built on every push and started with SQL
+  # Server and the dashboard as a fresh clone starts them (docker compose --profile app up), then
+  # checked from outside: the SPA, the API, a seeded user, the request's trace in the dashboard,
+  # and the storefront's pages, pictures and headers.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the image
+      - name: Build the images
         run: docker compose --profile app build
-      - name: Start the app with SQL Server
+      - name: Start the app and the storefront with SQL Server
         run: docker compose --profile app up --detach
       - name: Wait for the app, which migrates and seeds before it serves
         run: |
@@ -205,9 +206,38 @@ jobs:
           done
           echo "::error::The dashboard has no trace of GET /api/orders/ with SQL spans under it."
           exit 1
-      - name: Show the app's log
+      - name: Check the storefront's pages, a picture through it, and its headers
+        run: |
+          site=http://localhost:8280
+          for attempt in $(seq 1 30); do
+            curl --silent --fail --output /dev/null "$site/privacy" && break
+            sleep 2
+          done
+          curl --silent --fail --output /dev/null "$site/privacy"
+          curl --silent --fail "$site/" | grep --quiet 'Equipment for the job'
+          # A product page, found through the sitemap, arrives whole, with its structured data.
+          product=$(curl --silent --fail "$site/sitemap.xml" | grep --only-matching --max-count 1 "$site/equipment/[a-z0-9-]*/[a-z0-9-]*" | head -n 1)
+          test -n "$product"
+          curl --silent --fail "$product" > product.html
+          grep --quiet '<script type="application/ld+json">' product.html
+          grep --quiet '<h1' product.html
+          # Its main picture, passed on to the API by the storefront.
+          picture=$(grep --only-matching --max-count 1 '/api/public/images/[0-9a-f]*\.[a-z]*' product.html | head -n 1)
+          test -n "$picture"
+          test "$(curl --silent --fail --output /dev/null --write-out '%{content_type}' "$site$picture")" = image/png
+          # Only the public API is passed on: the back office's endpoints are not there.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$site/api/orders")" = 404
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$site/equipment/no-such-category")" = 404
+          headers=$(curl --silent --fail --head "$site/")
+          echo "$headers" | grep --quiet --ignore-case "^content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline';"
+          echo "$headers" | grep --quiet --ignore-case '^x-frame-options: DENY'
+          if echo "$headers" | grep --quiet --ignore-case '^x-powered-by'; then
+            echo "::error::The storefront names its framework in X-Powered-By."
+            exit 1
+          fi
+      - name: Show the app's and the storefront's logs
         if: always()
-        run: docker compose --profile app logs app
+        run: docker compose --profile app logs app storefront
       - name: Stop the app
         if: always()
         run: docker compose --profile app down --volumes
