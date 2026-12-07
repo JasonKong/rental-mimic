@@ -267,6 +267,32 @@ public sealed partial class OrderTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task The_text_search_finds_orders_whatever_the_number_of_matching_customers()
+    {
+        using var admin = await SignedInClientAsync(TestData.AdminEmail);
+        var many = Enumerable.Range(1, OrderEndpoints.MaxSearchCustomers + 1)
+            .Select(i => new Customer { Name = $"Kauri Contractors {i:D4}", Type = CustomerType.WalkIn, Phone = "021 555 0100" })
+            .ToArray();
+        await Api.SaveAsync(many);
+        var first = await CreateOrderAsync(admin, NewOrder(customerId: many[0].Id));
+        var last = await CreateOrderAsync(admin, NewOrder(customerId: many[^1].Id, pickupAt: "2027-03-03T08:00"));
+
+        async Task<PagedResult<OrderSummary>> SearchAsync(string term) =>
+            await (await admin.GetAsync(new Uri($"/api/orders?q={Uri.EscapeDataString(term)}", UriKind.Relative), Ct))
+                .ReadOkJsonAsync<PagedResult<OrderSummary>>();
+
+        // More customers match than go in a list, then just one, then none.
+        var all = await SearchAsync("Kauri");
+        var one = await SearchAsync($"Contractors {OrderEndpoints.MaxSearchCustomers + 1:D4}");
+        var none = await SearchAsync("Totara");
+
+        Assert.Equal([last.Id, first.Id], all.Items.Select(o => o.Id));
+        Assert.Equal(2, all.Total);
+        Assert.Equal([last.Id], one.Items.Select(o => o.Id));
+        Assert.Equal(0, none.Total);
+    }
+
+    [Fact]
     public async Task A_date_range_must_not_end_before_it_starts()
     {
         using var client = await SignedInClientAsync(TestData.AucklandStaffEmail);
