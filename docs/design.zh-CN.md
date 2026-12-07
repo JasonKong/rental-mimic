@@ -2,7 +2,7 @@
 
 更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）和 M6（加固与演示）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md) 和 [M6](reports/M6.zh-CN.md) 的交付报告。M7（性能与维护）和 M8（调拨与部分归还）正在进行。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）和 M8（调拨与部分归还）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md) 和 [M8](reports/M8.zh-CN.md) 的交付报告。M7（性能与维护）和 M9（价格扩展）正在进行。
 
 ## 概述
 
