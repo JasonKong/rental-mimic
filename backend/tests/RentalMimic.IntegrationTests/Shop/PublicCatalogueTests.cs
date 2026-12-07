@@ -67,7 +67,12 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
         Assert.Equal((2, 2, 3), (page.Page, page.PageSize, page.Total));
         var mini = Assert.Single(page.Items);
         Assert.Equal(
-            new PublicProductSummary("mini-excavator", "Mini excavator", "A made-up mini excavator.", new PublicCategoryLink("excavators", "Excavators")),
+            new PublicProductSummary(
+                "mini-excavator",
+                "Mini excavator",
+                "A made-up mini excavator.",
+                new PublicCategoryLink("excavators", "Excavators"),
+                new PublicImage(_miniFront!, 640, 480, "The mini excavator from the front.")),
             mini);
     }
 
@@ -84,6 +89,24 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(new PublicCategoryLink("excavators", "Excavators"), product.Category);
         Assert.Equal(new PublicCategoryLink("earthmoving", "Earthmoving"), product.TopCategory);
         Assert.Equal([new PublicSpec("Operating weight", "1.7 t"), new PublicSpec("Dig depth", "2.2 m")], product.Specs);
+        Assert.Equal(
+            [
+                new PublicImage(_miniFront!, 640, 480, "The mini excavator from the front."),
+                new PublicImage(_miniSide!, 800, 600, "The mini excavator from the side."),
+            ],
+            product.Images);
+    }
+
+    [Fact]
+    public async Task A_product_without_pictures_has_no_main_picture()
+    {
+        await ShopAsync();
+        using var client = CreateClient();
+
+        var page = await (await client.SendJsonAsync(HttpMethod.Get, "/api/public/products?category=loaders"))
+            .ReadOkJsonAsync<PagedResult<PublicProductSummary>>();
+
+        Assert.Null(Assert.Single(page.Items).Image);
     }
 
     [Theory]
@@ -107,10 +130,18 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
             ["[].children", "[].children[].name", "[].children[].productCount", "[].children[].slug", "[].name", "[].productCount", "[].slug"],
             await FieldsAsync(client, "/api/public/categories"));
         Assert.Equal(
-            ["items", "items[].category", "items[].category.name", "items[].category.slug", "items[].description", "items[].name", "items[].slug", "page", "pageSize", "total"],
+            [
+                "items", "items[].category", "items[].category.name", "items[].category.slug", "items[].description",
+                "items[].image", "items[].image.altText", "items[].image.height", "items[].image.url", "items[].image.width",
+                "items[].name", "items[].slug", "page", "pageSize", "total",
+            ],
             await FieldsAsync(client, "/api/public/products"));
         Assert.Equal(
-            ["category", "category.name", "category.slug", "description", "name", "slug", "specs", "specs[].name", "specs[].value", "topCategory", "topCategory.name", "topCategory.slug"],
+            [
+                "category", "category.name", "category.slug", "description",
+                "images", "images[].altText", "images[].height", "images[].url", "images[].width",
+                "name", "slug", "specs", "specs[].name", "specs[].value", "topCategory", "topCategory.name", "topCategory.slug",
+            ],
             await FieldsAsync(client, "/api/public/products/mini-excavator"));
     }
 
@@ -131,9 +162,13 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
         await AssertProblem(await admin.SendJsonAsync(new HttpMethod(method), path, body), HttpStatusCode.MethodNotAllowed, "METHOD_NOT_ALLOWED");
     }
 
+    private string? _miniFront;
+    private string? _miniSide;
+
     /// <summary>
     /// Earthmoving: Excavators (Mini and Big excavators, and an inactive old one) and Loaders
-    /// (Compact loader). Lifting holds only an inactive product; Power holds none.
+    /// (Compact loader). Lifting holds only an inactive product; Power holds none. The mini
+    /// excavator has two pictures, the front one first.
     /// </summary>
     private async Task ShopAsync()
     {
@@ -145,8 +180,12 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
         var scissorLifts = await Api.CreateCategoryAsync("Scissor lifts", lifting);
         await Api.CreateCategoryAsync("Generators", power);
 
-        await Api.CreateProductAsync(
+        var mini = await Api.CreateProductAsync(
             excavators, "EXC-17", "Mini excavator", specs: [new ProductSpec("Operating weight", "1.7 t"), new ProductSpec("Dig depth", "2.2 m")]);
+        var side = await Api.CreateImageAsync(mini, "The mini excavator from the side.", sortOrder: 1, bytes: TestImages.Png(800, 600));
+        var front = await Api.CreateImageAsync(mini, "The mini excavator from the front.", sortOrder: 0, bytes: TestImages.Jpeg());
+        _miniFront = ProductImageEndpoints.ImageUrlPrefix + front.Key;
+        _miniSide = ProductImageEndpoints.ImageUrlPrefix + side.Key;
         await Api.CreateProductAsync(excavators, "EXC-50", "Big excavator");
         await Api.CreateProductAsync(excavators, "EXC-01", "Old excavator", isActive: false);
         var loader = await Api.CreateProductAsync(loaders, "LDR-1", "Compact loader");

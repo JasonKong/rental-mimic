@@ -134,3 +134,43 @@ export const getPublicProduct = async (
     method: 'GET',
   });
 };
+
+export type getPublicImageResponse200 = {
+  data: void;
+  status: 200;
+};
+
+export type getPublicImageResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getPublicImageResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type getPublicImageResponseSuccess = getPublicImageResponse200 & {
+  headers: Headers;
+};
+export type getPublicImageResponseError = (
+  getPublicImageResponse404 | getPublicImageResponse429
+) & {
+  headers: Headers;
+};
+
+export type getPublicImageResponse = getPublicImageResponseSuccess | getPublicImageResponseError;
+
+export const getGetPublicImageUrl = (key: string) => {
+  return `/api/public/images/${key}`;
+};
+
+export const getPublicImage = async (
+  key: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getPublicImageResponse> => {
+  return apiFetch<getPublicImageResponse>(getGetPublicImageUrl(key), {
+    ...options,
+    method: 'GET',
+  });
+};

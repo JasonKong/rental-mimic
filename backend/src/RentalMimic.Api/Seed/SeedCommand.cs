@@ -42,7 +42,8 @@ public static class SeedCommand
               + $"{result.Closures} closures, {result.Users} users, {result.Categories} categories, "
               + $"{result.Products} products, {result.Assets} assets, {result.StatusChanges} asset status changes, "
               + $"{result.MaintenanceBlocks} maintenance blocks, {result.Customers} customers, "
-              + $"{result.PriceLists} price lists, {result.PriceRates} rates, {result.Orders} orders and {result.Transfers} transfers. "
+              + $"{result.PriceLists} price lists, {result.PriceRates} rates, {result.Orders} orders, {result.Transfers} transfers "
+              + $"and {result.Images} product pictures. "
               + $"Every user's password is the {PasswordKey} setting.");
         return 0;
     }

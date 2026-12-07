@@ -995,7 +995,7 @@ stateDiagram-v2
 - `GET /api/public/products?category&q&page&pageSize`：上架产品，按名称排序，和后台一样分页；`category` 是 slug，顶级分类包括它的子分类。
 - `GET /api/public/products/{slug}`：一个上架产品，带它的分类和顶级分类、规格和图片；否则 404。
 - `GET /api/public/branches` 和 `GET /api/public/branches/{slug}`：启用的分店；单个分店还带每周营业时间，以及从今天到八周后的闭店日，今天按分店的日期。
-- `GET /api/public/images/{key}`：图片的字节，带 `Cache-Control: public, max-age=31536000, immutable`，因为 key 就是内容的哈希。
+- `GET /api/public/images/{key}`：图片的字节，带 `Cache-Control: public, max-age=31536000, immutable`，因为 key 就是内容的哈希；没有图片使用的 key 返回 404。它不计入限流：一个页面会显示好几张图片，而浏览器和缓存拿到一张后就会留着。
 
 **Slug**
 
@@ -1007,7 +1007,7 @@ stateDiagram-v2
 
 - 每个产品最多八张，有顺序；第一张是产品的主图。
 - 字节放在 `IImageStore` 后面的图片存储里：一个文件夹（`Storage:ImagesPath`；compose 里是一个 volume），以后可以换成对象存储。测试用内存里的存储。最后一个使用某文件的行删除时，文件也一起删除。
-- 管理员用 `POST /api/products/{id}/images?alt=…` 上传，请求体就是图片本身，`Content-Type` 为 `image/png`、`image/jpeg` 或 `image/webp`，最大 2 MB。API 核对字节的文件签名和类型是否一致，并用一个小的纯读取器 `ImageHeader` 从文件头读出宽高；不用任何图像库。其他情况都是字段错误。跨站表单不经预检就发不出这些类型，所以"只收 JSON"的规则（M6）只在这一个端点上放行它们。
+- 管理员用 `POST /api/products/{id}/images?alt=…` 上传，请求体就是图片本身，`Content-Type` 为 `image/png`、`image/jpeg` 或 `image/webp`，最大 2 MB，每边最多 8000 像素，替代文字 1 到 200 个字符。API 核对字节的文件签名和类型是否一致，并用一个小的纯读取器 `ImageHeader` 从文件头读出宽高；不用任何图像库。其他类型的请求体在端点运行前就以 415 拒绝；其他问题都是字段错误。跨站表单不经预检就发不出这些类型，所以"只收 JSON"的规则（M6）只在这一个端点上放行它们。
 - `PUT /api/products/{id}/images/{imageId}` 修改替代文字，`PUT /api/products/{id}/images/order` 设置顺序，`DELETE /api/products/{id}/images/{imageId}` 删除一张。仅限管理员。
 - 种子数据用代码为每个产品画一张简单的图（用分类颜色的平面图形，写成 PNG），所以演示有图片，而且不涉及任何照片。
 
@@ -1029,7 +1029,7 @@ stateDiagram-v2
 
 **界面**
 
-- 后台：分类、产品和分店表单上的 slug 字段；产品页上的图片区，用来上传、描述、排序和删除图片。
+- 后台：分类、产品和分店表单上的 slug 字段；产品页上的"图片"标签页，管理员在这里上传、描述、排序和删除图片，其他人只能查看。
 - 前台：上面的页面，带品牌和"设备""分店"链接的页头，以及带隐私和条款页面的页脚。
 
 **测试**

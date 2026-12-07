@@ -11,6 +11,7 @@ export * from './pagedResultOfPublicProductSummary';
 export * from './problemDetails';
 export * from './publicCategory';
 export * from './publicCategoryLink';
+export * from './publicImage';
 export * from './publicProduct';
 export * from './publicProductSummary';
 export * from './publicSpec';

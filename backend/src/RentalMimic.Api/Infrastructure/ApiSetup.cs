@@ -5,6 +5,7 @@ using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Idempotency;
 using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Infrastructure.Storage;
 using RentalMimic.Api.Infrastructure.Telemetry;
 
 namespace RentalMimic.Api.Infrastructure;
@@ -33,6 +34,7 @@ public static class ApiSetup
         services.AddData(configuration);
         services.AddAuth(environment);
         services.AddRateLimits(configuration);
+        services.AddImageStore(configuration);
         services.AddApiDocument();
         services.AddIdempotency();
         services.AddTelemetry(configuration, environment);

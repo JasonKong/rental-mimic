@@ -176,6 +176,7 @@ export const miniExcavator: ProductResponse = {
   turnaroundMinutes: 90,
   isActive: true,
   version: 'AAAAAAAAC9E=',
+  images: [],
 };
 
 export const compactLoader: ProductSummary = {

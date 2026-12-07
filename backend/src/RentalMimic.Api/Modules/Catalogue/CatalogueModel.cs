@@ -17,6 +17,8 @@ internal static class CatalogueDb
 
     public static DbSet<Asset> Assets(this AppDbContext db) => db.Set<Asset>();
 
+    public static DbSet<ProductImage> ProductImages(this AppDbContext db) => db.Set<ProductImage>();
+
     public static DbSet<AssetStatusChange> AssetStatusChanges(this AppDbContext db) => db.Set<AssetStatusChange>();
 }
 
@@ -72,6 +74,25 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasColumnType("nvarchar(max)");
 
         product.HasOne(p => p.Category).WithMany(c => c.Products).HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<ProductImage>
+{
+    public void Configure(EntityTypeBuilder<ProductImage> image)
+    {
+        image.ToTable("ProductImages", table =>
+        {
+            table.HasCheckConstraint("CK_ProductImages_Size", "[Width] > 0 AND [Height] > 0 AND [ByteSize] > 0");
+        });
+        image.Property(i => i.Key).HasMaxLength(80).IsUnicode(false);
+        image.Property(i => i.ContentType).HasMaxLength(20).IsUnicode(false);
+        image.Property(i => i.AltText).HasMaxLength(CatalogueRules.MaxAltTextLength);
+
+        // A product's images are read in order; the image endpoint and deletes look rows up by key.
+        image.HasIndex(i => new { i.ProductId, i.SortOrder });
+        image.HasIndex(i => i.Key);
+        image.HasOne<Product>().WithMany(p => p.Images).HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

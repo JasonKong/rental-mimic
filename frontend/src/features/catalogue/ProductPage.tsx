@@ -17,10 +17,11 @@ import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
 import { invalidateProducts } from './catalogueCache';
 import { ProductForm, type ProductFormValues } from './ProductForm';
+import { ProductImagesTab } from './ProductImagesTab';
 
-const tabs = ['details', 'stock'];
+const tabs = ['details', 'images', 'stock'];
 
-/** One product: its details and specifications, and its assets by branch. */
+/** One product: its details and specifications, its pictures, and its assets by branch. */
 export function ProductPage() {
   const { id } = useParams();
   if (id === undefined || !/^[1-9][0-9]{0,8}$/.test(id)) {
@@ -64,6 +65,11 @@ function Product({ id }: { id: number }) {
         }
         items={[
           { key: 'details', label: 'Details', children: <ProductDetails product={data} /> },
+          {
+            key: 'images',
+            label: `Pictures (${data.images.length})`,
+            children: <ProductImagesTab product={data} />,
+          },
           { key: 'stock', label: 'Stock', children: <StockTab product={data} /> },
         ]}
       />

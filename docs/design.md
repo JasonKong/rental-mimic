@@ -995,7 +995,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 - `GET /api/public/products?category&q&page&pageSize`: active products in name order, paged like the back office; `category` is a slug, and a top-level one includes its subcategories.
 - `GET /api/public/products/{slug}`: an active product with its category and top-level category, specifications and images; 404 otherwise.
 - `GET /api/public/branches` and `GET /api/public/branches/{slug}`: active branches; one branch adds its weekly opening hours and its closures from today to eight weeks ahead, today at the branch.
-- `GET /api/public/images/{key}`: an image's bytes with `Cache-Control: public, max-age=31536000, immutable`, since the key is the hash of the content.
+- `GET /api/public/images/{key}`: an image's bytes with `Cache-Control: public, max-age=31536000, immutable`, since the key is the hash of the content; 404 for a key no image uses. It is not counted against the rate limit: one page shows several pictures, and browsers and caches keep each one once they have it.
 
 **Slugs**
 
@@ -1007,7 +1007,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 - At most eight per product, in their order; the first is the product's main picture.
 - The bytes live in an image store behind `IImageStore`: a folder (`Storage:ImagesPath`; a volume in compose), so it could become object storage later. The tests use one in memory. A file is deleted with the last row that uses it.
-- An admin uploads with `POST /api/products/{id}/images?alt=…`, the image itself as the body, `Content-Type` `image/png`, `image/jpeg` or `image/webp`, at most 2 MB. The API checks the bytes' signature against the type and reads the width and height from the header with a small pure reader, `ImageHeader`; there is no imaging library. Anything else is a field error. A cross-site form cannot send these types without a preflight, so the JSON-only rule (M6) lets them through on this one endpoint.
+- An admin uploads with `POST /api/products/{id}/images?alt=…`, the image itself as the body, `Content-Type` `image/png`, `image/jpeg` or `image/webp`, at most 2 MB and 8,000 pixels a side, with alt text of 1 to 200 characters. The API checks the bytes' signature against the type and reads the width and height from the header with a small pure reader, `ImageHeader`; there is no imaging library. A body of another type is refused with 415 before the endpoint runs; anything else wrong is a field error. A cross-site form cannot send these types without a preflight, so the JSON-only rule (M6) lets them through on this one endpoint.
 - `PUT /api/products/{id}/images/{imageId}` changes the alt text, `PUT /api/products/{id}/images/order` sets the order, `DELETE /api/products/{id}/images/{imageId}` removes one. Admins only.
 - The seed draws a simple picture for each product in code (flat shapes in its category's colour, written as PNG), so the demo has pictures and no photograph is involved.
 
@@ -1029,7 +1029,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **UI**
 
-- Back office: slug fields on the category, product and branch forms; an Images section on the product page to upload, describe, order and delete images.
+- Back office: slug fields on the category, product and branch forms; a Pictures tab on the product page where admins upload, describe, order and delete images and everyone else sees them.
 - Storefront: the pages above, a header with the brand and links to Equipment and Branches, and a footer with the privacy and terms pages.
 
 **Tests**
