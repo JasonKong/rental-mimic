@@ -128,21 +128,21 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal(
             ["[].children", "[].children[].name", "[].children[].productCount", "[].children[].slug", "[].name", "[].productCount", "[].slug"],
-            await FieldsAsync(client, "/api/public/categories"));
+            await client.FieldsAsync("/api/public/categories"));
         Assert.Equal(
             [
                 "items", "items[].category", "items[].category.name", "items[].category.slug", "items[].description",
                 "items[].image", "items[].image.altText", "items[].image.height", "items[].image.url", "items[].image.width",
                 "items[].name", "items[].slug", "page", "pageSize", "total",
             ],
-            await FieldsAsync(client, "/api/public/products"));
+            await client.FieldsAsync("/api/public/products"));
         Assert.Equal(
             [
                 "category", "category.name", "category.slug", "description",
                 "images", "images[].altText", "images[].height", "images[].url", "images[].width",
                 "name", "slug", "specs", "specs[].name", "specs[].value", "topCategory", "topCategory.name", "topCategory.slug",
             ],
-            await FieldsAsync(client, "/api/public/products/mini-excavator"));
+            await client.FieldsAsync("/api/public/products/mini-excavator"));
     }
 
     [Theory]
@@ -198,11 +198,4 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
         (await (await client.SendJsonAsync(HttpMethod.Get, "/api/public/products" + query))
             .ReadOkJsonAsync<PagedResult<PublicProductSummary>>())
         .Items.Select(p => p.Name).ToList();
-
-    private static async Task<SortedSet<string>> FieldsAsync(HttpClient client, string path)
-    {
-        var response = await client.SendJsonAsync(HttpMethod.Get, path);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return PublicJson.FieldsOf(await response.Content.ReadAsStringAsync(Ct));
-    }
 }

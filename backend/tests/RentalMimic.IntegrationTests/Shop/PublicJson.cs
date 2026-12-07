@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json;
+using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests.Shop;
 
@@ -15,6 +17,14 @@ internal static class PublicJson
         var fields = new SortedSet<string>(StringComparer.Ordinal);
         Walk(document.RootElement, "", fields);
         return fields;
+    }
+
+    /// <summary>The fields of a public endpoint's response, which must be 200.</summary>
+    public static async Task<SortedSet<string>> FieldsAsync(this HttpClient client, string path)
+    {
+        var response = await client.SendJsonAsync(HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return FieldsOf(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     private static void Walk(JsonElement element, string path, SortedSet<string> fields)

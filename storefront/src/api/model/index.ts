@@ -6,12 +6,17 @@
  * OpenAPI spec version: v1
  */
 
+export * from './dayOfWeek';
 export * from './listPublicProductsParams';
 export * from './pagedResultOfPublicProductSummary';
 export * from './problemDetails';
+export * from './publicBranch';
+export * from './publicBranchSummary';
 export * from './publicCategory';
 export * from './publicCategoryLink';
+export * from './publicClosure';
 export * from './publicImage';
+export * from './publicOpeningHours';
 export * from './publicProduct';
 export * from './publicProductSummary';
 export * from './publicSpec';

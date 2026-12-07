@@ -9,6 +9,8 @@ import type {
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   ProblemDetails,
+  PublicBranch,
+  PublicBranchSummary,
   PublicCategory,
   PublicProduct,
 } from './model';
@@ -170,6 +172,79 @@ export const getPublicImage = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getPublicImageResponse> => {
   return apiFetch<getPublicImageResponse>(getGetPublicImageUrl(key), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type listPublicBranchesResponse200 = {
+  data: PublicBranchSummary[];
+  status: 200;
+};
+
+export type listPublicBranchesResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type listPublicBranchesResponseSuccess = listPublicBranchesResponse200 & {
+  headers: Headers;
+};
+export type listPublicBranchesResponseError = listPublicBranchesResponse429 & {
+  headers: Headers;
+};
+
+export type listPublicBranchesResponse =
+  listPublicBranchesResponseSuccess | listPublicBranchesResponseError;
+
+export const getListPublicBranchesUrl = () => {
+  return `/api/public/branches`;
+};
+
+export const listPublicBranches = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<listPublicBranchesResponse> => {
+  return apiFetch<listPublicBranchesResponse>(getListPublicBranchesUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type getPublicBranchResponse200 = {
+  data: PublicBranch;
+  status: 200;
+};
+
+export type getPublicBranchResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getPublicBranchResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type getPublicBranchResponseSuccess = getPublicBranchResponse200 & {
+  headers: Headers;
+};
+export type getPublicBranchResponseError = (
+  getPublicBranchResponse404 | getPublicBranchResponse429
+) & {
+  headers: Headers;
+};
+
+export type getPublicBranchResponse = getPublicBranchResponseSuccess | getPublicBranchResponseError;
+
+export const getGetPublicBranchUrl = (slug: string) => {
+  return `/api/public/branches/${slug}`;
+};
+
+export const getPublicBranch = async (
+  slug: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getPublicBranchResponse> => {
+  return apiFetch<getPublicBranchResponse>(getGetPublicBranchUrl(slug), {
     ...options,
     method: 'GET',
   });
