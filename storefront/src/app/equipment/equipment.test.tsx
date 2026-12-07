@@ -1,6 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PublicCategory, PublicProduct, PublicProductSummary } from '@/api/model';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPublicAvailability, getPublicBranch, getShopCart } from '@/api/endpoints';
+import type {
+  PublicBranchSummary,
+  PublicCategory,
+  PublicProduct,
+  PublicProductSummary,
+} from '@/api/model';
 import { getBranches } from '@/lib/branches';
 import { findCategory, getCategories, getProduct, getProducts } from '@/lib/catalogue';
 import HomePage from '../page';
@@ -9,6 +16,12 @@ import CategoryPage, { generateMetadata as categoryMetadata } from './[category]
 import EquipmentPage from './page';
 
 vi.mock('@/lib/branches', () => ({ getBranches: vi.fn() }));
+vi.mock('@/api/endpoints', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/endpoints')>()),
+  getShopCart: vi.fn(async () => ({ status: 401, headers: new Headers(), data: {} })),
+  getPublicBranch: vi.fn(async () => ({ status: 404, headers: new Headers(), data: {} })),
+  getPublicAvailability: vi.fn(),
+}));
 vi.mock('@/lib/site', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/site')>()),
   siteUrl: vi.fn(async () => new URL('https://hire.example.nz')),
@@ -246,6 +259,18 @@ describe('category page', () => {
 });
 
 describe('product page', () => {
+  const auckland: PublicBranchSummary = {
+    slug: 'auckland',
+    name: 'Auckland',
+    region: 'North',
+    addressLine: '1 Made-up Road',
+    city: 'Auckland',
+    postcode: '1010',
+    phone: '09 000 0000',
+  };
+
+  beforeEach(() => vi.mocked(getBranches).mockResolvedValue([auckland]));
+
   it('shows the pictures, the description and the specifications', async () => {
     vi.mocked(getProduct).mockResolvedValue(mini);
 
@@ -303,6 +328,22 @@ describe('product page', () => {
       });
     },
   );
+
+  it('holds the booking form, but no band, price or cart, which the browser asks for', async () => {
+    vi.mocked(getProduct).mockResolvedValue(mini);
+
+    // What the server renders is what the cache keeps: the panel's effects only run in a browser.
+    const html = renderToString(await productPage('excavators', 'mini-excavator'));
+
+    expect(html).toContain('Book online');
+    expect(html).toContain('<option value="auckland">Auckland</option>');
+    expect(html).not.toMatch(
+      /\$\d|Available for|Only a few|Not available|Add to cart|Sign in to book/,
+    );
+    expect(getShopCart).not.toHaveBeenCalled();
+    expect(getPublicAvailability).not.toHaveBeenCalled();
+    expect(getPublicBranch).not.toHaveBeenCalled();
+  });
 
   it('is not found for a product the API does not have', async () => {
     vi.mocked(getProduct).mockResolvedValue(null);

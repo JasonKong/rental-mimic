@@ -3,6 +3,8 @@ import Image from 'next/image';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
+import { BookingPanel } from '@/components/booking/BookingPanel';
+import { getBranches } from '@/lib/branches';
 import { getProduct, productHref } from '@/lib/catalogue';
 import { pageMetadata, siteUrl } from '@/lib/site';
 import { productJsonLd } from '@/lib/structuredData';
@@ -26,7 +28,11 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   });
 }
 
-/** A product: its pictures, description and specifications, at the URL of its own subcategory. */
+/**
+ * A product: its pictures, description and specifications, at the URL of its own subcategory,
+ * and the booking panel (M13). The page is the same for every visitor and its reads are cached;
+ * the panel asks for availability, prices and the cart from the browser.
+ */
 export default async function ProductPage({ params }: ProductPageProps) {
   const { category, product: slug } = await params;
   const product = await getProduct(slug);
@@ -40,7 +46,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const [main, ...more] = product.images;
-  const site = await siteUrl();
+  const [site, branches] = await Promise.all([siteUrl(), getBranches()]);
 
   return (
     <>
@@ -109,10 +115,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
               </dl>
             )}
           </section>
-          <p className="mt-8 rounded bg-brand-50 p-4">
-            Prices and booking come later in this practice project. Call a branch to ask about this
-            product.
-          </p>
+          <BookingPanel
+            product={{ slug: product.slug, name: product.name }}
+            branches={branches}
+            path={productHref(product)}
+          />
         </div>
       </div>
     </>
