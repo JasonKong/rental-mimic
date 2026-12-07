@@ -47,6 +47,9 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
     ports:
       - "127.0.0.1:${APP_PORT:-8180}:8080"
+    volumes:
+      # The product pictures the app stores (Storage:ImagesPath).
+      - app-images:/data/images
 
   # The standalone Aspire dashboard: traces, metrics and their SQL on http://localhost:18888.
   # It receives OTLP over gRPC on 18889, and on 127.0.0.1:4317 from an API run on the host
@@ -63,3 +66,4 @@ services:
 
 volumes:
   sqlserver-data:
+  app-images:

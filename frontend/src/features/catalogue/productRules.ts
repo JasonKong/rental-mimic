@@ -31,3 +31,11 @@ export const productRules = {
   specName: requiredText('Enter a name.', 50),
   specValue: requiredText('Enter a value.', 200),
 } satisfies Record<string, FormRule[]>;
+
+/** The API's limits on a product's pictures. It checks them all again. */
+export const imageLimits = {
+  perProduct: 8,
+  bytes: 2 * 1024 * 1024,
+  altText: 200,
+  types: ['image/png', 'image/jpeg', 'image/webp'],
+};

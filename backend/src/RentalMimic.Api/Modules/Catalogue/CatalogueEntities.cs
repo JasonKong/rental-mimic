@@ -61,6 +61,37 @@ public sealed class Product : AuditableEntity
     public bool IsActive { get; set; } = true;
 
     public byte[] RowVersion { get; set; } = [];
+
+    /// <summary>Its pictures in order; the first is its main picture (M11).</summary>
+    public List<ProductImage> Images { get; } = [];
+}
+
+/// <summary>
+/// One picture of a product (M11). Its bytes are in the image store under <see cref="Key"/>,
+/// which two rows share when they show the same bytes; the file goes with the last of them.
+/// </summary>
+public sealed class ProductImage : AuditableEntity
+{
+    public int Id { get; set; }
+
+    public int ProductId { get; set; }
+
+    /// <summary>The SHA-256 of the bytes in hex, then the extension.</summary>
+    public string Key { get; set; } = string.Empty;
+
+    public string ContentType { get; set; } = string.Empty;
+
+    public int Width { get; set; }
+
+    public int Height { get; set; }
+
+    public int ByteSize { get; set; }
+
+    /// <summary>What the picture shows, for people who cannot see it.</summary>
+    public string AltText { get; set; } = string.Empty;
+
+    /// <summary>The position among the product's images, from 0.</summary>
+    public int SortOrder { get; set; }
 }
 
 public enum AssetStatus

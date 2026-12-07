@@ -860,6 +860,70 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Catalogue.ProductImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("ByteSize")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key");
+
+                    b.HasIndex("ProductId", "SortOrder");
+
+                    b.ToTable("ProductImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductImages_Size", "[Width] > 0 AND [Height] > 0 AND [ByteSize] > 0");
+                        });
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Customers.Customer", b =>
                 {
                     b.Property<int>("Id")
@@ -1671,6 +1735,15 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Catalogue.ProductImage", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Product", null)
+                        .WithMany("Images")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>
                 {
                     b.HasOne("RentalMimic.Api.Modules.Branches.Branch", null)
@@ -1849,6 +1922,11 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Catalogue.Product", b =>
+                {
+                    b.Navigation("Images");
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Orders.Order", b =>

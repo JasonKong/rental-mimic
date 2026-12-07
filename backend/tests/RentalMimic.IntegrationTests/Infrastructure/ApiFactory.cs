@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using RentalMimic.Api.Infrastructure.Storage;
 using Respawn;
 using Respawn.Graph;
 using Testcontainers.MsSql;
@@ -36,6 +37,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public static readonly DateTimeOffset StartTime = new(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
 
     private readonly TestClock _clock = new(StartTime);
+
+    /// <summary>The product images the API stores, kept in memory.</summary>
+    public InMemoryImageStore Images { get; } = new();
 
     /// <summary>The current test's clock. Each test starts at <see cref="StartTime"/>.</summary>
     public FakeTimeProvider Time => _clock.Fake;
@@ -103,6 +107,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(_clock);
+            services.AddSingleton<IImageStore>(Images);
             // Every test creates users; the production work factor would make hashing most of the run time.
             services.Configure<PasswordHasherOptions>(options => options.IterationCount = 1_000);
 

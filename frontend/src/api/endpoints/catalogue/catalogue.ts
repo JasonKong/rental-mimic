@@ -35,15 +35,19 @@ import type {
   HttpValidationProblemDetails,
   ListAssetsParams,
   ListProductsParams,
+  OrderProductImagesRequest,
   PagedResultOfAssetSummary,
   PagedResultOfProductSummary,
   ProblemDetails,
+  ProductImageResponse,
   ProductResponse,
   UpdateAssetHeaders,
   UpdateAssetRequest,
   UpdateCategoryRequest,
   UpdateProductHeaders,
+  UpdateProductImageRequest,
   UpdateProductRequest,
+  UploadProductImageParams,
 } from '../../model';
 
 import { apiFetch } from '../../../app/http';
@@ -1089,6 +1093,365 @@ export function useGetProductStock<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getUploadProductImageUrl = (id: number, params?: UploadProductImageParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/products/${id}/images?${stringifiedParams}`
+    : `/api/products/${id}/images`;
+};
+
+export const uploadProductImage = async (
+  id: number,
+  uploadProductImageBody: Blob,
+  params?: UploadProductImageParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ProductImageResponse> => {
+  return apiFetch<ProductImageResponse>(getUploadProductImageUrl(id, params), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'image/png' }, options?.headers),
+    body: uploadProductImageBody,
+  });
+};
+
+export const getUploadProductImageMutationKey = () => ['uploadProductImage'] as const;
+
+export const getUploadProductImageMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadProductImage>>,
+    TError,
+    UploadProductImageMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadProductImage>>,
+  TError,
+  UploadProductImageMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUploadProductImageMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadProductImage>>,
+    UploadProductImageMutationVariables
+  > = (props) => {
+    const { id, data, params } = props ?? {};
+
+    return uploadProductImage(id, data, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadProductImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadProductImage>>
+>;
+export type UploadProductImageMutationBody = Blob;
+export type UploadProductImageMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type UploadProductImageMutationVariables = {
+  id: number;
+  data: Blob;
+  params?: UploadProductImageParams;
+};
+
+export const useUploadProductImage = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadProductImage>>,
+      TError,
+      UploadProductImageMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadProductImage>>,
+  TError,
+  UploadProductImageMutationVariables,
+  TContext
+> => {
+  return useMutation(getUploadProductImageMutationOptions(options), queryClient);
+};
+export const getUpdateProductImageUrl = (id: number, imageId: number) => {
+  return `/api/products/${id}/images/${imageId}`;
+};
+
+export const updateProductImage = async (
+  id: number,
+  imageId: number,
+  updateProductImageRequest: UpdateProductImageRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ProductImageResponse> => {
+  return apiFetch<ProductImageResponse>(getUpdateProductImageUrl(id, imageId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateProductImageRequest),
+  });
+};
+
+export const getUpdateProductImageMutationKey = () => ['updateProductImage'] as const;
+
+export const getUpdateProductImageMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProductImage>>,
+    TError,
+    UpdateProductImageMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProductImage>>,
+  TError,
+  UpdateProductImageMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProductImageMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProductImage>>,
+    UpdateProductImageMutationVariables
+  > = (props) => {
+    const { id, imageId, data } = props ?? {};
+
+    return updateProductImage(id, imageId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateProductImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProductImage>>
+>;
+export type UpdateProductImageMutationBody = UpdateProductImageRequest;
+export type UpdateProductImageMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type UpdateProductImageMutationVariables = {
+  id: number;
+  imageId: number;
+  data: UpdateProductImageRequest;
+};
+
+export const useUpdateProductImage = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProductImage>>,
+      TError,
+      UpdateProductImageMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProductImage>>,
+  TError,
+  UpdateProductImageMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateProductImageMutationOptions(options), queryClient);
+};
+export const getDeleteProductImageUrl = (id: number, imageId: number) => {
+  return `/api/products/${id}/images/${imageId}`;
+};
+
+export const deleteProductImage = async (
+  id: number,
+  imageId: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getDeleteProductImageUrl(id, imageId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getDeleteProductImageMutationKey = () => ['deleteProductImage'] as const;
+
+export const getDeleteProductImageMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteProductImage>>,
+    TError,
+    DeleteProductImageMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteProductImage>>,
+  TError,
+  DeleteProductImageMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteProductImageMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteProductImage>>,
+    DeleteProductImageMutationVariables
+  > = (props) => {
+    const { id, imageId } = props ?? {};
+
+    return deleteProductImage(id, imageId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteProductImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteProductImage>>
+>;
+
+export type DeleteProductImageMutationError = ErrorType<ProblemDetails>;
+export type DeleteProductImageMutationVariables = { id: number; imageId: number };
+
+export const useDeleteProductImage = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteProductImage>>,
+      TError,
+      DeleteProductImageMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteProductImage>>,
+  TError,
+  DeleteProductImageMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteProductImageMutationOptions(options), queryClient);
+};
+export const getOrderProductImagesUrl = (id: number) => {
+  return `/api/products/${id}/images/order`;
+};
+
+export const orderProductImages = async (
+  id: number,
+  orderProductImagesRequest: OrderProductImagesRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ProductImageResponse[]> => {
+  return apiFetch<ProductImageResponse[]>(getOrderProductImagesUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(orderProductImagesRequest),
+  });
+};
+
+export const getOrderProductImagesMutationKey = () => ['orderProductImages'] as const;
+
+export const getOrderProductImagesMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof orderProductImages>>,
+    TError,
+    OrderProductImagesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof orderProductImages>>,
+  TError,
+  OrderProductImagesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOrderProductImagesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof orderProductImages>>,
+    OrderProductImagesMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return orderProductImages(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OrderProductImagesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof orderProductImages>>
+>;
+export type OrderProductImagesMutationBody = OrderProductImagesRequest;
+export type OrderProductImagesMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type OrderProductImagesMutationVariables = { id: number; data: OrderProductImagesRequest };
+
+export const useOrderProductImages = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof orderProductImages>>,
+      TError,
+      OrderProductImagesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof orderProductImages>>,
+  TError,
+  OrderProductImagesMutationVariables,
+  TContext
+> => {
+  return useMutation(getOrderProductImagesMutationOptions(options), queryClient);
+};
 export const getListAssetsUrl = (params?: ListAssetsParams) => {
   const normalizedParams = new URLSearchParams();
 

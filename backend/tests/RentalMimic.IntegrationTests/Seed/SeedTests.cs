@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Infrastructure.Storage;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
@@ -40,7 +41,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 14,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
                 MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
-                Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count),
+                Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 14), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -175,6 +176,77 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(12 + 60 + 7, names.Count);
         Assert.All(names, row => Assert.StartsWith(Slugs.From(row.Name), row.Slug, StringComparison.Ordinal));
         Assert.All(names, row => Assert.True(Slugs.IsValid(row.Slug), row.Slug));
+    }
+
+    [Fact]
+    public async Task Every_seeded_product_has_a_drawn_picture_that_is_a_whole_PNG()
+    {
+        await SeedAsync();
+
+        var pictures = await Api.QueryAsync(db => db.Set<ProductImage>().ToListAsync(Ct));
+
+        Assert.Equal(60, pictures.Select(p => p.ProductId).Distinct().Count());
+        Assert.Equal(60, pictures.Select(p => p.Key).Distinct().Count());
+        foreach (var picture in pictures)
+        {
+            await using var stored = await Api.Images.OpenAsync(picture.Key, Ct);
+            var bytes = await ReadAllAsync(Assert.IsType<MemoryStream>(stored));
+            Assert.Equal(new ImageInfo("image/png", 480, 360), ImageHeader.Read(bytes));
+            Assert.Equal((480, 360, bytes.Length, 0), (picture.Width, picture.Height, picture.ByteSize, picture.SortOrder));
+            Assert.StartsWith("A simple drawing standing in for a photo of the ", picture.AltText, StringComparison.Ordinal);
+            AssertWholePng(bytes, 480, 360);
+        }
+    }
+
+    /// <summary>Every chunk's CRC holds, and the image data inflates to one filter byte and three bytes a pixel for each row.</summary>
+    private static void AssertWholePng(byte[] bytes, int width, int height)
+    {
+        var position = 8;
+        using var data = new MemoryStream();
+        while (position < bytes.Length)
+        {
+            var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(position));
+            var type = System.Text.Encoding.ASCII.GetString(bytes, position + 4, 4);
+            var crc = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(position + 8 + length));
+            Assert.Equal(Crc32(bytes.AsSpan(position + 4, 4 + length)), crc);
+            if (type == "IDAT")
+            {
+                data.Write(bytes, position + 8, length);
+            }
+
+            position += 12 + length;
+        }
+
+        data.Position = 0;
+        using var inflated = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(data, System.IO.Compression.CompressionMode.Decompress))
+        {
+            zlib.CopyTo(inflated);
+        }
+
+        Assert.Equal((width * 3 + 1) * height, inflated.Length);
+    }
+
+    private static uint Crc32(ReadOnlySpan<byte> bytes)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in bytes)
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++)
+            {
+                crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+            }
+        }
+
+        return crc ^ 0xFFFFFFFFu;
+    }
+
+    private static async Task<byte[]> ReadAllAsync(Stream stream)
+    {
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, Ct);
+        return copy.ToArray();
     }
 
     [Fact]

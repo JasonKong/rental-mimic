@@ -6,10 +6,12 @@
  * OpenAPI spec version: v1
  */
 import type { PublicCategoryLink } from './publicCategoryLink';
+import type { PublicImage } from './publicImage';
 
 export interface PublicProductSummary {
   slug: string;
   name: string;
   description: string;
   category: PublicCategoryLink;
+  image: null | PublicImage;
 }

@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { ProductImageResponse } from './productImageResponse';
 import type { ProductSpec } from './productSpec';
 
 export interface ProductResponse {
@@ -21,4 +22,5 @@ export interface ProductResponse {
   turnaroundMinutes: number;
   isActive: boolean;
   version: string;
+  images: ProductImageResponse[];
 }

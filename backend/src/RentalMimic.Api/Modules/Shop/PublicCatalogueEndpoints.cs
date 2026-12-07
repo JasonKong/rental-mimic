@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Http;
+using RentalMimic.Api.Infrastructure.Storage;
 using RentalMimic.Api.Modules.Catalogue;
 
 namespace RentalMimic.Api.Modules.Shop;
@@ -16,20 +17,28 @@ public sealed record PublicSubcategory(string Slug, string Name, int ProductCoun
 /// <summary>A category named on a product: where its page is and what it is called.</summary>
 public sealed record PublicCategoryLink(string Slug, string Name);
 
-/// <summary>A product in a list on the storefront.</summary>
-public sealed record PublicProductSummary(string Slug, string Name, string Description, PublicCategoryLink Category);
+/// <summary>A product's picture on the storefront. <c>Url</c> serves its bytes.</summary>
+public sealed record PublicImage(string Url, int Width, int Height, string AltText);
+
+/// <summary>A product in a list on the storefront, with its main picture when it has one.</summary>
+public sealed record PublicProductSummary(
+    string Slug, string Name, string Description, PublicCategoryLink Category, PublicImage? Image);
 
 /// <summary>One line of a product's specifications.</summary>
 public sealed record PublicSpec(string Name, string Value);
 
-/// <summary>A product's page on the storefront: its subcategory, that subcategory's parent, and its specifications.</summary>
+/// <summary>
+/// A product's page on the storefront: its subcategory, that subcategory's parent, its
+/// specifications and its pictures in order.
+/// </summary>
 public sealed record PublicProduct(
     string Slug,
     string Name,
     string Description,
     PublicCategoryLink Category,
     PublicCategoryLink TopCategory,
-    IReadOnlyList<PublicSpec> Specs);
+    IReadOnlyList<PublicSpec> Specs,
+    IReadOnlyList<PublicImage> Images);
 
 /// <summary>
 /// The catalogue as a visitor sees it (M11): active products only, and only the categories that
@@ -43,6 +52,14 @@ public static class PublicCatalogueEndpoints
         publicApi.MapGet("/products", ListProductsAsync).WithName("ListPublicProducts");
         publicApi.MapGet("/products/{slug}", GetProductAsync)
             .WithName("GetPublicProduct")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // Not counted against the public limit: a page shows many pictures, and each key's bytes
+        // never change, so a browser asks for one once.
+        publicApi.MapGet("/images/{key}", GetImageAsync)
+            .WithName("GetPublicImage")
+            .DisableRateLimiting()
+            .Produces(StatusCodes.Status200OK, contentType: ImageHeader.Png, additionalContentTypes: [ImageHeader.Jpeg, ImageHeader.WebP])
             .ProducesProblem(StatusCodes.Status404NotFound);
         return publicApi;
     }
@@ -104,7 +121,14 @@ public static class PublicCatalogueEndpoints
 
         var result = await products
             .OrderBy(p => p.Name).ThenBy(p => p.Id)
-            .Select(p => new PublicProductSummary(p.Slug, p.Name, p.Description, new PublicCategoryLink(p.Category.Slug, p.Category.Name)))
+            .Select(p => new PublicProductSummary(
+                p.Slug,
+                p.Name,
+                p.Description,
+                new PublicCategoryLink(p.Category.Slug, p.Category.Name),
+                p.Images.OrderBy(i => i.SortOrder)
+                    .Select(i => new PublicImage(ProductImageEndpoints.ImageUrlPrefix + i.Key, i.Width, i.Height, i.AltText))
+                    .FirstOrDefault()))
             .ToPagedResultAsync(page, pageSize, ct);
         return TypedResults.Ok(result);
     }
@@ -115,6 +139,7 @@ public static class PublicCatalogueEndpoints
     {
         var product = await db.Products().AsNoTracking()
             .Include(p => p.Category).ThenInclude(c => c.Parent)
+            .Include(p => p.Images)
             .SingleOrDefaultAsync(p => p.Slug == slug && p.IsActive, ct);
         if (product is null)
         {
@@ -128,6 +153,27 @@ public static class PublicCatalogueEndpoints
             product.Description,
             new PublicCategoryLink(product.Category.Slug, product.Category.Name),
             new PublicCategoryLink(top.Slug, top.Name),
-            product.Specs.Select(s => new PublicSpec(s.Name, s.Value)).ToList()));
+            product.Specs.Select(s => new PublicSpec(s.Name, s.Value)).ToList(),
+            product.Images.OrderBy(i => i.SortOrder).Select(ToPublic).ToList()));
     }
+
+    /// <summary>
+    /// An image's bytes, cached by anyone for a year: the key is the hash of the bytes, so they
+    /// never change. A key no picture uses is not found.
+    /// </summary>
+    private static async Task<Results<FileStreamHttpResult, ProblemHttpResult>> GetImageAsync(
+        string key, AppDbContext db, IImageStore store, HttpResponse response, CancellationToken ct)
+    {
+        if (!ImageKeys.IsValid(key) || !await db.ProductImages().AnyAsync(i => i.Key == key, ct)
+            || await store.OpenAsync(key, ct) is not { } bytes)
+        {
+            return ApiProblem.NotFound("The image");
+        }
+
+        response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        return TypedResults.Stream(bytes, ImageKeys.ContentTypeOf(key));
+    }
+
+    private static PublicImage ToPublic(ProductImage image) =>
+        new(ProductImageEndpoints.ImageUrlPrefix + image.Key, image.Width, image.Height, image.AltText);
 }

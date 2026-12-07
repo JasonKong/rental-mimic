@@ -31,7 +31,8 @@ public sealed record ProductResponse(
     IReadOnlyList<ProductSpec> Specs,
     int TurnaroundMinutes,
     bool IsActive,
-    string Version);
+    string Version,
+    IReadOnlyList<ProductImageResponse> Images);
 
 /// <summary>How many of a product's assets a branch has, by status.</summary>
 public sealed record BranchStock(
@@ -342,7 +343,7 @@ public static class ProductEndpoints
     }
 
     private static IQueryable<Product> WithCategories(IQueryable<Product> products) =>
-        products.Include(p => p.Category).ThenInclude(c => c.Parent);
+        products.Include(p => p.Category).ThenInclude(c => c.Parent).Include(p => p.Images);
 
     /// <summary>A subcategory, with its parent loaded; null for a top-level or missing category.</summary>
     private static Task<Category?> FindSubcategoryAsync(AppDbContext db, int id, CancellationToken ct) =>
@@ -381,7 +382,8 @@ public static class ProductEndpoints
         p.Specs,
         p.TurnaroundMinutes,
         p.IsActive,
-        ETags.ToVersion(p.RowVersion));
+        ETags.ToVersion(p.RowVersion),
+        p.Images.OrderBy(i => i.SortOrder).Select(ProductImageEndpoints.ToResponse).ToList());
 
     private static ProblemHttpResult NotFound() => ApiProblem.NotFound("The product");
 

@@ -26,6 +26,10 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=api /app ./
 COPY --from=spa /src/frontend/dist ./wwwroot
+# Product pictures (M11) live outside the app's files, in a folder its user may write to;
+# compose keeps them in a volume.
+RUN mkdir -p /data/images && chown "$APP_UID" /data/images
+ENV Storage__ImagesPath=/data/images
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "RentalMimic.Api.dll"]

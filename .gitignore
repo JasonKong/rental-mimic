@@ -12,6 +12,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Product images the API stores in development (Storage:ImagesPath)
+backend/src/RentalMimic.Api/data/
+
 # Playwright
 playwright-report/
 test-results/

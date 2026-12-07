@@ -6,6 +6,7 @@
  * OpenAPI spec version: v1
  */
 import type { PublicCategoryLink } from './publicCategoryLink';
+import type { PublicImage } from './publicImage';
 import type { PublicSpec } from './publicSpec';
 
 export interface PublicProduct {
@@ -15,4 +16,5 @@ export interface PublicProduct {
   category: PublicCategoryLink;
   topCategory: PublicCategoryLink;
   specs: PublicSpec[];
+  images: PublicImage[];
 }

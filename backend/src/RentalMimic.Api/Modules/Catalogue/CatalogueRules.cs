@@ -23,6 +23,16 @@ public static partial class CatalogueRules
     /// </summary>
     public const int MaxTurnaroundMinutes = 7 * 24 * 60;
 
+    /// <summary>A product's pictures (M11): at most eight, each at most 2 MB, with alt text of at most 200 characters.</summary>
+    public const int MaxImagesPerProduct = 8;
+
+    public const int MaxImageBytes = 2 * 1024 * 1024;
+
+    public const int MaxAltTextLength = 200;
+
+    /// <summary>The longest side an image may have, in pixels: a phone photo fits, a poster does not.</summary>
+    public const int MaxImageSide = 8000;
+
     /// <summary>Like <c>EXC-17</c>: capital letters and digits, with single hyphens between them, up to 20 characters.</summary>
     public static bool IsSku(string? sku) => sku is { Length: <= 20 } && SkuPattern().IsMatch(sku);
 

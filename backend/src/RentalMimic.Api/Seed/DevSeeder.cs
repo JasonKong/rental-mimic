@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Infrastructure.Storage;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
@@ -28,11 +29,12 @@ public sealed record SeedResult(
     int PriceLists,
     int PriceRates,
     int Orders,
-    int Transfers)
+    int Transfers,
+    int Images)
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders + Transfers == 0;
+        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders + Transfers + Images == 0;
 }
 
 /// <summary>
@@ -55,6 +57,7 @@ public sealed class DevSeeder(
     IAvailabilityService availability,
     IBranchCalendar calendar,
     IAssetMoves moves,
+    IImageStore images,
     TimeProvider time)
 {
     public Task<SeedResult> SeedAsync(string password, CancellationToken ct = default) =>
@@ -101,6 +104,7 @@ public sealed class DevSeeder(
         var branchIds = await db.Branches().ToDictionaryAsync(b => b.Code, b => b.Id, ct);
         var addedUsers = await AddMissingUsersAsync(password, regionIds, branchIds, ct);
         var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
+        var pictures = await AddMissingPicturesAsync(ct);
         var maintenance = await AddMissingMaintenanceAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
         var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
@@ -125,7 +129,42 @@ public sealed class DevSeeder(
             priceLists + customerLists,
             priceRates + customerRates,
             orders,
-            transfers);
+            transfers,
+            pictures);
+    }
+
+    /// <summary>
+    /// A drawn picture for each seeded product that has none (M11). The files are written as the
+    /// rows are added; if the transaction then fails, they stay behind unused, which is harmless.
+    /// </summary>
+    private async Task<int> AddMissingPicturesAsync(CancellationToken ct)
+    {
+        var parents = CatalogueSeedData.Categories
+            .Where(c => c.ParentName is not null)
+            .ToDictionary(c => c.Name, c => c.ParentName!, StringComparer.Ordinal);
+        var seeded = CatalogueSeedData.Products.ToDictionary(p => p.Sku, StringComparer.OrdinalIgnoreCase);
+        var bare = await db.Products().Where(p => !p.Images.Any()).Select(p => new { p.Id, p.Sku, p.Name }).ToListAsync(ct);
+        var added = new List<ProductImage>();
+        foreach (var product in bare.Where(p => seeded.ContainsKey(p.Sku)))
+        {
+            var bytes = SeedPictures.Draw(parents[seeded[product.Sku].CategoryName], product.Sku);
+            var key = ImageKeys.For(bytes, ImageHeader.Png);
+            await images.SaveAsync(key, bytes, ct);
+            added.Add(new ProductImage
+            {
+                ProductId = product.Id,
+                Key = key,
+                ContentType = ImageHeader.Png,
+                Width = SeedPictures.Width,
+                Height = SeedPictures.Height,
+                ByteSize = bytes.Length,
+                AltText = $"A simple drawing standing in for a photo of the {product.Name.ToLowerInvariant()}.",
+            });
+        }
+
+        db.AddRange(added);
+        await db.SaveChangesAsync(ct);
+        return added.Count;
     }
 
     private async Task<int> AddMissingCustomersAsync(CancellationToken ct)

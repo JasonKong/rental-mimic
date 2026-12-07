@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.IntegrationTests.Infrastructure;
 using static RentalMimic.IntegrationTests.Infrastructure.ProblemDetailsTests;
 
@@ -109,6 +110,25 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
         }
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
+
+    [Fact]
+    public async Task Pictures_are_not_counted_against_the_public_limit()
+    {
+        var product = await Api.CreateProductAsync(
+            await Api.CreateCategoryAsync("Excavators", await Api.CreateCategoryAsync("Earthmoving")), "EXC-17", "Mini excavator");
+        var image = await Api.CreateImageAsync(product, "The front.");
+        await using var host = LimitedHost();
+        using var client = Client(host);
+
+        var statuses = new List<HttpStatusCode>();
+        for (var request = 0; request < 5; request++)
+        {
+            var response = await client.GetAsync(new Uri(ProductImageEndpoints.ImageUrlPrefix + image.Key, UriKind.Relative), Ct);
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.All(statuses, status => Assert.Equal(HttpStatusCode.OK, status));
     }
 
     private WebApplicationFactory<Program> LimitedHost() => Api.WithWebHostBuilder(builder =>
