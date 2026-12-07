@@ -1,8 +1,8 @@
 # rental-mimic 设计方案
 
-更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
+更新于 2026-12-08 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M8（调拨与部分归还）、M9（价格扩展）和 M10（用户与实时）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M8](reports/M8.zh-CN.md)、[M9](reports/M9.zh-CN.md) 和 [M10](reports/M10.zh-CN.md) 的交付报告。M7（性能与维护）正在进行。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M7（性能与维护）、M8（调拨与部分归还）、M9（价格扩展）和 M10（用户与实时）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M7](reports/M7.zh-CN.md)、[M8](reports/M8.zh-CN.md)、[M9](reports/M9.zh-CN.md) 和 [M10](reports/M10.zh-CN.md) 的交付报告。
 
 ## 概述
 
@@ -711,8 +711,8 @@ stateDiagram-v2
 - 在刚建好的数据库上，第一次测量不比之后的慢。曾尝试在更大的种子数据完成时更新统计信息，没有任何变化：第一轮更慢，是因为 .NET 在优化刚启动的 API，以及 SQL Server 在创建统计信息时重新编译了一些计划。`scripts/measure.sh` 现在先把每个请求不计时地发送同样多次。在新的数据库和新的 API 上，它第一轮的结果与第二轮相差只有几毫秒：日历 15.5 和 14.5 ms（之前是 40.9 ms），看板 137.1 和 132.6 ms。
 - 分店看板只读取它要显示的数据。每个列表和每种冲突都先在索引中找到相应的订单或设备，然后才读取它们：该分店超过归还时间仍在租的订单、最近 7 天内归还的订单（没有更长的周转时间）、它的报价，以及它不在服务状态的设备。`Orders` 上的一个新索引（分店、状态和实际归还时间，并包含计划归还时间和报价的最后有效日）服务前三者。之前，逾期设备以及逾期订单和即将过期报价的列表会读取该分店的每一个订单，不在服务状态的设备会读取每一条订单行和设备记录。在更大的种子数据上，看板从 132.6 ms 降到 23.6 ms，逾期设备从 4,982 次读取降到 713 次（订单 29 次，设备 684 次）。
 - 匹配值中任意部分的搜索在大规模数据上做了测量。M6 测量订单搜索时搜的是 `null`，没有任何订单匹配：`scripts/measure.sh` 从订单响应中一个并不存在的字段读取客户名称。换成真实的词，搜索约 120 ms；当 SQL Server 选择从最新的订单往回读、直到凑满一页匹配时，最慢到 1.3 s：它逐个查找每个订单，并通过子查询检查其客户，而匹配订单很少的词永远凑不满一页。现在先找出匹配的客户，以 id 列表传入（超过 1,000 个时仍用子查询，以免超过 SQL Server 的 2,100 个参数），取货日期索引也包含每个订单的编号和客户，于是订单在索引中就能检查。现在按客户搜索 31 ms，按订单编号的一部分搜索 57 ms，什么都没找到时 50 ms。把 id 作为一个 JSON 参数传入更慢，最多 624 ms。资产搜索不论搜什么词都读全部 10,000 个资产，约 24 ms，保持不变。项目所用的 SQL Server 镜像没有全文搜索。
-- Dependabot 为 npm、NuGet、`global.json` 中的 .NET SDK、GitHub Actions 以及 `compose.yaml` 中的镜像提出版本更新（`.github/dependabot.yml`）：每周一新西兰时间早上，每个生态系统的次要和补丁更新合在一个拉取请求中，主要版本更新逐个提出，并且只针对发布至少 7 天的版本。SDK 以及随 .NET 运行时发布的包的主要版本更新被忽略：它们随目标框架一起手动更改。有两样没有纳入。Dockerfile 的基础镜像是浮动标签（`node:24-alpine`、`10.0`），构建镜像时已经会取到每个补丁，它们的主要版本跟随项目的 Node 和 .NET 版本。SQL Server 镜像在 `compose.yaml` 和集成测试中都固定了版本，并且运行着开发数据库，所以手动更新。项目固定了 pnpm 版本时，pnpm 12 会把 `pnpm-lock.yaml` 写成两个 YAML 文档，GitHub 的依赖关系图读不了这种格式：Dependabot 仍会为前端提出更新，但不会为它发出安全警报，CI 中的 `pnpm audit` 仍是这方面的检查。
-- 修复版本发布满 7 天后，把 minimatch 升级到没有低级别安全公告的版本。
+- Dependabot 为 npm、NuGet、`global.json` 中的 .NET SDK、GitHub Actions 以及 `compose.yaml` 中的镜像提出版本更新（`.github/dependabot.yml`）：每周一新西兰时间早上，每个生态系统的次要和补丁更新合在一个拉取请求中，主要版本更新逐个提出，并且只针对发布至少 7 天的版本。SDK 以及随 .NET 运行时发布的包的主要版本更新被忽略：它们随目标框架一起手动更改。`@types/node` 的主要版本更新也被忽略，它的类型跟随项目运行的 Node 版本（24）。有两样没有纳入。Dockerfile 的基础镜像是浮动标签（`node:24-alpine`、`10.0`），构建镜像时已经会取到每个补丁，它们的主要版本跟随项目的 Node 和 .NET 版本。SQL Server 镜像在 `compose.yaml` 和集成测试中都固定了版本，并且运行着开发数据库，所以手动更新。项目固定了 pnpm 版本时，pnpm 12 会把 `pnpm-lock.yaml` 写成两个 YAML 文档，GitHub 的依赖关系图读不了这种格式：Dependabot 仍会为前端提出更新，但不会为它发出安全警报，CI 中的 `pnpm audit` 仍是这方面的检查。
+- ESLint 下的 minimatch 升级到 11.0.10，越过它的低级别安全公告，所以 `pnpm audit` 什么也不报告。修复版本在 12 月 8 日满 7 天后，pnpm 才装入它。
 
 **退出标准**：每项改动都在更大的种子数据上做前后测量，设计文档记录数字；看板和搜索返回的结果与以前相同，并有测试；`pnpm audit` 没有报告；CI 是绿的。
 
@@ -964,7 +964,8 @@ stateDiagram-v2
 - `storefront/` 里的一个 Next.js 16 应用（App Router、TypeScript、Tailwind CSS v4），有自己的 `package.json`，和后台一样用 Node 24 和 pnpm 12，同样设七天的 `minimumReleaseAge`。
 - 它的服务器代码从 `API_URL`（开发时是 `http://localhost:5180`）调用 API。浏览器只和前台自己的源打交道：前台在它的 proxy（`src/proxy.ts`）里把 `/api/public/*`（从 M12 起还有 `/api/shop/*`）转给 API。proxy 在请求到达时读取 `API_URL`，所以同一个镜像在哪里都能运行；`next.config.ts` 里的 rewrites 会在构建时把地址固定下来。其他 API 路径一律不转。cookie 不按端口隔离，所以后台的端点绝不能经前台访问到。
 - 前台的服务器调用 API 时带一个共享令牌（`X-Storefront-Token`；前台里是 `API_TOKEN`，API 里是 `Storefront:ApiToken`）。它替访客转发的请求还会写明访客（`X-Storefront-Visitor`）：`X-Forwarded-For` 里的最后一个地址，这个头缺失时 Next.js 会用连接的地址补上。没有令牌时，API 不理会这个头。
-- 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行。
+- 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行（`STOREFRONT_PORT`）。
+- 它的镜像（`storefront/Dockerfile`）是 Node 24 Alpine 上的 Next.js standalone 服务器，以 `node` 用户运行；这个用户拥有应用的文件，这样服务器可以把缓存的 API 读取保存在 `.next/cache` 下。它在运行时配置：`API_URL`、`API_TOKEN`、`REVALIDATE_SECRET` 和 `SITE_URL`。compose 给前台和应用相同的一次性 token 和密钥，并让应用的 `Storefront:RevalidateUrl` 指向 compose 网络里的前台。
 - 它的客户端由 orval 从同一个 `openapi/rental-mimic.json` 生成到 `storefront/src/api/`，只包含 `Public` 标签（从 M12 起还有 `Shop`），从不手改。
 
 | 路径 | 显示 | API 读取 |
@@ -974,8 +975,8 @@ stateDiagram-v2
 | `/equipment/[category]` | 一个分类里上架的产品，分页；顶级分类还列出子分类；`?q=` 搜索 | 缓存；搜索每次都重新读取 |
 | `/equipment/[category]/[product]` | 一个产品：图片、描述、规格 | 缓存 |
 | `/branches`、`/branches/[branch]` | 分店列表；一个分店的地址、电话、营业时间和未来八周的闭店日 | 缓存 |
-| `/privacy`、`/terms` | 简短的虚构页面 | 无：预渲染 |
-| `/sitemap.xml`、`/robots.txt` | 来自公开 API | 缓存 |
+| `/privacy`、`/terms` | 简短的虚构页面 | 无 |
+| `/sitemap.xml`、`/robots.txt` | 所有值得被找到的页面；爬虫可以读什么 | 缓存 |
 
 - 产品的 URL 用它所在子分类的 slug。在别的分类下请求一个产品，会重定向（308）到它自己的 URL。
 - 时间和日期都按分店的，和其他地方一样。
@@ -984,7 +985,7 @@ stateDiagram-v2
 
 - 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products` 或 `branches`。搜索每次都重新读取。缓存的读取一小时后也会过期，用来兜住没送到的通知。
 - 标签故意分得粗。产品的改动可能把它移到另一个分类，或改变分类的数量，所以本来就要丢掉分类的读取；每个产品或分店一个标签的话，slug 改变时还得同时给出旧的和新的；而丢掉一个标签在下次有人访问页面之前不花任何代价。
-- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
+- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；而且每个页面都在被请求时读取站点自己的地址（见下文），所以最终没有任何页面是预渲染的；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
 - 后台改了分类、产品或其图片、区域、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，请求体为 `{"tags": [...]}`，以共享密钥作 bearer token（API 里是 `Storefront:RevalidateSecret`，前台里是 `REVALIDATE_SECRET`，至少 32 个字符）。前台以恒定时间比较密钥，密钥错误或缺失时回答 401 `UNAUTHENTICATED`，有它不用的标签时回答 400 `VALIDATION_FAILED`，否则立即让每个标签过期。API 启动时检查 `Storefront:RevalidateUrl` 和密钥长度，不合格就不启动。
 - 通知经过一个 outbox。Shop 模块里的一个保存拦截器在改动的同一事务里加入 `StorefrontNotices` 行，所以失败的改动什么也不发。一个后台服务每两秒发送到期的行，前台回答 2xx 就删除，其余的稍后重试：5 秒后，然后加倍，最多到 5 分钟，最多 20 次。
 - 没有前台时（`Storefront:RevalidateUrl` 为空，测试和默认的开发环境都是这样）什么也不记录。绕过变更跟踪器保存的改动（`ExecuteUpdate`）不会记录；目录和分店的写入都不这样做。
@@ -1017,13 +1018,15 @@ stateDiagram-v2
 
 **搜索引擎与无障碍**
 
-- 每个页面都有 `generateMetadata` 给出的标题、描述和 canonical URL，以及 Open Graph 标签。产品页有不带价格的 `Product` JSON-LD；价格在 M13 才有。
-- sitemap 列出首页、分类、上架产品和分店；robots.txt 允许收录它们并给出 sitemap 地址。
-- 页面以 WCAG 2.2 AA 为目标：landmark、只有一个 `h1`、替代文字、可见的焦点、足够的对比度。端到端测试用 axe 检查每个页面。
+- 前台自己的地址是 `SITE_URL`（未设置时为 `http://localhost:5190`），在页面被请求时读取，这样同一个镜像可以在任何地方运行。canonical URL、Open Graph、JSON-LD、sitemap 和 robots.txt 都基于它构建；从不基于请求的 `Host`，因为访客可以随意设置它。
+- 每个页面都有来自其元数据的标题、描述和 canonical URL，以及 Open Graph 标签；产品页的 Open Graph 图片是它的主图。分类的每一页的 canonical 都指向自己（`?page=2`）；搜索结果是 `noindex, follow`，canonical 指向分类本身。
+- 产品页有 `Product` JSON-LD：名称、描述、地址、图片、分类，以及作为 `additionalProperty` 的规格，不带价格或报价；价格在 M13 才有。其中每个 `<` 都被转义，所以数据里的任何文字都无法提前结束脚本。
+- sitemap 列出首页、设备页及其分类、上架产品（每次读一百个，最多 45,000 个）、分店和两个简短页面，不带日期：公开 API 不告诉什么时候改过。robots.txt 允许页面和 `/api/public/images/`，禁止 `/api/` 的其余部分和 `/hooks/`，并给出 sitemap 地址。
+- 页面以 WCAG 2.2 AA 为目标：landmark、跳转链接、只有一个 `h1`、替代文字、足够的对比度，以及用最深的绿色画的可见焦点框，它与所在的白色和浅绿色背景之间有 3:1 的对比度。端到端测试用 axe 检查每个页面。
 
 **安全头**
 
-- 前台发送和 API 相同的安全头（M6）。它的内容安全策略和 API 的只有一处不同：脚本可以内联，因为 Next.js 把每个页面的数据写进内联脚本。nonce 可以避免这一点，但 nonce 会让每个页面按请求渲染，放弃上面的缓存。前台上没有任何地方从数据渲染 HTML，React 也会转义文本，所以剩下的风险很小。如果前台以后要显示来自数据的 HTML，再重新考虑。
+- 前台在每个响应上发送和 API 相同的安全头（M6），由 `next.config.ts` 设置，并且不发送 `X-Powered-By`。它的内容安全策略和 API 的只有一处不同：脚本可以内联，因为 Next.js 把每个页面的数据写进内联脚本。nonce 可以避免这一点，但它会让每个响应都不同，前台前面就永远无法整页缓存任何页面，而且每个页面都要经过 proxy。前台上没有任何地方从数据渲染 HTML，React 也会转义文本，所以剩下的风险很小。如果前台以后要显示来自数据的 HTML，再重新考虑。开发时策略还允许 `eval`，React 的 fast refresh 需要它。
 
 **API**
 

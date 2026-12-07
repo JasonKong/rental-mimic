@@ -4,6 +4,7 @@ import type {
   PagedResultOfPublicProductSummary,
   PublicCategory,
   PublicProduct,
+  PublicProductSummary,
   PublicSubcategory,
 } from '@/api/model';
 import { ApiReadError, cachedRead, isSlug, tags } from './cache';
@@ -72,6 +73,31 @@ export async function getProducts(
   }
 
   return response.data;
+}
+
+/** The most products the sitemap lists, 50,000 being the most one sitemap may hold. */
+export const sitemapProductLimit = 45_000;
+
+/**
+ * Every active product, for the sitemap: read a hundred at a time, the most the API gives in one
+ * page, and cached like the category pages.
+ */
+export async function getAllProducts(): Promise<PublicProductSummary[]> {
+  const all: PublicProductSummary[] = [];
+  const options = await cachedRead(tags.products, tags.categories);
+  for (let page = 1; all.length < sitemapProductLimit; page++) {
+    const response = await listPublicProducts({ page, pageSize: 100 }, options);
+    if (response.status !== 200) {
+      throw new ApiReadError('the products', response.status);
+    }
+
+    all.push(...response.data.items);
+    if (response.data.items.length === 0 || all.length >= response.data.total) {
+      break;
+    }
+  }
+
+  return all.slice(0, sitemapProductLimit);
 }
 
 /** One active product with its categories, specifications and pictures; null when there is none. */

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Privacy',
   description: 'What Mimic Hire, a made-up company, does with the details you give it.',
-};
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return (

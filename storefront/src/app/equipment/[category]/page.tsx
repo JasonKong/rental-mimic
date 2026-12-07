@@ -5,23 +5,37 @@ import { Breadcrumbs, type Crumb } from '@/components/Breadcrumbs';
 import { Pager } from '@/components/Pager';
 import { ProductCard } from '@/components/ProductCard';
 import { findCategory, firstOf, getProducts, pageFrom, type CategoryPlace } from '@/lib/catalogue';
+import { pageMetadata } from '@/lib/site';
 
 interface CategoryPageProps {
   params: Promise<{ category: string }>;
   searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
 }
 
-export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+/**
+ * Each page of a category is a page of its own for search engines; a search's results are not
+ * listed, and point to the category itself.
+ */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: CategoryPageProps): Promise<Metadata> {
   const place = await findCategory((await params).category);
   if (place === null) {
     return { title: 'Category not found' };
   }
 
   const { category, parent } = place;
-  return {
+  const query = await searchParams;
+  const search = firstOf(query.q)?.trim() || undefined;
+  const page = pageFrom(query.page);
+  const path = `/equipment/${category.slug}`;
+  return pageMetadata({
     title: parent === null ? category.name : `${category.name} · ${parent.name}`,
     description: `${category.name} for hire from Mimic Hire, a made-up hire company: ${category.productCount} to choose from.`,
-  };
+    path: search === undefined && page > 1 ? `${path}?page=${page}` : path,
+    noIndex: search !== undefined,
+  });
 }
 
 /** A category's products a page at a time, with its subcategories when it is a top-level one. */
