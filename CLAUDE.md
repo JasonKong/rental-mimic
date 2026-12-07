@@ -15,8 +15,9 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | --- | --- | --- |
 | repo root | `docker compose up -d --wait` | Start SQL Server on `127.0.0.1:51433` |
 | repo root | `docker compose down` | Stop it; add `-v` to delete its data |
-| repo root | `docker compose --profile app up --build` | The whole app in one image on `http://localhost:8180`, migrated and seeded on start, in its own `RentalMimicDemo` database, and the storefront's image on `http://localhost:8280`; the app's traces and metrics in the Aspire dashboard on `http://localhost:18888` |
+| repo root | `docker compose --profile app up --build` | The whole app in one image on `http://localhost:8180`, migrated and seeded on start, in its own `RentalMimicDemo` database, and the storefront's image on `http://localhost:8280`; the app's traces and metrics in the Aspire dashboard on `http://localhost:18888`; the emails it sends in Mailpit on `http://localhost:8025` |
 | repo root | `docker compose up -d dashboard` | The Aspire dashboard alone; an API run with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` sends it traces and metrics |
+| repo root | `docker compose up -d mailpit` | Mailpit alone, on `http://localhost:8025`; an API run with `Email:SmtpHost=localhost` and `Email:SmtpPort=1025` sends it its emails (M12), with links to `Email:SiteUrl` (default `http://localhost:5190`). Without `Email:SmtpHost` the API sends nothing and the emails wait in `EmailOutbox` |
 | `backend/` | `dotnet build` | Build the solution; also writes `openapi/rental-mimic.json` |
 | `backend/` | `dotnet test` | All backend tests; the integration tests start their own SQL Server container, so Docker must be running |
 | `backend/` | `dotnet tool restore` | Install the local tools (`dotnet-ef`) from `.config/dotnet-tools.json` |
