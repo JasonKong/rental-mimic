@@ -73,7 +73,7 @@ public sealed class Asset : AuditableEntity
 
     public Product Product { get; set; } = null!;
 
-    /// <summary>Set when the asset is created; moving assets between branches is a later idea.</summary>
+    /// <summary>Set when the asset is created; only a transfer's receipt moves it to another branch (M8).</summary>
     public int BranchId { get; set; }
 
     /// <summary>Unique, like <c>EXC-0042</c>; fixed once the asset exists.</summary>

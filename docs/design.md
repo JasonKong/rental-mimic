@@ -357,7 +357,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 
 | Table | Columns |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking, or ending an order's booking at its actual return, are its only updates) |
+| Bookings | Id, GroupId, AssetId, Kind (`Hold`, `Order`, `Maintenance`, and `Transfer` from M8), StartAt, EndAt, BlockedUntil, Status (`Active`, `Released`), ExpiresAt (holds), OrderLineId (orders), Note, and the audit columns (releasing a booking, ending an order's booking at its actual return, and moving a transfer's booking to its actual dispatch or receipt, are its only updates) |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode (0 while the request runs), ContentType, ResponseBody, CreatedAt |
 
 Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`, filtered on `Status = 'Active'`; queries name the status as a literal, because a parameter cannot match a filtered index. A second filtered index on `ExpiresAt` finds the active holds that have expired. Check constraints keep `EndAt > StartAt` and `BlockedUntil >= EndAt`, and `ExpiresAt` set for holds and only for holds.
@@ -733,7 +733,7 @@ stateDiagram-v2
 
 **Units in transit**
 
-- A transfer books each unit with a booking of a new kind, `Transfer`, from the planned dispatch. Until the unit is received the booking has no end: `EndAt` is the planned arrival and `BlockedUntil` is 31 December 9999. So after the dispatch no hold, order or maintenance block can take the unit at the source, and the destination cannot book it before it is there: a unit in transit can be booked at neither branch.
+- A transfer books each unit with a booking of a new kind, `Transfer`, from the planned dispatch. Until the unit is received the booking has no end: `EndAt` is the planned arrival and `BlockedUntil` is 31 December 9999. So after the dispatch no hold, order or maintenance block can take the unit at the source, and the destination cannot book it before it is there: a unit in transit can be booked at neither branch. The booking's note names the transfer and its destination, such as `TRF-00012 to HAM01`: the request saves the transfer first, in the same transaction, for its number.
 - Requesting a transfer locks its assets as a maintenance block does, so a transfer and a hold for one unit never both succeed. Bookings that end before the dispatch stay as they are: a unit can go out on hire up to its dispatch.
 - At receipt the booking ends at the actual receipt, with no turnaround, and the asset moves to the destination in the same transaction, through `IAssetMoves` in Catalogue. From then on it is a candidate at the destination.
 - Cancelling releases the bookings.

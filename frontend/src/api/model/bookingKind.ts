@@ -12,4 +12,5 @@ export const BookingKind = {
   Hold: 'Hold',
   Order: 'Order',
   Maintenance: 'Maintenance',
+  Transfer: 'Transfer',
 } as const;

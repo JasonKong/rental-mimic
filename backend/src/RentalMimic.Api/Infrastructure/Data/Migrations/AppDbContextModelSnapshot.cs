@@ -1244,6 +1244,147 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.Transfer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ArriveAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("ArriveDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CancelledBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("DispatchAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("DispatchDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DispatchedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FromBranchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(14)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(14)")
+                        .HasComputedColumnSql("'TRF-' + RIGHT(REPLICATE('0', 5) + CONVERT(varchar(10), [Id]), IIF([Id] > 99999, LEN(CONVERT(varchar(10), [Id])), 5))", true);
+
+                    b.Property<DateTimeOffset?>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("ReceivedBy")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("ToBranchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelledBy");
+
+                    b.HasIndex("DispatchedBy");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("ReceivedBy");
+
+                    b.HasIndex("FromBranchId", "Status", "DispatchDate");
+
+                    b.HasIndex("ToBranchId", "Status", "ArriveDate");
+
+                    b.ToTable("Transfers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Transfers_Actuals", "(([Status] IN ('InTransit', 'Received') AND [DispatchedAt] IS NOT NULL AND [DispatchedBy] IS NOT NULL) OR ([Status] IN ('Requested', 'Cancelled') AND [DispatchedAt] IS NULL AND [DispatchedBy] IS NULL)) AND (([Status] = 'Received' AND [ReceivedAt] IS NOT NULL AND [ReceivedBy] IS NOT NULL AND [ReceivedAt] > [DispatchedAt]) OR ([Status] <> 'Received' AND [ReceivedAt] IS NULL AND [ReceivedBy] IS NULL)) AND (([Status] = 'Cancelled' AND [CancelledAt] IS NOT NULL AND [CancelledBy] IS NOT NULL) OR ([Status] <> 'Cancelled' AND [CancelledAt] IS NULL AND [CancelledBy] IS NULL AND [CancelReason] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Transfers_Branches", "[ToBranchId] <> [FromBranchId]");
+
+                            t.HasCheckConstraint("CK_Transfers_Period", "[ArriveAt] > [DispatchAt]");
+
+                            t.HasCheckConstraint("CK_Transfers_Status", "[Status] IN ('Requested', 'InTransit', 'Received', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.TransferAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransferId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("TransferId", "AssetId")
+                        .IsUnique();
+
+                    b.ToTable("TransferAssets", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<int>", null)
@@ -1505,6 +1646,57 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.Transfer", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DispatchedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RentalMimic.Api.Modules.Branches.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("FromBranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RentalMimic.Api.Modules.Branches.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("ToBranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.TransferAsset", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Availability.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Transfers.Transfer", null)
+                        .WithMany("Assets")
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Branches.Branch", b =>
                 {
                     b.Navigation("Closures");
@@ -1539,6 +1731,11 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>
                 {
                     b.Navigation("Rates");
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Transfers.Transfer", b =>
+                {
+                    b.Navigation("Assets");
                 });
 #pragma warning restore 612, 618
         }

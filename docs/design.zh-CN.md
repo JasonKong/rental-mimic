@@ -357,7 +357,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 
 | 表 | 列 |
 | --- | --- |
-| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放占用，或在实际归还时结束订单的占用，是占用仅有的更新） |
+| Bookings | Id, GroupId, AssetId, Kind（`Hold`、`Order`、`Maintenance`，以及从 M8 起的 `Transfer`）, StartAt, EndAt, BlockedUntil, Status（`Active`、`Released`）, ExpiresAt（暂留）, OrderLineId（订单）, Note，以及审计列（释放占用、在实际归还时结束订单的占用，以及把调拨的占用移到实际发出或接收的时间，是占用仅有的更新） |
 | IdempotencyRecords | Id, UserId, Key, RequestHash, StatusCode（请求执行期间为 0）, ContentType, ResponseBody, CreatedAt |
 
 同一个请求创建的占用共用一个 `GroupId`，它是按时间排序的 GUID。索引：`Bookings (AssetId, StartAt) INCLUDE (BlockedUntil, ExpiresAt)`，并以 `Status = 'Active'` 过滤；查询里的状态要写成字面量，因为参数无法匹配过滤索引。另一个按 `ExpiresAt` 的过滤索引用来找出已过期的有效暂留。检查约束保证 `EndAt > StartAt`、`BlockedUntil >= EndAt`，并且只有暂留、且所有暂留都设置了 `ExpiresAt`。
@@ -733,7 +733,7 @@ stateDiagram-v2
 
 **运输中的设备**
 
-- 调拨从计划发出时间起，用一种新的占用类型 `Transfer` 占用每台设备。设备被接收之前，这个占用没有终点：`EndAt` 是计划到达时间，`BlockedUntil` 是 9999 年 12 月 31 日。所以发出之后，调出分店的暂留、订单或维护都不能再占用这台设备，调入分店在设备到达之前也不能占用它：运输中的设备在两家分店都不能被预订。
+- 调拨从计划发出时间起，用一种新的占用类型 `Transfer` 占用每台设备。设备被接收之前，这个占用没有终点：`EndAt` 是计划到达时间，`BlockedUntil` 是 9999 年 12 月 31 日。所以发出之后，调出分店的暂留、订单或维护都不能再占用这台设备，调入分店在设备到达之前也不能占用它：运输中的设备在两家分店都不能被预订。占用的备注写明调拨和调入分店，例如 `TRF-00012 to HAM01`：申请时先在同一个事务里保存调拨，以得到它的编号。
 - 申请调拨时像维护一样锁住它的设备，所以同一台设备的调拨和暂留不会同时成功。在发出之前结束的占用保持不变：设备在发出之前仍可出租。
 - 接收时，占用在实际接收时间结束，没有周转时间；设备在同一个事务里通过 Catalogue 的 `IAssetMoves` 移到调入分店。从此它就是调入分店的候选设备。
 - 取消会释放占用。

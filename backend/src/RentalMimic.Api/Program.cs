@@ -9,6 +9,7 @@ using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using Scalar.AspNetCore;
 
@@ -27,6 +28,7 @@ builder.Services.AddAvailabilityModule();
 builder.Services.AddCustomersModule();
 builder.Services.AddPricingModule();
 builder.Services.AddOrdersModule();
+builder.Services.AddTransfersModule();
 
 var app = builder.Build();
 
@@ -54,6 +56,7 @@ api.MapAvailabilityModule();
 api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
+api.MapTransfersModule();
 app.MapSpaFallback();
 
 if (args is [LargeSeedCommand.Name, ..])
