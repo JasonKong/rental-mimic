@@ -7,6 +7,7 @@ using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
+using RentalMimic.Api.Modules.LiveBoard;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Modules.Transfers;
@@ -30,6 +31,7 @@ builder.Services.AddCustomersModule();
 builder.Services.AddPricingModule();
 builder.Services.AddOrdersModule();
 builder.Services.AddTransfersModule();
+builder.Services.AddLiveBoardModule();
 
 var app = builder.Build();
 
@@ -58,6 +60,7 @@ api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
 api.MapTransfersModule();
+app.MapLiveBoardModule();
 app.MapSpaFallback();
 
 if (args is [LargeSeedCommand.Name, ..])
