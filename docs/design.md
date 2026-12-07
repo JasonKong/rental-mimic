@@ -778,7 +778,7 @@ stateDiagram-v2
 - The branch board lists the requested transfers to dispatch on the date or before, and the transfers in transit to the branch, each linking to its transfer.
 - The check-in dialog lists the units still out, each with a tick for coming back, all ticked at first, and its condition. The order page shows each unit's return, and a line's parts when it has more than one.
 
-**Seed**: each region gets four transfers between two of its branches, one in each status, with units free for them, and each branch an order on rent with two units, one of them back. `seed-large` adds about one asset in twenty that arrived by a transfer received before its first booking, and one in a hundred with a transfer requested after its last.
+**Seed**: each region with two branches or more gets four transfers from its first branch by code to its second, one in each status: received last week, in transit to arrive tomorrow, requested to go today, and cancelled. Each takes units with nothing booked from its dispatch on. They are requested by the region's manager, dispatched by the source's staff and received by the destination's. Australia, with one branch, gets none. Each branch gets an order on rent with two units, one of them back. `seed-large` adds transfers for new assets in a region with another branch. About one in twenty arrived from that branch by a transfer received before its first booking, and about one in a hundred has a transfer to it requested after its last. These draw on random values of their own, so the rest of the large seed stays as it was.
 
 **Tests**
 

@@ -10,6 +10,7 @@ using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Transfers;
 
 namespace RentalMimic.Api.Seed;
 
@@ -20,7 +21,15 @@ public sealed record LargeSeedSize(int Assets, int Bookings)
 }
 
 public sealed record LargeSeedResult(
-    int Assets, int Orders, int OrderBookings, int MaintenanceBookings, int ReleasedHolds, int TotalAssets, int TotalBookings);
+    int Assets,
+    int Orders,
+    int OrderBookings,
+    int MaintenanceBookings,
+    int ReleasedHolds,
+    int TotalAssets,
+    int TotalBookings,
+    int ReceivedTransfers,
+    int RequestedTransfers);
 
 /// <summary>
 /// Grows a seeded database to a <see cref="LargeSeedSize"/>, for <see cref="LargeSeedCommand"/>. The new assets copy the seed's mix of products
@@ -31,6 +40,12 @@ public sealed record LargeSeedResult(
 /// reserved ahead), with some cancelled; also maintenance blocks, released holds, and quotes,
 /// which book nothing. Rows are written in batches through EF Core, without going through the
 /// availability service: one batch per <see cref="BatchSize"/> orders.
+/// <para>
+/// From M8, in a region with another branch, about one new asset in twenty arrived from that branch
+/// by a transfer received before its first booking, and about one in a hundred has a transfer to it
+/// requested after its last. They draw from their own random values, so the rest of the data is as
+/// it was before M8.
+/// </para>
 /// </summary>
 public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranchCalendar calendar, TimeProvider time)
 {
@@ -42,13 +57,20 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
 
     private sealed record Pending(Order Order, int[] Assets, OrderStatus Status, int TurnaroundMinutes, string TimeZoneId);
 
+    /// <summary>A transfer with its one unit's booking, who requested it and when.</summary>
+    private sealed record PendingTransfer(Transfer Transfer, Booking Booking, string ToCode, DateTimeOffset RequestedAt, int RequestedBy);
+
     private readonly Randomizer _random = new(CatalogueSeedData.RandomSeed + 11);
+    private readonly Randomizer _transferRandom = new(CatalogueSeedData.RandomSeed + 13);
     private readonly List<Pending> _orders = [];
     private readonly List<Booking> _blocks = [];
+    private readonly List<PendingTransfer> _transfers = [];
     private int _orderCount;
     private int _orderBookings;
     private int _maintenance;
     private int _holds;
+    private int _received;
+    private int _requested;
 
     /// <summary>Fills the database to <paramref name="size"/>, writing a line to <paramref name="progress"/> after each branch.</summary>
     public async Task<LargeSeedResult> FillAsync(LargeSeedSize size, TextWriter progress, CancellationToken ct)
@@ -67,6 +89,14 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             .GroupBy(u => u.Branch)
             .ToDictionary(g => g.Key, g => g.Min(u => u.Id));
         var turnaround = await db.Products().ToDictionaryAsync(p => p.Id, p => p.TurnaroundMinutes, ct);
+        var active = await db.Branches().Where(b => b.IsActive).OrderBy(b => b.Code).Select(b => new { b.Id, b.RegionId }).ToListAsync(ct);
+        var managers = await db.Users.Where(u => u.RegionId != null && u.HomeBranchId == null)
+            .GroupBy(u => u.RegionId!.Value)
+            .Select(g => new { Region = g.Key, Id = g.Min(u => u.Id) })
+            .ToDictionaryAsync(m => m.Region, m => m.Id, ct);
+        var branches = new Dictionary<int, BranchInfo>();
+        async Task<BranchInfo> BranchInfoAsync(int id) =>
+            branches.TryGetValue(id, out var known) ? known : branches[id] = await BranchAsync(id, staff.GetValueOrDefault(id, adminId), now, ct);
 
         // Each new asset books about this many times; holds are on top and take no time.
         var perAsset = (double)(size.Bookings - await db.Bookings().CountAsync(ct)) / added.Count / 1.05;
@@ -74,7 +104,10 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
 
         foreach (var group in added.GroupBy(a => a.BranchId).OrderBy(g => g.Key))
         {
-            var branch = await BranchAsync(group.Key, staff.GetValueOrDefault(group.Key, adminId), now, ct);
+            var branch = await BranchInfoAsync(group.Key);
+            var region = active.FirstOrDefault(b => b.Id == group.Key)?.RegionId;
+            var partner = active.FirstOrDefault(b => b.RegionId == region && b.Id != group.Key) is { } other ? await BranchInfoAsync(other.Id) : null;
+            var manager = region is { } r ? managers.GetValueOrDefault(r, adminId) : adminId;
             foreach (var product in group.GroupBy(a => a.ProductId).OrderBy(g => g.Key))
             {
                 var template = await TemplateAsync(branch, product.Key, customers[0].Id, now, ct);
@@ -85,7 +118,24 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
 
                 var minutes = turnaround[product.Key];
                 var cycle = window / perAsset;
-                Schedule(branch, template, minutes, [.. product.Select(a => a.Id)], customers, cycle, now);
+                int[] assets = [.. product.Select(a => a.Id)];
+                foreach (var asset in assets)
+                {
+                    if (partner is not null && _transferRandom.Number(1, 20) == 1)
+                    {
+                        ArrivedBy(partner, branch, manager, asset, now);
+                    }
+                }
+
+                var left = Schedule(branch, template, minutes, assets, customers, cycle, now);
+                foreach (var (asset, free) in left.OrderBy(a => a.Asset))
+                {
+                    if (partner is not null && _transferRandom.Number(1, 100) == 1)
+                    {
+                        RequestedAfter(branch, partner, manager, asset, free, now);
+                    }
+                }
+
                 if (_orders.Count >= BatchSize)
                 {
                     await SaveAsync(branch.By, ct);
@@ -103,7 +153,9 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             _maintenance,
             _holds,
             await db.Assets().CountAsync(ct),
-            await db.Bookings().CountAsync(ct));
+            await db.Bookings().CountAsync(ct),
+            _received,
+            _requested);
     }
 
     /// <summary>
@@ -175,7 +227,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
     {
         var branch = await db.Branches().Where(b => b.Id == branchId).Select(b => new { b.Code, b.TimeZoneId }).SingleAsync(ct);
         var today = BranchRules.LocalDate(now, branch.TimeZoneId);
-        var days = (await calendar.GetAsync(branchId, today.AddDays(-DaysBack - 7), today.AddDays(DaysAhead + 30), ct) ?? [])
+        var days = (await calendar.GetAsync(branchId, today.AddDays(-DaysBack - 21), today.AddDays(DaysAhead + 30), ct) ?? [])
             .Where(d => d.IsOpen)
             .ToDictionary(d => d.Date);
         return new BranchInfo(branchId, branch.Code, branch.TimeZoneId, days, by);
@@ -198,9 +250,10 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
     /// <summary>
     /// Books the product's new assets one after another through the window: the asset free
     /// soonest takes the next booking, after a gap that makes the average cycle about
-    /// <paramref name="cycle"/> long.
+    /// <paramref name="cycle"/> long. Returns the assets free after the window, with the time each
+    /// is free from.
     /// </summary>
-    private void Schedule(
+    private List<(int Asset, DateTimeOffset Free)> Schedule(
         BranchInfo branch, PricedQuote template, int turnaround, int[] assets, List<QuotedCustomer> customers, TimeSpan cycle, DateTimeOffset now)
     {
         var start = now.AddDays(-DaysBack);
@@ -211,8 +264,9 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             free.Enqueue(asset, start.AddHours(_random.Number(0, (int)cycle.TotalHours)));
         }
 
-        while (free.TryDequeue(out var asset, out var from) && from < end)
+        while (free.TryPeek(out _, out var next) && next < end)
         {
+            var (asset, from) = (free.Dequeue(), next);
             var gap = TimeSpan.FromHours(_random.Number(0, (int)Math.Max(cycle.TotalHours - 4 * 24, 24) * 2));
             var pickupDay = Open(branch, BranchRules.LocalDate(from + gap, branch.TimeZoneId), 1);
             if (pickupDay is not { } first)
@@ -262,7 +316,82 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
                     : BookingOverlap.BlockedUntil(returnAt, turnaround));
             }
         }
+
+        return [.. free.UnorderedItems];
     }
+
+    /// <summary>
+    /// A transfer that brought the asset from <paramref name="from"/> to its branch a few days
+    /// before the window, so before its first booking: dispatched an hour after the source opened,
+    /// received the next open day an hour before the destination closed (M8).
+    /// </summary>
+    private void ArrivedBy(BranchInfo from, BranchInfo to, int requestedBy, int asset, DateTimeOffset now)
+    {
+        var before = BranchRules.LocalDate(now.AddDays(-DaysBack), from.TimeZoneId).AddDays(-_transferRandom.Number(2, 7));
+        if (Open(from, before, -1) is not { } dispatchDay || Open(to, dispatchDay.AddDays(1), 1) is not { } arriveDay)
+        {
+            return;
+        }
+
+        var dispatchAt = BranchTime.ToInstant(Times(from, dispatchDay, dispatchDay).Pickup, from.TimeZoneId)!.Value;
+        var arriveAt = BranchTime.ToInstant(Times(to, arriveDay, arriveDay).Return, to.TimeZoneId)!.Value;
+        var receivedAt = arriveAt.AddMinutes(-20);
+        if (receivedAt >= now.AddDays(-DaysBack))
+        {
+            return;
+        }
+
+        var transfer = NewTransfer(from, to, dispatchDay, dispatchAt, arriveDay, arriveAt);
+        (transfer.Status, transfer.DispatchedAt, transfer.DispatchedBy, transfer.ReceivedAt, transfer.ReceivedBy) =
+            (TransferStatus.Received, dispatchAt.AddMinutes(10), from.By, receivedAt, to.By);
+        _transfers.Add(new PendingTransfer(transfer, TransferBooking(asset, dispatchAt, receivedAt, receivedAt), to.Code, dispatchAt.AddDays(-2), requestedBy));
+        _received++;
+    }
+
+    /// <summary>
+    /// A transfer of the asset to <paramref name="to"/>, requested in the last days, to go the open
+    /// day after it is <paramref name="free"/>, past its last booking (M8).
+    /// </summary>
+    private void RequestedAfter(BranchInfo from, BranchInfo to, int requestedBy, int asset, DateTimeOffset free, DateTimeOffset now)
+    {
+        if (Open(from, BranchRules.LocalDate(free, from.TimeZoneId).AddDays(1), 1) is not { } dispatchDay
+            || Open(to, dispatchDay.AddDays(1), 1) is not { } arriveDay)
+        {
+            return;
+        }
+
+        var dispatchAt = BranchTime.ToInstant(Times(from, dispatchDay, dispatchDay).Pickup, from.TimeZoneId)!.Value;
+        var arriveAt = BranchTime.ToInstant(Times(to, arriveDay, arriveDay).Return, to.TimeZoneId)!.Value;
+        _transfers.Add(new PendingTransfer(
+            NewTransfer(from, to, dispatchDay, dispatchAt, arriveDay, arriveAt),
+            TransferBooking(asset, dispatchAt, arriveAt, TransferBookings.OpenEnd),
+            to.Code,
+            now.AddHours(-_transferRandom.Number(1, 72)),
+            requestedBy));
+        _requested++;
+    }
+
+    private static Transfer NewTransfer(BranchInfo from, BranchInfo to, DateOnly dispatchDay, DateTimeOffset dispatchAt, DateOnly arriveDay, DateTimeOffset arriveAt) =>
+        new()
+        {
+            FromBranchId = from.Id,
+            ToBranchId = to.Id,
+            DispatchAt = dispatchAt,
+            ArriveAt = arriveAt,
+            DispatchDate = dispatchDay,
+            ArriveDate = arriveDay,
+        };
+
+    private static Booking TransferBooking(int asset, DateTimeOffset startAt, DateTimeOffset endAt, DateTimeOffset blockedUntil) =>
+        new()
+        {
+            GroupId = Guid.NewGuid(),
+            AssetId = asset,
+            Kind = BookingKind.Transfer,
+            StartAt = startAt,
+            EndAt = endAt,
+            BlockedUntil = blockedUntil,
+        };
 
     /// <summary>Rental length in days after the pickup day: mostly short, sometimes a week or two.</summary>
     private int Duration() => _random.Number(1, 100) switch
@@ -366,7 +495,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
     /// </summary>
     private async Task SaveAsync(int by, CancellationToken ct)
     {
-        if (_orders.Count == 0 && _blocks.Count == 0)
+        if (_orders.Count == 0 && _blocks.Count == 0 && _transfers.Count == 0)
         {
             return;
         }
@@ -383,7 +512,16 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
 
         db.AddRange(_orders.Select(p => p.Order));
         db.AddRange(_blocks);
+        db.AddRange(_transfers.Select(t => t.Transfer));
         await db.SaveChangesAsync(ct);
+
+        // A transfer's booking names it, so it follows the transfer, whose number the database gives.
+        foreach (var pending in _transfers)
+        {
+            pending.Booking.Note = $"{pending.Transfer.Number} to {pending.ToCode}";
+        }
+
+        db.AddRange(_transfers.Select(t => t.Booking));
 
         var bookings = new List<(Pending Order, Booking Booking)>();
         foreach (var pending in _orders.Where(p => p.Status is not OrderStatus.Quote))
@@ -424,11 +562,26 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             });
         }
 
+        foreach (var pending in _transfers)
+        {
+            pending.Transfer.Assets.Add(new TransferAsset { AssetId = pending.Booking.AssetId, BookingId = pending.Booking.Id });
+        }
+
         await db.SaveChangesAsync(ct);
+
+        // The audit columns record when the seed ran; a transfer was requested when its story began.
+        foreach (var pending in _transfers)
+        {
+            await db.Transfers()
+                .Where(t => t.Id == pending.Transfer.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.CreatedAt, pending.RequestedAt).SetProperty(t => t.CreatedBy, pending.RequestedBy), ct);
+        }
+
         _orderCount += _orders.Count;
         _orderBookings += bookings.Count;
         _orders.Clear();
         _blocks.Clear();
+        _transfers.Clear();
         db.ChangeTracker.Clear();
     }
 

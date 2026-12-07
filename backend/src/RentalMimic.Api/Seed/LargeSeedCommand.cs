@@ -65,7 +65,8 @@ public static class LargeSeedCommand
         var result = await seeder.FillAsync(LargeSeedSize.Default, output, ct);
         await output.WriteLineAsync(
             $"Added {result.Assets} assets and {result.Orders} orders, with {result.OrderBookings} order bookings, "
-            + $"{result.MaintenanceBookings} maintenance blocks and {result.ReleasedHolds} released holds, in {clock.Elapsed:m\\:ss}. "
+            + $"{result.MaintenanceBookings} maintenance blocks, {result.ReleasedHolds} released holds, "
+            + $"{result.ReceivedTransfers} received transfers and {result.RequestedTransfers} requested ones, in {clock.Elapsed:m\\:ss}. "
             + $"{Database} now has {result.TotalAssets} assets and {result.TotalBookings} bookings.");
         return 0;
     }
