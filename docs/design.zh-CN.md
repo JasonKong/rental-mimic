@@ -2,7 +2,7 @@
 
 更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）和 M8（调拨与部分归还）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md) 和 [M8](reports/M8.zh-CN.md) 的交付报告。M7（性能与维护）和 M9（价格扩展）正在进行。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M8（调拨与部分归还）和 M9（价格扩展）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M8](reports/M8.zh-CN.md) 和 [M9](reports/M9.zh-CN.md) 的交付报告。M7（性能与维护）正在进行，接下来是 M10（用户与实时）。
 
 ## 概述
 
@@ -836,7 +836,7 @@ stateDiagram-v2
 **API**
 
 - `ProductRates` 增加 `weekendRate` 和 `longTermRate`，都是可选的金额字符串；`PUT /api/price-lists/{id}/rates` 接受它们。
-- 为客户开价格表时，`POST /api/price-lists` 用 `customerId` 代替 `regionId`。`GET /api/price-lists?customerId=` 列出一个客户的价格表；不带它时，客户价格表排在区域价格表之后，按客户名称排序，最新版本在前。价格表的摘要和页面带上它的客户。
+- 为客户开价格表时，`POST /api/price-lists` 用 `customerId` 代替 `regionId`。`GET /api/price-lists?customerId=` 列出一个客户的价格表；不带它时，客户价格表排在区域价格表之后，按客户名称、再按币种排序，最新版本在前。价格表的摘要和页面带上它的客户。
 - 报价和订单的每一行增加 `priceList`（计价所用的价格表）和 `rate`（`standard`、`weekend` 或 `longTerm`）。`ChargeUnit` 增加 `Weekend` 和 `LongTermMonth`。
 
 **界面**

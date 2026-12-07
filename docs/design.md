@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo) and M8 (transfers and partial returns) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md) and [M8](reports/M8.md). M7 (performance and upkeep) and M9 (pricing extensions) are in progress.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo), M8 (transfers and partial returns) and M9 (pricing extensions) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md), [M8](reports/M8.md) and [M9](reports/M9.md). M7 (performance and upkeep) is in progress, and M10 (users and real time) is next.
 
 ## Overview
 
@@ -836,7 +836,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 **API**
 
 - `ProductRates` gains `weekendRate` and `longTermRate`, both optional amount strings; `PUT /api/price-lists/{id}/rates` takes them.
-- `POST /api/price-lists` takes `customerId` instead of `regionId` for a customer's list. `GET /api/price-lists?customerId=` lists one customer's lists; without it, the customer lists come after the regional ones, by customer name, newest version first. A list's summary and page carry its customer.
+- `POST /api/price-lists` takes `customerId` instead of `regionId` for a customer's list. `GET /api/price-lists?customerId=` lists one customer's lists; without it, the customer lists come after the regional ones, by customer name, then currency, newest version first. A list's summary and page carry its customer.
 - Each quote and order line gains `priceList` (the list it was priced from) and `rate` (`standard`, `weekend` or `longTerm`). `ChargeUnit` gains `Weekend` and `LongTermMonth`.
 
 **UI**
