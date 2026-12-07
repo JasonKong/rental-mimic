@@ -43,7 +43,8 @@ public sealed record SeedResult(
 /// <see cref="AvailabilitySeedData"/>, <see cref="PricingSeedData"/> and <see cref="OrderSeedData"/> that
 /// are missing, matched by region code, branch code, email, category name under its parent, SKU,
 /// asset tag, customer name, a price list's region and start date, and a customer's own list's
-/// customer and start date; a branch with no orders gets the seeded orders. What exists is left
+/// customer and start date; a branch with no orders gets the seeded orders, and the seeded storefront
+/// login gets one online order when its customer has none. What exists is left
 /// as it is: a branch that is already there keeps its own details, hours and closures, a product
 /// keeps its own details and assets, and a price list keeps its own rates. A maintenance block is added to an asset in
 /// service that has never had one, when nothing else is booked then. Everything is written in one
@@ -113,7 +114,9 @@ public sealed class DevSeeder(
         var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
-        var orders = await new OrderSeeder(db, pricing, availability, calendar, time).AddMissingAsync(adminId, ct);
+        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, time);
+        var orders = await orderSeeder.AddMissingAsync(adminId, ct);
+        orders += await orderSeeder.AddOnlineOrderAsync(ct);
         var transfers = await new TransferSeeder(db, availability, moves, calendar, time).AddMissingAsync(adminId, ct);
 
         return new SeedResult(

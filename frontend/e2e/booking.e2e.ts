@@ -1,0 +1,255 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { APIRequestContext, Page } from '@playwright/test';
+import {
+  closeNotice,
+  emailText,
+  expect,
+  password,
+  start,
+  storefrontTest as test,
+  storefrontUrl,
+} from './fixtures';
+
+/**
+ * Online booking (M13): the seeded customer login books on the storefront, reads the confirmation
+ * in Mailpit, and Auckland's staff hand the equipment over in the back office; another booking is
+ * cancelled online. Both use the login's one cart, and Playwright runs the tests one at a time. The
+ * browser's clock starts with the app's, so a hold's time left reads as the customer would see it.
+ */
+const backOffice = process.env.E2E_BASE_URL ?? 'http://localhost:8180';
+
+/** The made-up account customer with a discount, whose confirmed login the seed adds. */
+const customer = { email: 'accounts@totara-earthworks.example', name: 'Totara Earthworks Ltd' };
+
+test.use({ baseURL: storefrontUrl });
+
+interface PublicProductSummary {
+  slug: string;
+  name: string;
+  category: { slug: string; name: string };
+}
+
+/**
+ * The first product by name that Auckland has free with room to spare over the period, and a price
+ * for, as the public API answers: the other tests' orders then still find units.
+ */
+async function bookableProduct(
+  request: APIRequestContext,
+  from: string,
+  to: string,
+): Promise<PublicProductSummary> {
+  const response = await request.get('/api/public/products?pageSize=100');
+  expect(response.status()).toBe(200);
+  const { items } = (await response.json()) as { items: PublicProductSummary[] };
+  for (const product of items) {
+    const answer = await request.get('/api/public/availability', {
+      params: { branch: 'auckland', product: product.slug, quantity: 1, from, to },
+    });
+    expect(answer.status()).toBe(200);
+    const { band, price } = (await answer.json()) as { band: string; price: unknown };
+    if (band === 'Available' && price) {
+      return product;
+    }
+  }
+
+  throw new Error(`Auckland has no product free from ${from} to ${to}.`);
+}
+
+/** Fails the test if axe finds a serious or critical problem on the page as it is now. */
+async function expectNoSeriousProblem(page: Page, what: string) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  const serious = results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.length})`);
+  expect(serious, `axe on ${what}`).toEqual([]);
+}
+
+/** An amount as the storefront shows it, such as "$1,234.50", as the API writes it: 1234.50. */
+const amountOf = (shown: string) => shown.replace(/[$,]/g, '');
+
+test('a customer books on the storefront, reads the confirmation, and staff hand the equipment over', async ({
+  page,
+  request,
+  browser,
+}) => {
+  await page.clock.install({ time: start });
+  // Today at Auckland, so that staff can check it out today.
+  const pickup = { date: '2027-03-02', time: '15:00' };
+  const giveBack = { date: '2027-03-04', time: '16:00' };
+  const product = await bookableProduct(
+    request,
+    `${pickup.date}T${pickup.time}`,
+    `${giveBack.date}T${giveBack.time}`,
+  );
+
+  // Browse: the product's category, then a search in it.
+  await page.goto('/equipment');
+  await page.getByRole('link', { name: product.category.name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.category.name);
+  await page.getByRole('searchbox').fill(product.name);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('link', { name: product.name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.name);
+
+  // Choose the branch and the dates while signed out: the band and the list price show.
+  const panel = page.getByRole('region', { name: 'Book online' });
+  await expect(panel.getByRole('link', { name: 'Sign in to book' })).toBeVisible();
+  await panel.getByLabel('Branch', { exact: true }).selectOption({ label: 'Auckland' });
+  await panel.getByLabel('Pickup date', { exact: true }).fill(pickup.date);
+  await panel.getByLabel('Pickup time', { exact: true }).fill(pickup.time);
+  await panel.getByLabel('Return date', { exact: true }).fill(giveBack.date);
+  await panel.getByLabel('Return time', { exact: true }).fill(giveBack.time);
+  await expect(panel.getByText(/^List price for one, charged for /)).toBeVisible();
+
+  // Sign in, and come back to the same choice.
+  await panel.getByRole('link', { name: 'Sign in to book' }).click();
+  await expect(page).toHaveURL(/\/account\/sign-in\?next=/);
+  await page.getByLabel('Email', { exact: true }).fill(customer.email);
+  await page.getByLabel('Password', { exact: true }).fill(password());
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.name);
+  await expect(panel.getByLabel('Branch', { exact: true })).toHaveValue('auckland');
+  await expect(panel.getByLabel('Pickup date', { exact: true })).toHaveValue(pickup.date);
+  await expect(panel.getByLabel('Pickup time', { exact: true })).toHaveValue(pickup.time);
+  await expect(panel.getByLabel('Return date', { exact: true })).toHaveValue(giveBack.date);
+  await expect(panel.getByLabel('Return time', { exact: true })).toHaveValue(giveBack.time);
+  await expect(panel.getByText(/^List price for one, charged for /)).toBeVisible();
+
+  // Add to the cart, from the keyboard: the units are held for the customer.
+  await panel.getByRole('button', { name: 'Add to cart' }).press('Enter');
+  await expect(panel.getByRole('status')).toContainText('Added to your cart.');
+  await expectNoSeriousProblem(page, 'the product page with its booking panel');
+  await panel.getByRole('link', { name: 'Go to your cart' }).click();
+
+  // The cart: the line held, the customer's discount, and the total to pay at the branch.
+  await expect(page.getByRole('heading', { name: 'In your cart' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: product.name })).toBeVisible();
+  await expect(page.getByText(/^Your discount \(/)).toBeVisible();
+  const pay = page.getByText(/^You pay \$[\d,]+\.\d{2} at Auckland when you pick up\./);
+  await expect(pay).toBeVisible();
+  const total = (await pay.innerText()).match(/\$[\d,]+\.\d{2}/)?.[0] ?? '';
+  await expectNoSeriousProblem(page, 'the cart');
+
+  // Place the order, from the keyboard: it is reserved at once.
+  await page.getByRole('button', { name: 'Place my order' }).press('Enter');
+  await expect(page).toHaveURL(/\/account\/orders\/AKL01-\d{6}\?placed=1$/);
+  const number = /AKL01-\d{6}/.exec(page.url())?.[0] ?? '';
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Order ${number}`);
+  await expect(page.getByRole('status')).toContainText('Your order is placed');
+  await expect(
+    page.getByText('Total, paid at the branch').locator('xpath=following-sibling::dd[1]'),
+  ).toHaveText(total);
+  await expectNoSeriousProblem(page, 'the order just placed');
+
+  // The confirmation email says what, where, when and how much.
+  const email = await emailText(request, customer.email, `Your Mimic Hire booking ${number}`);
+  expect(email).toContain(`Booking ${number} is reserved for you`);
+  expect(email).toContain('Branch: Auckland');
+  expect(email).toContain(`Total to pay at the branch: ${amountOf(total)} NZD`);
+  expect(email).toContain(`/account/orders/${number}`);
+
+  // Auckland's staff find it among the online orders and hand the unit over.
+  const staff = await browser.newContext({ baseURL: backOffice });
+  const office = await staff.newPage();
+  await office.clock.install({ time: start });
+  await office.goto('/sign-in');
+  await office.getByLabel('Email', { exact: true }).fill('akl.staff@example.test');
+  await office.getByLabel('Password', { exact: true }).fill(password());
+  await office.getByRole('button', { name: 'Sign in' }).click();
+  await expect(office.getByRole('heading', { name: /^Welcome, / })).toBeVisible();
+  await office.goto('/orders?source=Online');
+  await office.getByRole('link', { name: number, exact: true }).click();
+  await expect(office).toHaveURL(/\/orders\/\d+$/);
+  await expect(office.locator('.ant-tag').filter({ hasText: /^Online$/ })).toBeVisible();
+  await expect(office.getByText(`Online customer (${customer.name})`).first()).toBeVisible();
+  const status = office
+    .locator('.ant-tag')
+    .filter({ hasText: /^(Quote|Reserved|On rent|Returned|Closed)$/ });
+  await expect(status).toHaveText('Reserved');
+
+  await office
+    .getByRole('group', { name: 'Order actions' })
+    .getByRole('button', { name: 'Check out' })
+    .click();
+  const checkOut = office.getByRole('dialog');
+  const unit = checkOut.getByRole('group', { name: /, allocated [A-Z]{3}-\d{4}$/ });
+  const tag = (await unit.getAttribute('aria-label'))?.match(/[A-Z]{3}-\d{4}$/)?.[0] ?? '';
+  await unit.getByLabel('Tag', { exact: true }).fill(tag);
+  await checkOut.getByRole('button', { name: 'Check out' }).click();
+  await closeNotice(office, `Order ${number} checked out.`);
+  await expect(status).toHaveText('On rent');
+  await staff.close();
+
+  // The customer sees it on hire, and no longer cancellable online.
+  await page.reload();
+  await expect(page.getByText('On hire', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel this order' })).toHaveCount(0);
+});
+
+test('a customer cancels an online booking while it is early enough', async ({ page, request }) => {
+  await page.clock.install({ time: start });
+  // A fortnight ahead: cancelling online is open until 24 hours before the pickup.
+  const from = '2027-03-16T08:00';
+  const to = '2027-03-18T16:00';
+  const product = await bookableProduct(request, from, to);
+
+  // Booked through the API, as the storefront's pages do; the test above books through the pages.
+  // The page's own requests share its cookies, so the page is signed in too.
+  const shop = page.request;
+  const login = await shop.post(`${storefrontUrl}/api/shop/auth/login`, {
+    data: { email: customer.email, password: password() },
+  });
+  expect(login.status()).toBe(200);
+  const added = await shop.post(`${storefrontUrl}/api/shop/cart/lines`, {
+    data: { product: product.slug, quantity: 1, branch: 'auckland', pickupAt: from, returnAt: to },
+  });
+  expect(added.status()).toBe(200);
+  const cart = (await added.json()) as { version: string; price: { total: { amount: string } } };
+  const placed = await shop.post(`${storefrontUrl}/api/shop/orders`, {
+    data: { expectedTotal: cart.price.total.amount },
+    headers: { 'If-Match': `"${cart.version}"`, 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const { number } = (await placed.json()) as { number: string };
+
+  // The customer's orders list it; its page says until when it can be cancelled.
+  await page.goto('/account/orders');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your orders');
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: number }) });
+  await expect(row).toContainText('Reserved');
+  await expectNoSeriousProblem(page, 'the orders list');
+  await row.getByRole('link', { name: number, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Order ${number}`);
+  await expect(
+    page.getByText(
+      'You can cancel this order online until Monday, 15 March 2027, 8:00 am, 24 hours before the pickup.',
+    ),
+  ).toBeVisible();
+  await expectNoSeriousProblem(page, 'an order that can be cancelled');
+
+  // Cancel from the keyboard: the question takes the focus, and nothing happens until it is answered.
+  await page.getByRole('button', { name: 'Cancel this order' }).press('Enter');
+  const question = page.getByRole('group', { name: new RegExp(`^Cancel order ${number}\\?`) });
+  await expect(question).toBeFocused();
+  await question.getByRole('button', { name: 'Yes, cancel it' }).press('Enter');
+  await expect(page.getByRole('status')).toHaveText(
+    'Your order is cancelled. We have emailed you to say so.',
+  );
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cancelling' })).toHaveCount(0);
+
+  const email = await emailText(
+    request,
+    customer.email,
+    `Your Mimic Hire booking ${number} is cancelled`,
+  );
+  expect(email).toContain(`Booking ${number} at Auckland`);
+
+  // The units are free again for anyone.
+  const again = await request.get('/api/public/availability', {
+    params: { branch: 'auckland', product: product.slug, quantity: 1, from, to },
+  });
+  expect(((await again.json()) as { band: string }).band).toBe('Available');
+});

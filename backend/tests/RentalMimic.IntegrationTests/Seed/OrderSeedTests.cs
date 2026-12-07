@@ -5,12 +5,13 @@ using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Shop;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests.Seed;
 
-/// <summary>The seeded orders (M5-7). The test clock is Monday 1 March 2027, 22:00 in Auckland.</summary>
+/// <summary>The seeded orders (M5-7, M13). The test clock is Monday 1 March 2027, 22:00 in Auckland.</summary>
 public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
 {
     [Fact]
@@ -21,6 +22,7 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         var counts = await Api.QueryAsync(db => (
             from o in db.Set<Order>()
             join b in db.Set<Branch>() on o.BranchId equals b.Id
+            where o.Source == OrderSource.BackOffice
             group o by new { b.Code, o.Status } into g
             select new { g.Key.Code, g.Key.Status, Count = g.Count() }).ToListAsync(Ct));
 
@@ -43,7 +45,7 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         await using var scope = Api.Services.CreateAsyncScope();
         var calendar = scope.ServiceProvider.GetRequiredService<IBranchCalendar>();
 
-        Assert.Equal(84, orders.Count);
+        Assert.Equal(7 * OrderSeedData.Orders.Count + 1, orders.Count);
         foreach (var order in orders)
         {
             var zone = zones[order.BranchId];
@@ -133,6 +135,36 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         {
             await (await admin.GetAsync(new Uri($"/api/orders/{order.Id}", UriKind.Relative), Ct)).ReadOkJsonAsync<OrderResponse>();
         }
+    }
+
+    [Fact]
+    public async Task The_seeded_storefront_login_has_one_reserved_online_order_it_can_still_cancel()
+    {
+        await SeedAsync();
+        var again = await SeedAsync();
+        var email = PricingSeedData.OnlineCustomer.Email!;
+        using var shop = await Api.SignedInShopClientAsync(email);
+
+        var stored = await Api.QueryAsync(db => db.Set<Order>().Include(o => o.Events).SingleAsync(o => o.Source == OrderSource.Online, Ct));
+        // The customer's orders at the counter show too: the seed gives some to every customer.
+        var summary = Assert.Single(
+            await (await shop.GetAsync(new Uri("/api/shop/orders", UriKind.Relative), Ct)).ReadOkJsonAsync<List<ShopOrderSummary>>(),
+            o => o.Number == stored.Number);
+        var order = await (await shop.GetAsync(new Uri($"/api/shop/orders/{summary.Number}", UriKind.Relative), Ct))
+            .ReadOkJsonAsync<ShopOrderResponse>();
+
+        Assert.Equal(0, again.Orders);
+        Assert.Equal((OrderStatus.Reserved, "auckland", 1), (summary.Status, summary.Branch.Slug, summary.Units));
+        // A week ahead: Monday 8 March, an hour after opening, to Wednesday 10 March, an hour before closing.
+        Assert.Equal(
+            (new DateTimeOffset(2027, 3, 8, 7, 30, 0, TimeSpan.FromHours(13)), new DateTimeOffset(2027, 3, 10, 16, 30, 0, TimeSpan.FromHours(13))),
+            (order.PickupAt, order.ReturnAt));
+        Assert.True(order.CanCancel);
+        Assert.True(order.DiscountPercent > 0);
+        var loginId = await Api.QueryAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync(Ct));
+        Assert.Equal(
+            [(OrderEventType.Created, loginId), (OrderEventType.Confirmed, loginId)],
+            stored.Events.OrderBy(e => e.Id).Select(e => (e.Type, e.By)));
     }
 
     [Fact]

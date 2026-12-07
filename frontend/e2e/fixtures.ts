@@ -82,4 +82,47 @@ export async function closeNotice(page: Page, text: string | RegExp): Promise<st
   return said;
 }
 
+/** Mailpit, which compose starts with the app: the app sends its emails there (M12). */
+export const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
+
+/**
+ * The text of the newest email to `to` with this subject, read from Mailpit's API. The app sends
+ * from its outbox every few seconds, so this waits for the email to arrive.
+ */
+export async function emailText(
+  request: APIRequestContext,
+  to: string,
+  subject: string,
+): Promise<string> {
+  let text: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const search = await request.get(`${mailpitUrl}/api/v1/search`, {
+          params: { query: `to:${to}` },
+        });
+        const { messages } = (await search.json()) as {
+          messages: { ID: string; Subject: string }[];
+        };
+        const message = messages.find((m) => m.Subject === subject);
+        if (message === undefined) {
+          return undefined;
+        }
+
+        const body = (await (
+          await request.get(`${mailpitUrl}/api/v1/message/${message.ID}`)
+        ).json()) as { Text: string };
+        text = body.Text;
+        return text;
+      },
+      { message: `The email "${subject}" to ${to}`, timeout: 30_000 },
+    )
+    .toBeDefined();
+  if (text === undefined) {
+    throw new Error('No email.');
+  }
+
+  return text;
+}
+
 export { expect };
