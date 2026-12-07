@@ -216,5 +216,5 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
     }
 
     private static ProductRateCard ToCard(PriceRate rate) =>
-        new(rate.HalfDayRate, rate.DayRate, rate.WeekRate, rate.MonthRate, rate.MinimumCharge);
+        new(rate.HalfDayRate, rate.DayRate, rate.WeekRate, rate.MonthRate, rate.MinimumCharge, rate.WeekendRate);
 }

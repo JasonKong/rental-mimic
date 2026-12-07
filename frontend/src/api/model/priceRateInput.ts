@@ -14,4 +14,6 @@ export interface PriceRateInput {
   minimumCharge: string;
   /** @nullable */
   halfDayRate?: string | null;
+  /** @nullable */
+  weekendRate?: string | null;
 }

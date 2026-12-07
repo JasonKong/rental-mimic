@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { AppliedRate } from './appliedRate';
 import type { Money } from './money';
 import type { OrderLinePart } from './orderLinePart';
 import type { OrderRates } from './orderRates';
@@ -20,6 +21,7 @@ export interface OrderLineResponse {
   rates: OrderRates;
   isHalfDay: boolean;
   chargeableDays: number;
+  rate: AppliedRate;
   units: QuoteUnit[];
   rentalCharge: Money;
   minimumChargeApplied: boolean;

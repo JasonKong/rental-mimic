@@ -23,7 +23,7 @@ public static class PricingTestData
     }
 
     /// <summary>Rates for a product: a week costs four days and a month twelve.</summary>
-    public static PriceRate Rate(Product product, decimal day, decimal? halfDay = null, decimal minimum = 0) => new()
+    public static PriceRate Rate(Product product, decimal day, decimal? halfDay = null, decimal minimum = 0, decimal? weekend = null) => new()
     {
         ProductId = product.Id,
         HalfDayRate = halfDay,
@@ -31,5 +31,6 @@ public static class PricingTestData
         WeekRate = day * 4,
         MonthRate = day * 12,
         MinimumCharge = minimum,
+        WeekendRate = weekend,
     };
 }

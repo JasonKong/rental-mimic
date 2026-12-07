@@ -16,6 +16,7 @@ const excavator: RateDraft = {
   dayRate: '160.00',
   weekRate: '640.00',
   monthRate: '1920.00',
+  weekendRate: '',
   minimumCharge: '0.00',
 };
 
@@ -39,6 +40,7 @@ describe('rate drafts', () => {
         dayRate: '160.00',
         weekRate: '640.00',
         monthRate: '1920.00',
+        weekendRate: null,
         minimumCharge: '0.00',
       }),
     ).toEqual(excavator);
@@ -47,6 +49,7 @@ describe('rate drafts', () => {
       dayRate: '',
       weekRate: '',
       monthRate: '',
+      weekendRate: '',
       minimumCharge: '',
     });
   });
@@ -67,9 +70,10 @@ describe('rate drafts', () => {
     expect(checkDraft(excavator)).toEqual({});
     expect(checkDraft(draftOf(null))).toEqual({});
     expect(checkDraft({ ...excavator, halfDayRate: '96' })).toEqual({});
+    expect(checkDraft({ ...excavator, weekendRate: '320' })).toEqual({});
   });
 
-  it('asks for every rate but the half day once a product has one', () => {
+  it('asks for every rate but the half day and the weekend once a product has one', () => {
     expect(checkDraft({ ...draftOf(null), dayRate: '160' })).toEqual({
       weekRate: 'Enter an amount.',
       monthRate: 'Enter an amount.',
@@ -84,6 +88,7 @@ describe('rate drafts', () => {
         dayRate: '160.001',
         weekRate: '0.00',
         monthRate: '$1920',
+        weekendRate: '0',
         minimumCharge: '0',
       }),
     ).toEqual({
@@ -91,18 +96,21 @@ describe('rate drafts', () => {
       dayRate: amountExample,
       weekRate: 'Use an amount above 0.',
       monthRate: amountExample,
+      weekendRate: 'Use an amount above 0, or leave it empty.',
     });
   });
 
-  it('sends amounts as the API writes them, and an empty half day as null', () => {
+  it('sends amounts as the API writes them, and an empty half day or weekend as null', () => {
     expect(toRateInput(50, { ...excavator, dayRate: ' 165 ' })).toEqual({
       productId: 50,
       halfDayRate: null,
       dayRate: '165.00',
       weekRate: '640.00',
       monthRate: '1920.00',
+      weekendRate: null,
       minimumCharge: '0.00',
     });
+    expect(toRateInput(50, { ...excavator, weekendRate: '320' }).weekendRate).toBe('320.00');
   });
 
   it("puts the API's errors on the cells of the products that were sent", () => {

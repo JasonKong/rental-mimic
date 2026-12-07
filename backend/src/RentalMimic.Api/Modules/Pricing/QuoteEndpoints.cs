@@ -20,7 +20,8 @@ public sealed record QuoteUnit(ChargeUnit Unit, int Count, Money Rate, Money Amo
 
 /// <summary>
 /// One priced line. <c>rentalCharge</c> and <c>minimumCharge</c> are for one unit; <c>gross</c>
-/// is for the quantity, raised to the minimum charge when that is more.
+/// is for the quantity, raised to the minimum charge when that is more. <c>rate</c> says which
+/// rate gave the rental charge (M9).
 /// </summary>
 public sealed record QuoteLine(
     int ProductId,
@@ -29,6 +30,7 @@ public sealed record QuoteLine(
     int Quantity,
     bool IsHalfDay,
     int ChargeableDays,
+    AppliedRate Rate,
     IReadOnlyList<QuoteUnit> Units,
     Money RentalCharge,
     Money MinimumCharge,
@@ -176,7 +178,8 @@ public static class QuoteEndpoints
                     Amounts.ParseOrNull(rate.DayRate)!.Value,
                     Amounts.ParseOrNull(rate.WeekRate)!.Value,
                     Amounts.ParseOrNull(rate.MonthRate)!.Value,
-                    Amounts.ParseOrNull(rate.MinimumCharge)!.Value),
+                    Amounts.ParseOrNull(rate.MinimumCharge)!.Value,
+                    Amounts.ParseOrNull(rate.WeekendRate)),
                 request.Percent);
             return new PriceRateInput(
                 rate.ProductId,
@@ -184,7 +187,8 @@ public static class QuoteEndpoints
                 Amounts.Format(adjusted.WeekRate),
                 Amounts.Format(adjusted.MonthRate),
                 Amounts.Format(adjusted.MinimumCharge),
-                adjusted.HalfDayRate is { } halfDay ? Amounts.Format(halfDay) : null);
+                adjusted.HalfDayRate is { } halfDay ? Amounts.Format(halfDay) : null,
+                adjusted.WeekendRate is { } weekend ? Amounts.Format(weekend) : null);
         })]));
 
     private static QuoteResponse ToResponse(PricedQuote priced)
@@ -202,6 +206,7 @@ public static class QuoteEndpoints
                 line.Quantity,
                 line.Time.IsHalfDay,
                 line.Time.Days,
+                line.Rate,
                 [.. line.Units.Select(u => new QuoteUnit(u.Unit, u.Count, M(u.Rate), M(u.Amount)))],
                 M(line.RentalCharge),
                 M(product.Rates.MinimumCharge),

@@ -109,8 +109,8 @@ public sealed record OrderCustomer(int Id, string Code, string Name, CustomerTyp
 
 public sealed record OrderPriceList(int Id, string Name, DateOnly ValidFrom);
 
-/// <summary>The rates a line was priced at, excluding tax.</summary>
-public sealed record OrderRates(Money? HalfDayRate, Money DayRate, Money WeekRate, Money MonthRate, Money MinimumCharge);
+/// <summary>The rates a line was priced at, excluding tax. Lines priced before M9 have no weekend rate.</summary>
+public sealed record OrderRates(Money? HalfDayRate, Money DayRate, Money WeekRate, Money MonthRate, Money MinimumCharge, Money? WeekendRate);
 
 /// <summary>A unit allocated to a line. The times are instants at the branch's offset.</summary>
 public sealed record OrderUnit(
@@ -126,7 +126,8 @@ public sealed record OrderUnit(
 /// Units of a line priced together (M8): those that came back at the same moment, or those still
 /// out, priced to the planned return (<c>returnedAt</c> null). <c>rentalCharge</c> is for one
 /// unit; <c>gross</c> is for the part's units, each raised to the minimum charge when that is
-/// more. A line priced for one period has one part, with all its units.
+/// more; <c>rate</c> says which rate gave the rental charge (M9). A line priced for one period has
+/// one part, with all its units.
 /// </summary>
 public sealed record OrderLinePart(
     int Quantity,
@@ -134,6 +135,7 @@ public sealed record OrderLinePart(
     DateTimeOffset? ReturnedAt,
     bool IsHalfDay,
     int ChargeableDays,
+    AppliedRate Rate,
     IReadOnlyList<QuoteUnit> Units,
     Money RentalCharge,
     bool MinimumChargeApplied,
@@ -153,6 +155,7 @@ public sealed record OrderLineResponse(
     OrderRates Rates,
     bool IsHalfDay,
     int ChargeableDays,
+    AppliedRate Rate,
     IReadOnlyList<QuoteUnit> Units,
     Money RentalCharge,
     bool MinimumChargeApplied,

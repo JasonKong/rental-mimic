@@ -252,6 +252,7 @@ public sealed class PriceCalculatorTests
         ChargeUnit.Month => PriceCalculator.DaysPerMonth,
         ChargeUnit.Week => PriceCalculator.DaysPerWeek,
         ChargeUnit.Day => 1,
+        ChargeUnit.Weekend => PriceCalculator.DaysPerWeekend,
         _ => 0,
     };
 
