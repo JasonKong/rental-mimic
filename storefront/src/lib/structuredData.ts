@@ -3,7 +3,8 @@ import { productHref } from './catalogue';
 
 /**
  * A product as schema.org's `Product`, for search engines: its name, description, address,
- * pictures, category and specifications. No price or offer: prices come with M13.
+ * pictures, category and specifications. No price or offer: a price depends on the branch and
+ * the period (M13).
  */
 export function productJsonLd(product: PublicProduct, site: URL): Record<string, unknown> {
   const at = (path: string) => new URL(path, site).href;

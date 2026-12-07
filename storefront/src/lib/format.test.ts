@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatTime, telHref, weekDays } from './format';
+import {
+  dayOfWeek,
+  formatChargeable,
+  formatDate,
+  formatLocal,
+  formatMoney,
+  formatRate,
+  formatTime,
+  localPart,
+  telHref,
+  weekDays,
+} from './format';
 
 describe('formatting', () => {
   it('shows a date as it is, whatever the server time zone', () => {
@@ -21,5 +32,32 @@ describe('formatting', () => {
   it('starts the week on Monday', () => {
     expect(weekDays[0]).toBe('Monday');
     expect(weekDays).toHaveLength(7);
+  });
+
+  it('names the day of the week of a date', () => {
+    expect(dayOfWeek('2027-03-02')).toBe('Tuesday');
+    expect(dayOfWeek('2027-03-07')).toBe('Sunday');
+  });
+
+  it('shows money in its currency', () => {
+    expect(formatMoney({ amount: '621.00', currency: 'NZD' })).toBe('$621.00');
+    expect(formatMoney({ amount: '1234.5', currency: 'NZD' })).toBe('$1,234.50');
+    expect(formatMoney({ amount: '81.00', currency: 'AUD' })).toBe('A$81.00');
+  });
+
+  it("keeps an instant's time on the branch's clock", () => {
+    expect(localPart('2027-03-02T08:00:00+13:00')).toBe('2027-03-02T08:00');
+    expect(formatLocal('2027-03-04T17:00')).toBe('Thursday, 4 March 2027, 5:00 pm');
+  });
+
+  it('says how long a hire is charged for', () => {
+    expect(formatChargeable(true, 1)).toBe('half a day');
+    expect(formatChargeable(false, 1)).toBe('1 day');
+    expect(formatChargeable(false, 3)).toBe('3 days');
+  });
+
+  it('shows a tax rate as a percentage', () => {
+    expect(formatRate(0.15)).toBe('15%');
+    expect(formatRate(0.125)).toBe('12.5%');
   });
 });
