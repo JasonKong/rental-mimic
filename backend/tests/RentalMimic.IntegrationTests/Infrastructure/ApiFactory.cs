@@ -73,7 +73,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             _respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
             {
                 DbAdapter = DbAdapter.SqlServer,
-                TablesToIgnore = [new Table("__EFMigrationsHistory")],
+                TablesToIgnore = [new Table("__EFMigrationsHistory"), new Table("DataProtectionKeys")],
             });
         }
 

@@ -1071,7 +1071,7 @@ stateDiagram-v2
 
 **两种身份，互相隔开**
 
-- 员工保留自己的 cookie `rm_auth`（`SameSite=Strict`，10 小时滑动过期）。客户从第二个 cookie 方案 `Shop` 得到自己的 cookie `rm_shop`：`HttpOnly`，`SameSite=Lax`，这样从搜索引擎或邮件链接过来的访客仍然是登录状态，14 天滑动过期。跨站表单仍然用不了它：API 只接受 JSON。
+- 员工保留自己的 cookie `rm_auth`（`SameSite=Strict`，10 小时滑动过期）。客户从第二个 cookie 方案 `Shop` 得到自己的 cookie `rm_shop`：`HttpOnly`，`SameSite=Lax`，这样从搜索引擎或邮件链接过来的访客仍然是登录状态，14 天滑动过期，关闭浏览器后仍然保留。它的路径是 `/api/shop`，浏览器不会把它发到别处。跨站表单仍然用不了它：API 只接受 JSON。
 - 隔离分三层，每一层都有测试：
   1. 每个方案只读自己的 cookie。员工端点只用员工方案认证，`/api/shop/*` 端点只用 `Shop` 方案认证。
   2. 每个员工端点都要求三种员工角色之一；客户登录一个角色都没有。员工登录对客户登录的回答和密码错误一样。
@@ -1103,7 +1103,7 @@ stateDiagram-v2
 
 **我的账户**
 
-- `GET /api/shop/me`：邮箱、是否已确认、姓名、电话，以及有了客户之后的客户编码。
+- `GET /api/shop/me`：邮箱、是否已确认、姓名、电话，以及有了客户之后的客户 id。有了客户之后，姓名和电话是客户的，在那之前是注册时填的。
 - `PUT /api/shop/me` 修改姓名和电话，对客户带 `If-Match`；需要已确认的邮箱。
 - `PUT /api/shop/me/password` 接收当前密码和新密码；这个登录的其他会话结束，当前会话重新登录。
 - `POST /api/shop/me/close` 接收密码并关闭账户：登录被停用，会话结束；客户和它的订单保留。关闭的账户不能从前台重新打开；分店可以解锁它。

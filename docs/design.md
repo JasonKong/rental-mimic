@@ -1071,7 +1071,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Two identities, kept apart**
 
-- Staff keep their cookie `rm_auth` (`SameSite=Strict`, 10 hours sliding). Customers get a cookie of their own, `rm_shop`, from a second cookie scheme, `Shop`: `HttpOnly`, `SameSite=Lax` so that a visitor arriving from a search engine or an email link is still signed in, 14 days sliding. A cross-site form still cannot use it: the API takes only JSON.
+- Staff keep their cookie `rm_auth` (`SameSite=Strict`, 10 hours sliding). Customers get a cookie of their own, `rm_shop`, from a second cookie scheme, `Shop`: `HttpOnly`, `SameSite=Lax` so that a visitor arriving from a search engine or an email link is still signed in, 14 days sliding, and kept across browser restarts. Its path is `/api/shop`, so the browser sends it nowhere else. A cross-site form still cannot use it: the API takes only JSON.
 - The separation has three layers, and each has tests:
   1. Each scheme reads only its own cookie. Staff endpoints authenticate with the staff scheme only, the `/api/shop/*` endpoints with the `Shop` scheme only.
   2. Every staff endpoint requires one of the three staff roles; customer logins have none. Staff sign-in answers a customer login like a wrong password.
@@ -1103,7 +1103,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **My account**
 
-- `GET /api/shop/me`: the email, whether it is confirmed, the name, the phone, and the customer's code once there is one.
+- `GET /api/shop/me`: the email, whether it is confirmed, the name, the phone, and the customer's id once there is one. The name and phone are the customer's once there is one, and those given at registration until then.
 - `PUT /api/shop/me` changes the name and phone, with `If-Match` on the customer; it needs a confirmed email.
 - `PUT /api/shop/me/password` takes the current and the new password; the login's other sessions end and this one is signed in again.
 - `POST /api/shop/me/close` takes the password and closes the account: the login is disabled and its sessions end; the customer and its orders stay. A closed account does not open again from the storefront; a branch can unlock it.
