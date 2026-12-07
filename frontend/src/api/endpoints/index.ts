@@ -8,3 +8,4 @@ export * from './orders/orders';
 export * from './pricing/pricing';
 export * from './regions/regions';
 export * from './transfers/transfers';
+export * from './users/users';

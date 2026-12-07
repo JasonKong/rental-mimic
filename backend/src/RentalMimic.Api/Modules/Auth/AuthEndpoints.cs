@@ -12,6 +12,18 @@ public sealed record LoginRequest(string Email, string Password);
 public sealed record MeResponse(
     int Id, string Email, string DisplayName, UserRole Role, int? HomeBranchId, int? RegionId);
 
+/// <summary>The signed-in user's current password and the new one.</summary>
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
+{
+    public ChangePasswordRequestValidator()
+    {
+        RuleFor(r => r.CurrentPassword).NotEmpty().WithMessage("Enter your current password.");
+        RuleFor(r => r.NewPassword).NotEmpty().WithMessage("Enter a new password.");
+    }
+}
+
 public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
 {
     public LoginRequestValidator()
@@ -45,6 +57,14 @@ public static class AuthEndpoints
         auth.MapGet("/me", MeAsync)
             .WithName("GetMe");
 
+        auth.MapPut("/password", ChangePasswordAsync)
+            .WithName("ChangePassword")
+            .WithValidation<ChangePasswordRequest>()
+            .RequireRateLimiting(SignInRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        api.MapUsers();
         return api;
     }
 
@@ -82,6 +102,34 @@ public static class AuthEndpoints
         return user is null
             ? ApiProblem.Create(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthenticated, "You are not signed in.")
             : TypedResults.Ok(await ToMeAsync(user, users));
+    }
+
+    /// <summary>
+    /// Changes the signed-in user's password. The user's other sessions end at their next request;
+    /// this one is signed in again with the new security stamp.
+    /// </summary>
+    private static async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> ChangePasswordAsync(
+        ChangePasswordRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    {
+        var user = await users.GetUserAsync(http.User);
+        if (user is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthenticated, "You are not signed in.");
+        }
+
+        var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch))
+                ? ApiProblem.Validation("currentPassword", "This is not your current password.")
+                : ApiProblem.Validation(new Dictionary<string, string[]>
+                {
+                    ["newPassword"] = [.. result.Errors.Select(e => e.Description).Distinct()],
+                });
+        }
+
+        await signIn.RefreshSignInAsync(user);
+        return TypedResults.NoContent();
     }
 
     private static async Task<MeResponse> ToMeAsync(AppUser user, UserManager<AppUser> users)
