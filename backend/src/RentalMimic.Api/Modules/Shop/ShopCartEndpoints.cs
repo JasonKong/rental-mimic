@@ -342,42 +342,77 @@ public static class ShopCartEndpoints
         });
 
     /// <summary>
+    /// How many times a change runs when other changes of the same cart save first. A login's cart
+    /// changes are limited to 30 a minute, so this many are never all lost to one another.
+    /// </summary>
+    private const int RaceAttempts = 10;
+
+    /// <summary>
     /// Runs a change in one transaction, retried as a whole on a transient failure: the login
     /// must be able to book; a problem from the change rolls everything back and is the answer.
     /// The cart's version moves with every change that saves.
+    /// <para>
+    /// Changes of one cart sent at once (M13-11) each read the cart before the others save. The
+    /// one that saves second finds the cart's version moved, or inserts a cart or a line the first
+    /// has just inserted, which their unique indexes refuse; it is then rolled back and run again
+    /// on the cart as it is now, so every change applies in turn and none answers 500.
+    /// </para>
     /// </summary>
     private static Task<Results<Ok<CartResponse>, ProblemHttpResult, ValidationProblem>> ChangeAsync(
         HttpContext http, ShopCarts carts, AppDbContext db, TimeProvider time, CartChange change) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync<Results<Ok<CartResponse>, ProblemHttpResult, ValidationProblem>>(async () =>
         {
-            var ct = http.RequestAborted;
             http.Response.Headers.CacheControl = "no-store";
-            db.ChangeTracker.Clear();
-            var (booker, problem) = await carts.BookerAsync(http.User, ct);
-            if (booker is null)
+            for (var attempt = 1; ; attempt++)
             {
-                return problem!;
+                try
+                {
+                    return await ChangeOnceAsync(http, carts, db, time, change);
+                }
+                catch (DbUpdateException exception) when (IsRace(exception))
+                {
+                    if (attempt == RaceAttempts)
+                    {
+                        return ApiProblem.Conflict(ErrorCodes.Conflict, "Your cart changed at the same moment. Try again.");
+                    }
+                }
             }
-
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var now = time.GetUtcNow();
-            switch (await change(booker, await carts.FindAsync(booker.User.Id, ct), now, ct))
-            {
-                case ProblemHttpResult refused:
-                    return refused;
-                case ValidationProblem invalid:
-                    return invalid;
-                case null:
-                    break;
-                default:
-                    throw new InvalidOperationException("A cart change answers with a problem or nothing.");
-            }
-
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            db.ChangeTracker.Clear();
-            return Respond(http, await carts.ToResponseAsync(await carts.FindAsync(booker.User.Id, ct), booker.CustomerId, now, ct));
         });
+
+    /// <summary>Another change of the same cart saved first: a moved version, or a cart or line it inserted too.</summary>
+    private static bool IsRace(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || DbErrors.IsUniqueViolation(exception);
+
+    private static async Task<Results<Ok<CartResponse>, ProblemHttpResult, ValidationProblem>> ChangeOnceAsync(
+        HttpContext http, ShopCarts carts, AppDbContext db, TimeProvider time, CartChange change)
+    {
+        var ct = http.RequestAborted;
+        db.ChangeTracker.Clear();
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var now = time.GetUtcNow();
+        switch (await change(booker, await carts.FindAsync(booker.User.Id, ct), now, ct))
+        {
+            case ProblemHttpResult refused:
+                return refused;
+            case ValidationProblem invalid:
+                return invalid;
+            case null:
+                break;
+            default:
+                throw new InvalidOperationException("A cart change answers with a problem or nothing.");
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        db.ChangeTracker.Clear();
+        return Respond(http, await carts.ToResponseAsync(await carts.FindAsync(booker.User.Id, ct), booker.CustomerId, now, ct));
+    }
 
     private static Ok<CartResponse> Respond(HttpContext http, CartResponse cart)
     {
