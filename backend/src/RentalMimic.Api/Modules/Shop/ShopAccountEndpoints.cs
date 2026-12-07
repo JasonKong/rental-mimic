@@ -50,9 +50,7 @@ public static class ShopAccountEndpoints
         auth.MapPost("/logout", LogoutAsync)
             .WithName("ShopLogout");
 
-        shop.MapGet("/me", MeAsync)
-            .WithName("GetShopMe")
-            .RequireAuthorization(ShopSession.Policy);
+        shop.MapShopProfile();
 
         return shop;
     }
@@ -104,15 +102,6 @@ public static class ShopAccountEndpoints
 
         await ShopSession.SignOutAsync(http);
         return TypedResults.NoContent();
-    }
-
-    private static async Task<Results<Ok<ShopMeResponse>, ProblemHttpResult>> MeAsync(
-        HttpContext http, UserManager<AppUser> users, AppDbContext db, CancellationToken ct)
-    {
-        var user = await users.GetUserAsync(http.User);
-        return user is null
-            ? ApiProblem.Create(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthenticated, "You are not signed in.")
-            : TypedResults.Ok(await ToMeAsync(user, db, ct));
     }
 
     internal static async Task<ShopMeResponse> ToMeAsync(AppUser user, AppDbContext db, CancellationToken ct)

@@ -1061,7 +1061,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 | Table | Change |
 | --- | --- |
-| Users | Kind (`Staff` or `Customer`, default `Staff`), CustomerId (optional, unique when set, a foreign key to an `Account` customer). Identity's `EmailConfirmed` and `PhoneNumber` come into use for customer logins |
+| Users | Kind (`Staff` or `Customer`, default `Staff`), CustomerId (optional, unique when set, a foreign key to an `Account` customer), ClosedAt (optional: when a customer closed their own login). Identity's `EmailConfirmed` and `PhoneNumber` come into use for customer logins |
 | EmailOutbox | Id, To, Subject, TextBody, HtmlBody, Purpose, CreatedAt, Attempts, NextAttemptAt, SentAt, LastError: emails not yet sent, and when the sent ones went |
 | DataProtectionKeys | ASP.NET Core's data protection keys, which sign the cookies and the email links |
 
@@ -1107,10 +1107,11 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **My account**
 
-- `GET /api/shop/me`: the email, whether it is confirmed, the name, the phone, and the customer's id once there is one. The name and phone are the customer's once there is one, and those given at registration until then.
-- `PUT /api/shop/me` changes the name and phone, with `If-Match` on the customer; it needs a confirmed email.
-- `PUT /api/shop/me/password` takes the current and the new password; the login's other sessions end and this one is signed in again.
-- `POST /api/shop/me/close` takes the password and closes the account: the login is disabled and its sessions end; the customer and its orders stay. A closed account does not open again from the storefront; a branch can unlock it.
+- `GET /api/shop/me`: the email, whether it is confirmed, the name, the phone, and the customer's id once there is one. The name and phone are the customer's once there is one, and those given at registration until then. Once there is a customer, its version is the ETag.
+- `PUT /api/shop/me` changes the name and phone, with `If-Match` on the customer, as staff may be changing it too; it needs a confirmed email, and a login without one gets a 403.
+- `PUT /api/shop/me/password` takes the current and the new password; the login's other sessions end and this one is signed in again. A wrong current password is a field error on `currentPassword`.
+- `POST /api/shop/me/close` takes the password and closes the account: the login is disabled and marked closed (`ClosedAt`), and its sessions end; the customer and its orders stay. A login staff locked is disabled without `ClosedAt`. A closed account does not open again from the storefront; a branch can unlock it. Until then, forgetting the password and resending the confirmation send it nothing, and a registration with its address gets an email saying a branch can open it again.
+- The password change and closing count towards the sign-in rate limit, as a wrong password there is a guess like any other.
 
 **Back office**
 

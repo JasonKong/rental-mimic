@@ -116,10 +116,12 @@ public sealed class ShopRegistrationTests(ApiFactory api) : ApiTest(api)
         await Api.CreateUserAsync("staff@mimic-hire.example", UserRole.Staff);
         await Api.CreateCustomerLoginAsync("confirmed@example.test", (await Api.CreateAccountAsync("Confirmed Ltd", "confirmed@example.test")).Id);
         await Api.CreateCustomerLoginAsync("unconfirmed@example.test");
+        var closed = await Api.CreateCustomerLoginAsync("closed@example.test");
+        await Api.QueryAsync(db => db.Users.Where(u => u.Id == closed.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false), Ct));
         using var client = Api.CreateShopClient();
 
         var answers = new List<string>();
-        foreach (var email in new[] { "new@example.test", "unconfirmed@example.test", "confirmed@example.test", "staff@mimic-hire.example" })
+        foreach (var email in new[] { "new@example.test", "unconfirmed@example.test", "confirmed@example.test", "staff@mimic-hire.example", "closed@example.test" })
         {
             var response = await RegisterAsync(client, "Someone", email);
             var headers = response.Headers.Concat(response.Content.Headers)
@@ -131,7 +133,9 @@ public sealed class ShopRegistrationTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal(HttpStatusCode.Accepted.ToString("D"), answers[0][..3]);
         Assert.All(answers, answer => Assert.Equal(answers[0], answer));
-        Assert.Equal(4, (await Api.EmailsAsync()).Count);
+        Assert.Equal(
+            [ShopEmails.Purposes.ConfirmEmail, ShopEmails.Purposes.ConfirmEmail, ShopEmails.Purposes.AccountExists, ShopEmails.Purposes.StaffAddress, ShopEmails.Purposes.AccountClosed],
+            (await Api.EmailsAsync()).Select(e => e.Purpose));
     }
 
     [Theory]

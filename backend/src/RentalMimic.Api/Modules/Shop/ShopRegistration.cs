@@ -52,7 +52,8 @@ public static class ShopRegistration
 
     /// <summary>
     /// The password rules come first, for every address alike. Then:
-    /// a new address gets a login and a confirmation email; an address whose customer login is
+    /// a new address gets a login and a confirmation email; a closed or locked customer login's
+    /// address gets an email saying a branch can open it again; an address whose customer login is
     /// not confirmed yet gets the confirmation email again, and keeps its name and password; a
     /// confirmed customer's address gets an email saying the account exists; a staff user's
     /// address gets one saying it cannot be used for the storefront. The password is hashed in
@@ -112,6 +113,10 @@ public static class ShopRegistration
         _ = users.PasswordHasher.HashPassword(login, request.Password);
         switch (existing)
         {
+            case { Kind: UserKind.Customer, IsActive: false }:
+                emails.QueueAccountClosed(existing.Email!);
+                await db.SaveChangesAsync(ct);
+                break;
             case { Kind: UserKind.Customer, EmailConfirmed: false }:
                 emails.QueueConfirmEmail(existing, await users.GenerateEmailConfirmationTokenAsync(existing));
                 await audit.RecordAsync(

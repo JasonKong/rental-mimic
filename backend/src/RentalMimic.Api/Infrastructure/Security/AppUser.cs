@@ -23,6 +23,12 @@ public sealed class AppUser : IdentityUser<int>
 
     /// <summary>A disabled user cannot sign in, and their sessions stop at their next request (M10).</summary>
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// When a customer closed their own login on the storefront (M12); it is disabled from then
+    /// on. A customer login that is disabled without it was locked by staff.
+    /// </summary>
+    public DateTimeOffset? ClosedAt { get; set; }
 }
 
 /// <summary>Who a user is: one of the staff, or a customer signing in to the storefront (M12).</summary>

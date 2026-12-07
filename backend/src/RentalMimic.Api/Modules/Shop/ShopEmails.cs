@@ -21,6 +21,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string AccountExists = "AccountExists";
         public const string StaffAddress = "StaffAddress";
         public const string ResetPassword = "ResetPassword";
+        public const string AccountClosed = "AccountClosed";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -61,6 +62,16 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph("If you have forgotten your password, you can set a new one:")
             .Link("Reset your password", options.Value.Link(ForgotPath, new Dictionary<string, string>()))
             .Paragraph("If it was not you, you can ignore this email: nothing has changed.")
+            .Build());
+
+    /// <summary>To a registration with the address of a customer login that is closed or locked.</summary>
+    public void QueueAccountClosed(string to) => outbox.Queue(
+        to,
+        Purposes.AccountClosed,
+        new EmailBuilder("Your Mimic Hire account is closed")
+            .Paragraph(Greeting(null))
+            .Paragraph("Someone, perhaps you, tried to open a Mimic Hire account with this email address. It already has an account, which is closed or locked.")
+            .Paragraph("A Mimic Hire branch can open it again for you. If it was not you, you can ignore this email: nothing has changed.")
             .Build());
 
     /// <summary>To a registration with a staff user's address, which cannot sign in to the storefront.</summary>
