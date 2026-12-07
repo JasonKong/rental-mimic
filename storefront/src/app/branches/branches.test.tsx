@@ -117,13 +117,18 @@ describe('branch page', () => {
     expect(await generateMetadata(params('gone'))).toEqual({ title: 'Branch not found' });
   });
 
-  it('names the branch and its city in the page title and description', async () => {
+  it('names the branch and its city in the page title and description, at its own address', async () => {
     vi.mocked(getBranch).mockResolvedValue(auckland);
 
-    expect(await generateMetadata(params('auckland-central'))).toEqual({
+    expect(await generateMetadata(params('auckland-central'))).toMatchObject({
       title: 'Auckland Central branch',
       description:
         'Opening hours, closures, address and phone number of Mimic Hire Auckland Central, Auckland.',
+      alternates: { canonical: '/branches/auckland-central' },
+      openGraph: {
+        url: '/branches/auckland-central',
+        title: 'Auckland Central branch · Mimic Hire',
+      },
     });
   });
 });

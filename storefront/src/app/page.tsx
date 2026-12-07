@@ -1,6 +1,10 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getBranches } from '@/lib/branches';
 import { getCategories } from '@/lib/catalogue';
+import { defaultDescription, pageMetadata } from '@/lib/site';
+
+export const metadata: Metadata = pageMetadata({ description: defaultDescription, path: '/' });
 
 export default async function HomePage() {
   const [categories, branches] = await Promise.all([getCategories(), getBranches()]);

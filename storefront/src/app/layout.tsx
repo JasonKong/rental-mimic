@@ -2,12 +2,18 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
+import { defaultDescription, defaultTitle, siteName, siteUrl } from '@/lib/site';
 import './globals.css';
 
-export const metadata: Metadata = {
-  title: { default: 'Mimic Hire: equipment hire', template: '%s · Mimic Hire' },
-  description: 'Browse the equipment Mimic Hire, a made-up hire company, has at its branches.',
-};
+/** The site's name and address for every page; `metadataBase` makes each page's paths absolute. */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: await siteUrl(),
+    title: { default: defaultTitle, template: `%s · ${siteName}` },
+    description: defaultDescription,
+    openGraph: { type: 'website', siteName, locale: 'en_NZ' },
+  };
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
