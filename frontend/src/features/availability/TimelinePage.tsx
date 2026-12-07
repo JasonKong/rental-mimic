@@ -58,6 +58,7 @@ const kindColors: Record<BookingKind, { fill: string; edge: string }> = {
   Hold: { fill: '#bae0ff', edge: '#4096ff' },
   Order: { fill: '#d9f7be', edge: '#73d13d' },
   Maintenance: { fill: '#ffe7ba', edge: '#ffa940' },
+  Transfer: { fill: '#efdbff', edge: '#9254de' },
 };
 
 const labelWidth = 150;

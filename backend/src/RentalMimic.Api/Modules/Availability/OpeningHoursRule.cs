@@ -33,6 +33,13 @@ public static class OpeningHoursRule
         return problems;
     }
 
+    /// <summary>
+    /// The problem with one end of a period, or null: a start from opening until before closing, or
+    /// an end from opening up to closing, on an open day. <paramref name="days"/> must cover its date.
+    /// </summary>
+    public static string? ProblemAt(IReadOnlyList<CalendarDay> days, DateTime local, bool isStart) =>
+        Problem(days.ToDictionary(d => d.Date), local, isStart);
+
     private static string? Problem(Dictionary<DateOnly, CalendarDay> days, DateTime local, bool isStart)
     {
         var date = DateOnly.FromDateTime(local);

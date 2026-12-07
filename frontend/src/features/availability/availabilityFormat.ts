@@ -47,6 +47,7 @@ export const bookingKindLabels: Record<BookingKind, string> = {
   Hold: 'Hold',
   Order: 'Order',
   Maintenance: 'Maintenance',
+  Transfer: 'Transfer',
 };
 
 /** How much of a product is free: all of it, some, or none. */
