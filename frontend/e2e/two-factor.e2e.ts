@@ -26,7 +26,7 @@ test('a staff member who has left cannot sign in', async ({ page }) => {
   await page.getByLabel('Password', { exact: true }).fill(password());
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('The email or password is not right.');
   await expect(page.getByLabel('Code', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /^Welcome, / })).toHaveCount(0);
 });
