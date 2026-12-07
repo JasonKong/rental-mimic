@@ -1,4 +1,4 @@
-import { Descriptions, Table, Tag, Typography } from 'antd';
+import { Descriptions, Flex, Table, Tag, Typography } from 'antd';
 import { Link } from 'react-router';
 import type { QuoteLine, QuotePriceList, QuoteResponse } from '../../api/model';
 import { formatRate } from '../../app/format';
@@ -54,6 +54,8 @@ export function PricedLinesTable({ lines }: { lines: PricedLine[] }) {
         {
           key: 'product',
           title: 'Product',
+          // The working is wide enough to scroll sideways on a laptop: the product stays put.
+          fixed: 'left',
           render: (_, line) => `${line.sku} ${line.productName}`,
         },
         { key: 'quantity', title: 'Qty', dataIndex: 'quantity', align: 'right' },
@@ -61,10 +63,10 @@ export function PricedLinesTable({ lines }: { lines: PricedLine[] }) {
           key: 'priceList',
           title: 'Price list',
           render: (_, line) => (
-            <>
+            <Flex vertical align="flex-start" gap={2}>
               <Link to={`/price-lists/${line.priceList.id}`}>{line.priceList.name}</Link>
-              {line.priceList.customerId !== null && <Tag style={{ marginLeft: 8 }}>Own rates</Tag>}
-            </>
+              {line.priceList.customerId !== null && <Tag>Own rates</Tag>}
+            </Flex>
           ),
         },
         { key: 'time', title: 'Chargeable time', render: (_, line) => describeTime(line) },
@@ -107,7 +109,15 @@ export function PricedLinesTable({ lines }: { lines: PricedLine[] }) {
               <>
                 {line.discount.amount}
                 <br />
-                <Typography.Text type="secondary">
+                <Typography.Text
+                  type="secondary"
+                  style={{
+                    display: 'inline-block',
+                    maxWidth: 160,
+                    fontSize: 12,
+                    whiteSpace: 'normal',
+                  }}
+                >
                   None on the customer&apos;s own rates
                 </Typography.Text>
               </>

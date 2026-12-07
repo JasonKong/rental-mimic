@@ -297,6 +297,8 @@ export function RateEditor({ list }: { list: PriceListResponse }) {
         scroll={{ x: 'max-content' }}
         sticky
         rowSelection={{
+          // With seven rates the grid scrolls sideways on a laptop: the box and the SKU stay put.
+          fixed: true,
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys.map(Number)),
           getCheckboxProps: (row) => ({
@@ -305,7 +307,7 @@ export function RateEditor({ list }: { list: PriceListResponse }) {
           }),
         }}
         columns={[
-          { key: 'sku', title: 'SKU', dataIndex: 'sku' },
+          { key: 'sku', title: 'SKU', dataIndex: 'sku', fixed: 'left' },
           {
             key: 'product',
             title: 'Product',
