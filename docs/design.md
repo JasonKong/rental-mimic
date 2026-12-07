@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo), M8 (transfers and partial returns) and M9 (pricing extensions) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md), [M8](reports/M8.md) and [M9](reports/M9.md). M7 (performance and upkeep) is in progress, and M10 (users and real time) is next.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders), M6 (hardening and demo), M8 (transfers and partial returns), M9 (pricing extensions) and M10 (users and real time) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md), [M6](reports/M6.md), [M8](reports/M8.md), [M9](reports/M9.md) and [M10](reports/M10.md). M7 (performance and upkeep) is in progress.
 
 ## Overview
 
@@ -903,7 +903,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 
 - A SignalR hub at `/api/hubs/board` tells the users watching a branch's board when the branch's orders, bookings or transfers change. A client joins a branch's board only if it may read that board (`work-at-branch`), and the hub checks again on each join.
 - The changes are collected as they are saved, from the orders, bookings and transfers in the unit of work, with the branches they touch (both ends of a transfer), and sent once the transaction commits. A background job's changes, such as expired holds, are sent the same way. A message carries only the branch id; the board reads itself again.
-- The board's page joins its branch's group and reads the board again on each message, at most once a second. Without a connection it keeps its refresh every minute, and it says whether it is live.
+- The board's page joins its branch's group and reads the board again on each message, at most once a second. It keeps its refresh every minute, live or not, for what changes with time alone, such as a pickup becoming late, and it says whether it is live.
 
 **API**
 

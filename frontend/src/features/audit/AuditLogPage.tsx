@@ -122,9 +122,26 @@ function AuditLog() {
             title: 'User',
             render: (_, entry) => userLink(entry.subjectUserId, entry.subjectName),
           },
-          { key: 'details', title: 'Details', dataIndex: 'details' },
-          { key: 'email', title: 'Email typed', render: (_, entry) => entry.email ?? '' },
-          { key: 'ip', title: 'Address', render: (_, entry) => entry.ipAddress ?? '' },
+          {
+            key: 'details',
+            title: 'Details',
+            // The email and address go under the details, so the five columns fit a 1,400 px window.
+            render: (_, entry) => (
+              <div style={{ maxWidth: 420, whiteSpace: 'normal' }}>
+                {entry.details}
+                {(entry.email || entry.ipAddress) && (
+                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                    {[
+                      entry.email && `Email typed: ${entry.email}`,
+                      entry.ipAddress && `Address: ${entry.ipAddress}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Typography.Text>
+                )}
+              </div>
+            ),
+          },
         ]}
         pagination={{
           current: entries.data?.page ?? filters.page,

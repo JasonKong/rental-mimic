@@ -2,7 +2,7 @@
 
 更新于 2026-12-07 · 英文版：[design.md](design.md)（两版不一致时以英文版为准）
 
-状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M8（调拨与部分归还）和 M9（价格扩展）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M8](reports/M8.zh-CN.md) 和 [M9](reports/M9.zh-CN.md) 的交付报告。M7（性能与维护）正在进行，接下来是 M10（用户与实时）。
+状态：M1（基础设施与分店）、M2（设备目录）、M3（可用性）、M4（客户与定价）、M5（订单）、M6（加固与演示）、M8（调拨与部分归还）、M9（价格扩展）和 M10（用户与实时）已完成，见 [M1](reports/M1.zh-CN.md)、[M2](reports/M2.zh-CN.md)、[M3](reports/M3.zh-CN.md)、[M4](reports/M4.zh-CN.md)、[M5](reports/M5.zh-CN.md)、[M6](reports/M6.zh-CN.md)、[M8](reports/M8.zh-CN.md)、[M9](reports/M9.zh-CN.md) 和 [M10](reports/M10.zh-CN.md) 的交付报告。M7（性能与维护）正在进行。
 
 ## 概述
 
@@ -903,7 +903,7 @@ stateDiagram-v2
 
 - 位于 `/api/hubs/board` 的 SignalR hub 在分店的订单、占用或调拨改变时通知正在看该分店看板的用户。客户端只能加入它有权读取的分店看板（`work-at-branch`），hub 在每次加入时都会再检查。
 - 改动在保存时收集：工作单元中的订单、占用和调拨，以及它们涉及的分店（调拨的两端），在事务提交后发出。后台任务的改动，例如过期的暂留，也以同样方式发出。消息只带分店 id；看板自己重新读取。
-- 看板页面加入其分店的组，每收到一条消息就重新读取看板，最多每秒一次。没有连接时它保持每分钟刷新一次，并显示自己是否实时。
+- 看板页面加入其分店的组，每收到一条消息就重新读取看板，最多每秒一次。无论是否实时，它都保持每分钟刷新一次，用于只随时间变化的内容，比如取货变成逾期；它还显示自己是否实时。
 
 **API**
 
