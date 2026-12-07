@@ -4,7 +4,10 @@ minimumReleaseAge: 10080
 
 # Dependency install scripts stay off unless listed here as true. sharp (Next.js's optional
 # image optimiser) ships prebuilt binaries as optional dependencies; the storefront serves its
-# images unoptimised, since the API already stores them at the size they are shown.
+# images unoptimised, since the API already stores them at the size they are shown. esbuild's
+# script (orval needs esbuild) only checks for its platform binary, which pnpm installs as an
+# optional dependency anyway.
 allowBuilds:
+  esbuild: false
   sharp: false
   unrs-resolver: false

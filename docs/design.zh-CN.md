@@ -960,7 +960,8 @@ stateDiagram-v2
 **前台**
 
 - `storefront/` 里的一个 Next.js 16 应用（App Router、TypeScript、Tailwind CSS v4），有自己的 `package.json`，和后台一样用 Node 24 和 pnpm 12，同样设七天的 `minimumReleaseAge`。
-- 它的服务器代码从 `API_URL`（开发时是 `http://localhost:5180`）调用 API。浏览器只和前台自己的源打交道：前台用 rewrites 把 `/api/public/*`（从 M12 起还有 `/api/shop/*`）转给 API，其他 API 路径一律不转。cookie 不按端口隔离，所以后台的端点绝不能经前台访问到。
+- 它的服务器代码从 `API_URL`（开发时是 `http://localhost:5180`）调用 API。浏览器只和前台自己的源打交道：前台在它的 proxy（`src/proxy.ts`）里把 `/api/public/*`（从 M12 起还有 `/api/shop/*`）转给 API。proxy 在请求到达时读取 `API_URL`，所以同一个镜像在哪里都能运行；`next.config.ts` 里的 rewrites 会在构建时把地址固定下来。其他 API 路径一律不转。cookie 不按端口隔离，所以后台的端点绝不能经前台访问到。
+- 前台的服务器调用 API 时带一个共享令牌（`X-Storefront-Token`；前台里是 `API_TOKEN`，API 里是 `Storefront:ApiToken`）。它替访客转发的请求还会写明访客（`X-Storefront-Visitor`）：`X-Forwarded-For` 里的最后一个地址，这个头缺失时 Next.js 会用连接的地址补上。没有令牌时，API 不理会这个头。
 - 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行。
 - 它的客户端由 orval 从同一个 `openapi/rental-mimic.json` 生成到 `storefront/src/api/`，只包含 `Public` 标签（从 M12 起还有 `Shop`），从不手改。
 
@@ -987,7 +988,7 @@ stateDiagram-v2
 
 **公开 API**
 
-- `/api/public` 下的端点不用登录就回答，只有 GET，标签为 `Public`。一个客户端地址每分钟最多 120 次请求（`RateLimiting:Public`）；超过就得到 429 `TOO_MANY_REQUESTS` 和 `Retry-After`，和登录一样。
+- `/api/public` 下的端点不用登录就回答，只有 GET，标签为 `Public`。一个客户端地址每分钟最多 120 次请求（`RateLimiting:Public`）；超过就得到 429 `TOO_MANY_REQUESTS` 和 `Retry-After`，和登录一样。带前台令牌的请求算在它写明的访客头上；没有写明访客的是前台自己的读取，不计数，因为前台从一个地址服务所有访客，并且会缓存读到的内容。前台前面没有代理时，访客可以自己发送 `X-Forwarded-For` 并写上任意地址，所以那时限流只能让访客慢下来，挡不住；部署时会在前面放一个设置这个头的代理（M14）。
 - 响应是专用类型，只带访客可以看的内容：没有资产标签、序列号、库存数量、周转时间、审计字段或行版本。
 - 只出现上架的产品和启用的分店。一个分类在它（直接或经子分类）有上架产品时才出现。
 - `GET /api/public/categories`：分类树，顶级分类及其子分类，按后台的顺序，带 slug 和上架产品数。

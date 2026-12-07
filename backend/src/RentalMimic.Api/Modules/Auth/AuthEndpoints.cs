@@ -69,7 +69,7 @@ public static class AuthEndpoints
             .WithName("Login")
             .AllowAnonymous()
             .WithValidation<LoginRequest>()
-            .RequireRateLimiting(SignInRateLimit.Policy)
+            .RequireRateLimiting(RateLimits.SignIn)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -77,7 +77,7 @@ public static class AuthEndpoints
             .WithName("LoginTwoFactor")
             .AllowAnonymous()
             .WithValidation<TwoFactorLoginRequest>()
-            .RequireRateLimiting(SignInRateLimit.Policy)
+            .RequireRateLimiting(RateLimits.SignIn)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -91,7 +91,7 @@ public static class AuthEndpoints
         auth.MapPut("/password", ChangePasswordAsync)
             .WithName("ChangePassword")
             .WithValidation<ChangePasswordRequest>()
-            .RequireRateLimiting(SignInRateLimit.Policy)
+            .RequireRateLimiting(RateLimits.SignIn)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

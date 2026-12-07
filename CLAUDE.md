@@ -29,17 +29,18 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | `frontend/` | `pnpm generate:api` | Regenerate `src/api/` from `openapi/rental-mimic.json`; build the backend first |
 | `frontend/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The frontend checks |
 | `storefront/` | `pnpm install`, then `pnpm dev` | The public website (M11) on `http://localhost:5190`; its server reads the API at `API_URL` (default `http://localhost:5180`) |
+| `storefront/` | `pnpm generate:api` | Regenerate `src/api/` (the `Public` endpoints only) from `openapi/rental-mimic.json`; build the backend first |
 | `storefront/` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The storefront's checks |
 | repo root | `scripts/e2e.sh` | Playwright tests against the app image, on a new `RentalMimicE2E` database with the clock at 2 March 2027; needs `pnpm exec playwright install chromium` once, and Node 24 (`fnm exec --using=v24.14.0 scripts/e2e.sh`) |
 
-CI runs the backend build and tests and every frontend check, builds and starts the app image, runs the Playwright tests, and fails if `openapi/rental-mimic.json` or `frontend/src/api/` is not current. Run the same before pushing; after an API change, commit both.
+CI runs the backend build and tests and every frontend and storefront check, builds and starts the app image, runs the Playwright tests, and fails if `openapi/rental-mimic.json`, `frontend/src/api/` or `storefront/src/api/` is not current. Run the same before pushing; after an API change, commit all three.
 
 ## Layout and rules
 
 - Backend modules live in `backend/src/RentalMimic.Api/Modules/<Module>/`. Follow the dependency arrows and module rules in the Architecture section of the design.
 - Pure logic (`BookingOverlap`, `PriceCalculator`, `OrderStateMachine`) takes no `DbContext`, no `HttpContext` and no clock. Time comes from `TimeProvider`; tests use `FakeTimeProvider`, never real waits.
 - Money is `decimal`, never `float` or `double`, and is never calculated in the frontend.
-- `frontend/src/api/` and `openapi/rental-mimic.json` are generated. Regenerate them; do not edit them by hand.
+- `frontend/src/api/`, `storefront/src/api/` and `openapi/rental-mimic.json` are generated. Regenerate them; do not edit them by hand.
 - Every endpoint checks authorization against the resource's branch, and has tests for its authorization failures.
 
 ## Language

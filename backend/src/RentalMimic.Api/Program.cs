@@ -10,6 +10,7 @@ using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.LiveBoard;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Shop;
 using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using Scalar.AspNetCore;
@@ -32,6 +33,7 @@ builder.Services.AddPricingModule();
 builder.Services.AddOrdersModule();
 builder.Services.AddTransfersModule();
 builder.Services.AddLiveBoardModule();
+builder.Services.AddShopModule();
 
 var app = builder.Build();
 
@@ -60,6 +62,7 @@ api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
 api.MapTransfersModule();
+api.MapShopModule();
 app.MapLiveBoardModule();
 app.MapSpaFallback();
 

@@ -144,6 +144,16 @@ jobs:
       # Every advisory is listed; moderate and above fail the job, low ones go in the milestone report.
       - name: Audit the npm packages
         run: pnpm audit --audit-level moderate
+      # The same check as the back office's: the public client must match the OpenAPI document.
+      - name: Check the generated API client is current
+        run: |
+          pnpm generate:api
+          if [ -n "$(git status --porcelain -- src/api)" ]; then
+            git status --short -- src/api
+            git --no-pager diff -- src/api
+            echo "::error::storefront/src/api is out of date. Run pnpm generate:api and commit the result."
+            exit 1
+          fi
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
