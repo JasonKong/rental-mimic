@@ -972,8 +972,8 @@ stateDiagram-v2
 | `/equipment/[category]` | 一个分类里上架的产品，分页；顶级分类还列出子分类；`?q=` 搜索 | 缓存；搜索每次都重新读取 |
 | `/equipment/[category]/[product]` | 一个产品：图片、描述、规格 | 缓存 |
 | `/branches`、`/branches/[branch]` | 分店列表；一个分店的地址、电话、营业时间和未来八周的闭店日 | 缓存 |
-| `/privacy`、`/terms` | 简短的虚构页面 | 无：预渲染 |
-| `/sitemap.xml`、`/robots.txt` | 来自公开 API | 缓存 |
+| `/privacy`、`/terms` | 简短的虚构页面 | 无 |
+| `/sitemap.xml`、`/robots.txt` | 所有值得被找到的页面；爬虫可以读什么 | 缓存 |
 
 - 产品的 URL 用它所在子分类的 slug。在别的分类下请求一个产品，会重定向（308）到它自己的 URL。
 - 时间和日期都按分店的，和其他地方一样。
@@ -982,7 +982,7 @@ stateDiagram-v2
 
 - 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products` 或 `branches`。搜索每次都重新读取。缓存的读取一小时后也会过期，用来兜住没送到的通知。
 - 标签故意分得粗。产品的改动可能把它移到另一个分类，或改变分类的数量，所以本来就要丢掉分类的读取；每个产品或分店一个标签的话，slug 改变时还得同时给出旧的和新的；而丢掉一个标签在下次有人访问页面之前不花任何代价。
-- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
+- 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；而且每个页面都在被请求时读取站点自己的地址（见下文），所以最终没有任何页面是预渲染的；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
 - 后台改了分类、产品或其图片、区域、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，请求体为 `{"tags": [...]}`，以共享密钥作 bearer token（API 里是 `Storefront:RevalidateSecret`，前台里是 `REVALIDATE_SECRET`，至少 32 个字符）。前台以恒定时间比较密钥，密钥错误或缺失时回答 401 `UNAUTHENTICATED`，有它不用的标签时回答 400 `VALIDATION_FAILED`，否则立即让每个标签过期。API 启动时检查 `Storefront:RevalidateUrl` 和密钥长度，不合格就不启动。
 - 通知经过一个 outbox。Shop 模块里的一个保存拦截器在改动的同一事务里加入 `StorefrontNotices` 行，所以失败的改动什么也不发。一个后台服务每两秒发送到期的行，前台回答 2xx 就删除，其余的稍后重试：5 秒后，然后加倍，最多到 5 分钟，最多 20 次。
 - 没有前台时（`Storefront:RevalidateUrl` 为空，测试和默认的开发环境都是这样）什么也不记录。绕过变更跟踪器保存的改动（`ExecuteUpdate`）不会记录；目录和分店的写入都不这样做。
@@ -1015,9 +1015,11 @@ stateDiagram-v2
 
 **搜索引擎与无障碍**
 
-- 每个页面都有 `generateMetadata` 给出的标题、描述和 canonical URL，以及 Open Graph 标签。产品页有不带价格的 `Product` JSON-LD；价格在 M13 才有。
-- sitemap 列出首页、分类、上架产品和分店；robots.txt 允许收录它们并给出 sitemap 地址。
-- 页面以 WCAG 2.2 AA 为目标：landmark、只有一个 `h1`、替代文字、可见的焦点、足够的对比度。端到端测试用 axe 检查每个页面。
+- 前台自己的地址是 `SITE_URL`（未设置时为 `http://localhost:5190`），在页面被请求时读取，这样同一个镜像可以在任何地方运行。canonical URL、Open Graph、JSON-LD、sitemap 和 robots.txt 都基于它构建；从不基于请求的 `Host`，因为访客可以随意设置它。
+- 每个页面都有来自其元数据的标题、描述和 canonical URL，以及 Open Graph 标签；产品页的 Open Graph 图片是它的主图。分类的每一页的 canonical 都指向自己（`?page=2`）；搜索结果是 `noindex, follow`，canonical 指向分类本身。
+- 产品页有 `Product` JSON-LD：名称、描述、地址、图片、分类，以及作为 `additionalProperty` 的规格，不带价格或报价；价格在 M13 才有。其中每个 `<` 都被转义，所以数据里的任何文字都无法提前结束脚本。
+- sitemap 列出首页、设备页及其分类、上架产品（每次读一百个，最多 45,000 个）、分店和两个简短页面，不带日期：公开 API 不告诉什么时候改过。robots.txt 允许页面和 `/api/public/images/`，禁止 `/api/` 的其余部分和 `/hooks/`，并给出 sitemap 地址。
+- 页面以 WCAG 2.2 AA 为目标：landmark、跳转链接、只有一个 `h1`、替代文字、足够的对比度，以及用最深的绿色画的可见焦点框，它与所在的白色和浅绿色背景之间有 3:1 的对比度。端到端测试用 axe 检查每个页面。
 
 **安全头**
 

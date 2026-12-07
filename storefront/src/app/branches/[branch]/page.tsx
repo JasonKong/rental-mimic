@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { getBranch } from '@/lib/branches';
 import { formatDate, formatTime, telHref, weekDays } from '@/lib/format';
+import { pageMetadata } from '@/lib/site';
 
 interface BranchPageProps {
   params: Promise<{ branch: string }>;
@@ -14,10 +15,11 @@ export async function generateMetadata({ params }: BranchPageProps): Promise<Met
     return { title: 'Branch not found' };
   }
 
-  return {
+  return pageMetadata({
     title: `${branch.name} branch`,
     description: `Opening hours, closures, address and phone number of Mimic Hire ${branch.name}, ${branch.city}.`,
-  };
+    path: `/branches/${branch.slug}`,
+  });
 }
 
 /** One branch: where it is, its hours on its own clock, and the days it is closed soon. */

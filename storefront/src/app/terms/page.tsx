@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Terms',
   description: 'The terms of use of the Mimic Hire website, a made-up company.',
-};
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

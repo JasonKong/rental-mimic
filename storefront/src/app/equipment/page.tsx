@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { getCategories } from '@/lib/catalogue';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Equipment',
   description:
     'Everything Mimic Hire, a made-up hire company, lists for hire, by category: earthmoving, access, power and more.',
-};
+  path: '/equipment',
+});
 
 export default async function EquipmentPage() {
   const categories = await getCategories();
