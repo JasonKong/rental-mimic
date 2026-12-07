@@ -24,5 +24,10 @@ export interface ShopOrderResponse {
   taxRate: number;
   tax: Money;
   total: Money;
+  canCancel: boolean;
+  /** @nullable */
+  cancelUntil: string | null;
+  /** @nullable */
+  cancelReason: string | null;
   version: string;
 }

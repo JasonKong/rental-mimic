@@ -51,6 +51,12 @@ internal interface IOrderBooking
 
     /// <summary>The order's unit tags, in tag order, for its events.</summary>
     Task<IReadOnlyList<string>> TagsAsync(Order order, CancellationToken ct);
+
+    /// <summary>
+    /// Cancels a quote or a reserved order inside the caller's transaction: releases its units'
+    /// bookings and writes the <c>Cancelled</c> event with the reason, if any.
+    /// </summary>
+    Task CancelAsync(Order order, string? reason, DateTimeOffset now, CancellationToken ct);
 }
 
 internal sealed class OrderBooking(
@@ -137,6 +143,15 @@ internal sealed class OrderBooking(
     {
         var ids = order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetId).ToList();
         return await db.Assets().Where(a => ids.Contains(a.Id)).OrderBy(a => a.AssetTag).Select(a => a.AssetTag).ToListAsync(ct);
+    }
+
+    public async Task CancelAsync(Order order, string? reason, DateTimeOffset now, CancellationToken ct)
+    {
+        await availability.ReleaseBookingsAsync([.. order.Lines.SelectMany(l => l.Assets).Select(a => a.BookingId)], ct);
+        var from = order.Status;
+        order.Status = OrderStatus.Cancelled;
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.Cancelled, from, OrderStatus.Cancelled, now, currentUser, new(Reason: OrderEndpoints.NotesOf(reason))));
     }
 
     /// <summary>
