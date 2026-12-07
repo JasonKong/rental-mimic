@@ -97,8 +97,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:RentalMimic", ConnectionStringFor(AppDatabase));
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
-        // Every test signs in from the same address; SecurityTests checks the limit with its own host.
+        // Every test comes from the same address; SecurityTests and PublicAccessTests check the limits with hosts of their own.
         builder.UseSetting("RateLimiting:SignIn:PermitLimit", "1000000");
+        builder.UseSetting("RateLimiting:Public:PermitLimit", "1000000");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(_clock);
