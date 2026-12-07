@@ -22,6 +22,20 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
 
+  # The storefront (M11): its own package.json and lockfile, with the same seven-day minimumReleaseAge.
+  - package-ecosystem: npm
+    directory: /storefront
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Pacific/Auckland
+    cooldown:
+      default-days: 7
+    groups:
+      storefront:
+        update-types: [minor, patch]
+
   - package-ecosystem: nuget
     directory: /backend
     schedule:
