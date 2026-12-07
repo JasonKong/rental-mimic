@@ -67,7 +67,10 @@ public static class AuthSetup
 
         services.AddSingleton<IAuthorizationHandler, BranchScopeHandler>();
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            // An endpoint that names no policy is for staff (M12): the staff cookie, and one of the
+            // staff roles, which a customer login never has.
+            .SetFallbackPolicy(StaffPolicy())
+            .SetDefaultPolicy(StaffPolicy())
             .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(UserRole.Admin)))
             .AddPolicy(Policies.ManageBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageBranch)))
             .AddPolicy(Policies.ManageRegion, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageRegion)))
@@ -75,6 +78,12 @@ public static class AuthSetup
 
         return services;
     }
+
+    private static AuthorizationPolicy StaffPolicy() =>
+        new AuthorizationPolicyBuilder(IdentityConstants.ApplicationScheme)
+            .RequireAuthenticatedUser()
+            .RequireRole(nameof(UserRole.Admin), nameof(UserRole.RegionManager), nameof(UserRole.Staff))
+            .Build();
 
     private static Task SetStatus(HttpResponse response, int status)
     {

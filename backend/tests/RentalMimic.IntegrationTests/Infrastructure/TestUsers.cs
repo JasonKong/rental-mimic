@@ -35,6 +35,27 @@ public static class TestUsers
         return user;
     }
 
+    /// <summary>
+    /// A customer's storefront login (M12) with no role, branch or region. With a
+    /// <paramref name="customerId"/> its email counts as confirmed, the way confirming binds it.
+    /// </summary>
+    public static async Task<AppUser> CreateCustomerLoginAsync(this ApiFactory api, string email, int? customerId = null)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser
+        {
+            Kind = UserKind.Customer,
+            UserName = email,
+            Email = email,
+            EmailConfirmed = customerId is not null,
+            DisplayName = email.Split('@')[0],
+            CustomerId = customerId,
+        };
+        Check(await users.CreateAsync(user, Password));
+        return user;
+    }
+
     private static void Check(IdentityResult result) =>
         Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
 }

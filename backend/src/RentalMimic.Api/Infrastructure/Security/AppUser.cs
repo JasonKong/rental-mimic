@@ -3,11 +3,18 @@ using Microsoft.AspNetCore.Identity;
 namespace RentalMimic.Api.Infrastructure.Security;
 
 /// <summary>
-/// A staff user. Each user has exactly one role; staff have a home branch, region managers a
-/// region. Both are copied into the sign-in cookie as claims (see <see cref="AppClaims"/>).
+/// A user of either kind (M12). A staff user has exactly one role; staff have a home branch,
+/// region managers a region, and both are copied into the sign-in cookie as claims (see
+/// <see cref="AppClaims"/>). A customer login signs in to the storefront only: it has no role,
+/// branch or region, and once its email is confirmed it belongs to one account customer.
 /// </summary>
 public sealed class AppUser : IdentityUser<int>
 {
+    public UserKind Kind { get; set; } = UserKind.Staff;
+
+    /// <summary>A customer login's customer, set once its email is confirmed; always null for staff.</summary>
+    public int? CustomerId { get; set; }
+
     public string DisplayName { get; set; } = string.Empty;
 
     public int? HomeBranchId { get; set; }
@@ -16,6 +23,13 @@ public sealed class AppUser : IdentityUser<int>
 
     /// <summary>A disabled user cannot sign in, and their sessions stop at their next request (M10).</summary>
     public bool IsActive { get; set; } = true;
+}
+
+/// <summary>Who a user is: one of the staff, or a customer signing in to the storefront (M12).</summary>
+public enum UserKind
+{
+    Staff,
+    Customer,
 }
 
 public enum UserRole

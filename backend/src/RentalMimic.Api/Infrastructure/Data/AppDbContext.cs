@@ -22,6 +22,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             user.ToTable("Users");
             user.Property(u => u.DisplayName).HasMaxLength(100);
             user.Property(u => u.IsActive).HasDefaultValue(true);
+            user.Property(u => u.Kind).HasConversion<string>().HasMaxLength(10).IsUnicode(false)
+                .HasDefaultValue(UserKind.Staff);
         });
         builder.Entity<IdentityRole<int>>().ToTable("Roles");
         builder.Entity<IdentityUserRole<int>>().ToTable("UserRoles");

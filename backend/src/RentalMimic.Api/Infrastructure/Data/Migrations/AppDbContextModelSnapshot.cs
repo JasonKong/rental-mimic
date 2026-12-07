@@ -220,6 +220,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -239,6 +242,14 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .HasDefaultValue("Staff");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -278,6 +289,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasFilter("[CustomerId] IS NOT NULL");
+
                     b.HasIndex("HomeBranchId");
 
                     b.HasIndex("NormalizedEmail")
@@ -290,7 +305,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.HasIndex("RegionId");
 
-                    b.ToTable("Users", (string)null);
+                    b.ToTable("Users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_CustomerLogin", "[Kind] = 'Customer' OR [CustomerId] IS NULL");
+                        });
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Auth.AuditEntry", b =>
@@ -1650,6 +1668,11 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("RentalMimic.Api.Infrastructure.Security.AppUser", b =>
                 {
+                    b.HasOne("RentalMimic.Api.Modules.Customers.Customer", null)
+                        .WithOne()
+                        .HasForeignKey("RentalMimic.Api.Infrastructure.Security.AppUser", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RentalMimic.Api.Modules.Branches.Branch", null)
                         .WithMany()
                         .HasForeignKey("HomeBranchId")
