@@ -7865,6 +7865,96 @@
         }
       }
     },
+    "/api/public/availability": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "GetPublicAvailability",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "query",
+            "description": "The branch's slug.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "The product's slug.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "description": "How many units, 1 to 20.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The pickup, in the branch's local time without an offset, such as 2027-03-01T08:00.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The return, in the branch's local time without an offset.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAvailability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/auth/register": {
       "post": {
         "tags": [
@@ -11927,6 +12017,58 @@
           }
         }
       },
+      "PublicAvailability": {
+        "required": [
+          "branch",
+          "product",
+          "quantity",
+          "from",
+          "to",
+          "band",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "band": {
+            "$ref": "#/components/schemas/PublicAvailabilityBand"
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicPrice"
+              }
+            ]
+          }
+        }
+      },
+      "PublicAvailabilityBand": {
+        "enum": [
+          "Available",
+          "Few",
+          "None"
+        ]
+      },
       "PublicBranch": {
         "required": [
           "slug",
@@ -12112,6 +12254,43 @@
           "closesAt": {
             "type": "string",
             "format": "time"
+          }
+        }
+      },
+      "PublicPrice": {
+        "required": [
+          "currency",
+          "isHalfDay",
+          "chargeableDays",
+          "subtotal",
+          "taxRate",
+          "tax",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "isHalfDay": {
+            "type": "boolean"
+          },
+          "chargeableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "taxRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },

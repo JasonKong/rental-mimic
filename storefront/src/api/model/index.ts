@@ -8,12 +8,17 @@
 
 export * from './changeShopPasswordRequest';
 export * from './closeShopAccountRequest';
+export * from './currency';
 export * from './dayOfWeek';
+export * from './getPublicAvailabilityParams';
 export * from './httpValidationProblemDetails';
 export * from './httpValidationProblemDetailsErrors';
 export * from './listPublicProductsParams';
+export * from './money';
 export * from './pagedResultOfPublicProductSummary';
 export * from './problemDetails';
+export * from './publicAvailability';
+export * from './publicAvailabilityBand';
 export * from './publicBranch';
 export * from './publicBranchSummary';
 export * from './publicCategory';
@@ -21,6 +26,7 @@ export * from './publicCategoryLink';
 export * from './publicClosure';
 export * from './publicImage';
 export * from './publicOpeningHours';
+export * from './publicPrice';
 export * from './publicProduct';
 export * from './publicProductSummary';
 export * from './publicSpec';
