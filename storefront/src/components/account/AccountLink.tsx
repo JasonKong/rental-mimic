@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 import { getShopMe } from '@/api/endpoints';
 
 /**
- * "Sign in", or the signed-in customer's name, in the header. It asks the API from the browser
- * after the page has loaded, and again on each page, so the pages themselves, which are cached,
- * stay the same for every visitor.
+ * "Sign in", or the signed-in customer's cart (M13) and name, in the header. It asks the API from
+ * the browser after the page has loaded, and again on each page, so the pages themselves, which
+ * are cached, stay the same for every visitor.
  */
 export function AccountLink() {
   const pathname = usePathname();
@@ -33,12 +33,17 @@ export function AccountLink() {
       Sign in
     </Link>
   ) : (
-    <Link
-      href="/account"
-      aria-label={`Your account: ${name}`}
-      className="text-brand-900 hover:text-brand-600"
-    >
-      {name}
-    </Link>
+    <span className="flex gap-6">
+      <Link href="/cart" className="text-brand-900 hover:text-brand-600">
+        Cart
+      </Link>
+      <Link
+        href="/account"
+        aria-label={`Your account: ${name}`}
+        className="text-brand-900 hover:text-brand-600"
+      >
+        {name}
+      </Link>
+    </span>
   );
 }
