@@ -22,4 +22,10 @@ export const AuditKind = {
   SignedIn: 'SignedIn',
   SignInFailed: 'SignInFailed',
   SignedOut: 'SignedOut',
+  CustomerRegistered: 'CustomerRegistered',
+  CustomerEmailConfirmed: 'CustomerEmailConfirmed',
+  CustomerPasswordReset: 'CustomerPasswordReset',
+  CustomerClosed: 'CustomerClosed',
+  CustomerLocked: 'CustomerLocked',
+  CustomerUnlocked: 'CustomerUnlocked',
 } as const;

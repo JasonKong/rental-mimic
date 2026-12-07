@@ -26,11 +26,16 @@ public static class AuthSetup
                 options.Password.RequireNonAlphanumeric = false;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                // The links in the account emails (M12), each with its own life.
+                options.Tokens.EmailConfirmationTokenProvider = ConfirmEmailTokenProvider.Name;
+                options.Tokens.PasswordResetTokenProvider = ResetPasswordTokenProvider.Name;
             })
             .AddRoles<IdentityRole<int>>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddSignInManager<AppSignInManager>()
             .AddTokenProvider<AuthenticatorTokenProvider<AppUser>>(TokenOptions.DefaultAuthenticatorProvider)
+            .AddTokenProvider<ConfirmEmailTokenProvider>(ConfirmEmailTokenProvider.Name)
+            .AddTokenProvider<ResetPasswordTokenProvider>(ResetPasswordTokenProvider.Name)
             .AddClaimsPrincipalFactory<AppUserClaimsFactory>();
 
         // The keys that sign the cookies and the emails' links live in the database (M12), so a

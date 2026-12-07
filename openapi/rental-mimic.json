@@ -7727,6 +7727,49 @@
         }
       }
     },
+    "/api/shop/auth/register": {
+      "post": {
+        "tags": [
+          "Shop"
+        ],
+        "operationId": "ShopRegister",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShopRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/auth/login": {
       "post": {
         "tags": [
@@ -8115,7 +8158,13 @@
           "RecoveryCodesRenewed",
           "SignedIn",
           "SignInFailed",
-          "SignedOut"
+          "SignedOut",
+          "CustomerRegistered",
+          "CustomerEmailConfirmed",
+          "CustomerPasswordReset",
+          "CustomerClosed",
+          "CustomerLocked",
+          "CustomerUnlocked"
         ]
       },
       "AuthenticatorKeyResponse": {
@@ -12033,6 +12082,32 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ShopRegisterRequest": {
+        "required": [
+          "name",
+          "email",
+          "phone",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": "string"
           }
         }
       },
