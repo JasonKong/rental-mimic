@@ -52,6 +52,8 @@ The company, branches, products, customers and prices are all made up. Nothing c
 | Branch board | A branch's view of today's pickups, returns due, overdue returns and conflicts |
 | Transfer | A move of assets from one branch to another, booked from its dispatch until they are received |
 | Customer login | A customer's own sign-in to the storefront (M12): an email and a password, bound to an account customer once the email is confirmed; it reaches nothing of the back office |
+| Cart | A customer login's choice of a branch, a period and products before ordering (M13); each line holds its units for 15 minutes |
+| Online order | An order a customer placed on the storefront (M13), with `Source = Online`; staff handle it as any other |
 
 ## Architecture
 
@@ -78,13 +80,16 @@ flowchart LR
       SH[Shop] --> CAT
       SH --> BR
       SH --> CU
+      SH --> OR
+      SH --> AV
+      SH --> PR
     end
     HOST --> DB[(SQL Server)]
 ```
 
 The Auth module holds sign-in, the users, two-factor sign-in and the audit log (M10). The live board's hub sits outside the modules: it only passes on which branches' boards changed (M10).
 
-The storefront (M11) is a second web app, for the public: Next.js renders its pages on the server from the API's public endpoints, which the Shop module holds. The API also tells the storefront when cached pages are out of date. From M12 the Shop module also holds the customers' own sign-in and account (`/api/shop`), with a cookie of its own that no staff endpoint accepts.
+The storefront (M11) is a second web app, for the public: Next.js renders its pages on the server from the API's public endpoints, which the Shop module holds. The API also tells the storefront when cached pages are out of date. From M12 the Shop module also holds the customers' own sign-in and account (`/api/shop`), with a cookie of its own that no staff endpoint accepts. From M13 it holds the cart and the customer's orders as well, and places an order through the Orders module's `IOrderBooking`, as the staff endpoints do.
 
 In development, Vite serves the SPA and proxies `/api` to the API, so the browser sees one origin. In the M6 container, the API serves the built SPA itself. Either way there is no CORS, and the auth cookie stays first-party.
 
@@ -1021,7 +1026,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 - The storefront's own address is `SITE_URL` (`http://localhost:5190` when it is not set), read when a page is asked for so that one image runs anywhere. Canonical URLs, Open Graph, the JSON-LD, the sitemap and robots.txt are built on it; never on the request's `Host`, which a visitor can set.
 - Every page has a title, a description and a canonical URL from its metadata, and Open Graph tags; a product page's Open Graph image is its main picture. Each page of a category is canonical to itself (`?page=2`); a search's results are `noindex, follow` and canonical to the category.
-- A product page has `Product` JSON-LD: its name, description, address, pictures, category and specifications as `additionalProperty`, without a price or an offer; prices come with M13. Every `<` in it is escaped, so no text in the data can close the script.
+- A product page has `Product` JSON-LD: its name, description, address, pictures, category and specifications as `additionalProperty`, without a price or an offer: a price depends on the branch and the period (M13). Every `<` in it is escaped, so no text in the data can close the script.
 - The sitemap lists the home page, the equipment and its categories, the active products (read a hundred at a time, at most 45,000), the branches and the two short pages, without dates: the public API does not say when something changed. robots.txt allows the pages and `/api/public/images/`, disallows the rest of `/api/` and `/hooks/`, and names the sitemap.
 - The pages aim at WCAG 2.2 AA: landmarks, a skip link, one `h1`, alt text, enough contrast, and a visible focus ring in the darkest green, which has 3:1 against the white and pale green it sits on. The end-to-end tests check each page with axe.
 
@@ -1143,6 +1148,115 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Exit criteria**: the separation matrix covers every endpoint and passes; no answer tells whether an email has an account; every email in the end-to-end tests arrives in Mailpit; CI is green.
 
+## M13 Online booking
+
+**Goal**: let a customer with a confirmed email choose a branch and a period on the storefront, put equipment in a cart, and place an order that is reserved at once; see their orders and cancel one online while it is early enough. Staff handle online orders with the screens they already use. The customer pays at the branch: no money changes hands online in M13.
+
+**Data**
+
+| Table | Change |
+| --- | --- |
+| Carts | Id, UserId (the customer login, unique), BranchId, PickupAt, ReturnAt (branch-local, as an order's), RowVersion, the audit columns |
+| CartLines | Id, CartId, ProductId (unique within the cart), Quantity, HoldGroupId (the line's live or last hold) |
+| Orders | Source (`BackOffice` or `Online`, default `BackOffice`): where the order was placed. Existing orders are `BackOffice` |
+
+- A cart is a set of holds (M3). It has one branch and one period, as an order does, and each line holds its units with a hold group of its own, placed by the customer's login. A hold lasts 15 minutes, as a staff hold does.
+- A cart holds at most 20 units over all its lines, and a login has one cart. A cart is deleted when its order is placed, and when it has had no line for a day.
+- An online order is an order like any other, with `Source = Online`. Its events name the customer's login as the one who acted; the back office shows that as "Online customer". Picking up, returning and closing it are the staff's usual actions.
+
+**How an order is placed**
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant S as Storefront
+    participant A as API
+    participant E as Mailpit
+    actor T as Staff
+    C->>S: Product page: branch, period, quantity
+    S->>A: GET /api/public/availability
+    A-->>S: Availability band and list price
+    C->>S: Add to cart
+    S->>A: POST /api/shop/cart/lines
+    A-->>S: The cart, with the line held for 15 minutes
+    C->>S: Place the order
+    S->>A: POST /api/shop/orders (If-Match, Idempotency-Key, expectedTotal)
+    Note over A: One transaction: price again, create the order,<br/>convert the holds, allocate, reserve, queue the email, delete the cart
+    A-->>S: 201 and the order, or 409 NOT_AVAILABLE or PRICE_CHANGED
+    A--)E: Order confirmation
+    T->>A: Order list, filtered to online orders; check out as usual
+```
+
+**Availability and prices for the public**
+
+- `GET /api/public/availability?branch&product&quantity&from&to` takes the branch's and the product's slugs, 1 to 20 units, and a branch-local period. It answers with a band, not a count: `Available`, `Few` or `None`, from a pure rule (`AvailabilityBand`): `None` when fewer units than asked are free, `Few` when fewer than two more are free, `Available` otherwise. Counts stay internal.
+- The same answer carries the list price of the units for the period: the branch's list (M4, M9) without any customer's discount or own list, with the chargeable days, the tax and the total, in the branch's currency.
+- The period follows the rules of an order: it starts no earlier than now, at most 365 days ahead, within the branch's opening hours at both ends (M3). A period that breaks them is a field error.
+- The endpoint is anonymous, falls under the public rate limit (M11), and answers `Cache-Control: no-store`. The storefront reads it from the browser, so the cached product page stays the same for every visitor.
+
+**The cart**
+
+All under `/api/shop/cart`, for a signed-in customer login whose email is confirmed and whose customer is active; any other gets 403. Every answer is the whole cart, its version as `ETag`, and `Cache-Control: no-store`.
+
+- `GET` answers with the branch, the period, and each line's product, quantity, whether its hold is live and until when, and the customer's price: the customer's discount and own price list (M9), with the totals. A login without a cart gets an empty one.
+- `PUT` sets the branch and the period, with `If-Match`. Every line is held again for the new branch and period in one transaction: the old holds are released and new ones placed. If any line cannot be held, nothing changes, and the answer is 409 `NOT_AVAILABLE` naming the product.
+- `POST /lines` adds a product and a quantity, or adds to its line; the branch and the period come with the first line. The line is held at once; too few units free is 409 `NOT_AVAILABLE`, and the cart stays as it was.
+- `PUT /lines/{product}` changes a line's quantity and holds it again; `DELETE /lines/{product}` removes the line and releases its hold.
+- `POST /hold` holds again every line whose hold has run out. A line that cannot be held is reported and keeps its quantity, so the customer can change the period or remove it.
+- Cart changes count towards a rate limit of their own, 30 a minute per login, since each one locks units.
+
+**Placing an order**
+
+`POST /api/shop/orders` with `If-Match` (the cart's version), `Idempotency-Key`, and `expectedTotal`: the total the customer saw. In one transaction:
+
+1. The cart is read and checked against its version.
+2. It is priced for the customer, as staff would price it now. If the total differs from `expectedTotal`, the answer is 409 `PRICE_CHANGED` with the new total, and nothing changes.
+3. The order is created with `Source = Online` and confirmed at once: the customer never sees a quote.
+4. The cart's live holds are converted, as a staff confirmation converts the holds its user placed (M5), and every line is allocated. If a line cannot have its units, the answer is 409 `NOT_AVAILABLE` naming the product, and nothing changes.
+5. The order is `Reserved`, with the events `Created` and `Confirmed`.
+6. A confirmation email is queued (M12), with the number, the branch and its address, the times, the lines and the total, to be paid at the branch.
+7. The cart is deleted.
+
+The answer is 201 with the order. A repeated request with the same key answers the same, so a lost answer never makes a second order.
+
+The core of creating and confirming an order moves from the staff endpoints into the Orders module's `IOrderBooking`, which both the staff endpoints and the shop call. The staff endpoints keep their checks of branch scope and their answers; their tests do not change.
+
+**My orders**
+
+- `GET /api/shop/orders`: the customer's orders, newest pickup first, except quotes, which are the staff's drafts. `GET /api/shop/orders/{number}`: one of them, with its status, branch, times, lines and totals. Another customer's order, or a quote, is 404.
+- `POST /api/shop/orders/{number}/cancel` with `If-Match` cancels a reserved online order until 24 hours before its pickup, a rule of this made-up company (`OnlineCancelRule`, a pure function of the status, the source, the pickup instant and now). Later, or for an order staff placed, the answer is 409 `INVALID_TRANSITION` saying to call the branch. The order's response says whether it can be cancelled and until when. A cancellation releases the bookings, writes the `Cancelled` event and queues an email.
+
+**Storefront**
+
+- A booking panel on the product page, a client component: the branch, the pickup and the return, with each branch's opening hours, and the quantity; it shows the band and the list price for them. "Add to cart" sends a signed-out visitor to sign in and back. When the cart already has a branch and a period, the panel uses them; changing them changes the whole cart, after a confirmation.
+- `/cart`: the lines with the customer's prices, each hold's time left, changing a quantity, removing a line, and holding expired lines again. The order is placed from a review that shows the customer's total; a `PRICE_CHANGED` answer shows the new total to accept.
+- `/account/orders` and `/account/orders/{number}`: the orders, and one order with its cancel button and the rule, or the reason it cannot be cancelled.
+- The product page itself stays the same for every visitor and is still cached; its JSON-LD keeps no price, since a price depends on the branch and the period.
+- These pages are `noindex` and rendered for each visitor, like the account pages. The whole flow works with the keyboard, and axe finds no serious problem on them.
+
+**Back office**
+
+- The order list shows each order's source and filters by it; an order's page shows it.
+- An event by a customer login shows as "Online customer" with the login's name.
+- The branch board marks online orders.
+
+**API**
+
+- `GET /api/public/availability`, tagged `Public`. `/api/shop/cart*` and `/api/shop/orders*`, tagged `Shop`, behind `shop-customer`.
+- `GET /api/orders` gains `source` as a filter and in each order; `GET /api/orders/{id}` gains `source`.
+
+**Tests**
+
+- Unit: `AvailabilityBand`, `OnlineCancelRule` at its edges and across a daylight saving change.
+- Integration: the band and the list price; the cart's holds, its 20-unit limit, a change of branch or period that cannot be held changing nothing, another customer's holds untouched; placing an order, `PRICE_CHANGED` and `NOT_AVAILABLE` leaving the cart as it was, the same key making one order; my orders and the 404 for another's; cancelling inside and outside the rule; the separation matrix with the new endpoints; the staff order tests unchanged.
+- Concurrency: one staff member and five customers order the last unit at once; exactly one order succeeds. The concurrency job (M3) runs it with the hold tests.
+- Storefront: the booking panel, the cart and the checkout, and the orders pages.
+- End to end: browse, sign in, choose dates, add to the cart, place the order, read the confirmation in Mailpit, and staff check it out in the back office; another path cancels online.
+
+**Seed**: the seeded customer login (M12) has one online order, reserved, at its branch.
+
+**Exit criteria**: the end-to-end path runs from an order on the storefront to its pickup in the back office; the concurrency test shows the last unit is never sold twice; the availability, cart and order answers are never cached; a customer sees only their own orders; the staff order tests pass unchanged; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1159,7 +1273,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 | M10 | Users and real time | Identity's security stamp and two-factor sign-in, an insert-only log the database enforces, pushing changes to the browser with SignalR |
 | M11 | Public catalogue | A second front end in Next.js, server rendering and caching with tags, an outbox, search engines and accessibility |
 | M12 | Customer accounts | A second kind of identity beside staff, email confirmation and password reset, an email outbox |
-| M13 | Online booking | Holds as a cart, ordering in one transaction across modules, concurrency between staff and the public (planned) |
+| M13 | Online booking | Holds as a cart, ordering in one transaction across modules, concurrency between staff and the public |
 | M14 | Payments and going live | A payment provider's test mode and webhooks, deployment and monitoring (planned, optional) |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
