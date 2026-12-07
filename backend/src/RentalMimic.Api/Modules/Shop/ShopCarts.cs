@@ -140,8 +140,10 @@ internal sealed class ShopCarts(
         BookingPeriod.CheckAsync(branch.Id, branch.TimeZoneId, pickupAt, returnAt, ShopCartRules.Period, now, calendar, ct);
 
     /// <summary>The cart's period on the branch's clock, as requests and pricing give it.</summary>
-    public static (DateTime PickupAt, DateTime ReturnAt) LocalPeriod(Cart cart, CartBranch branch) =>
-        (BranchTime.AtBranch(cart.PickupAt, branch.TimeZoneId).DateTime, BranchTime.AtBranch(cart.ReturnAt, branch.TimeZoneId).DateTime);
+    public static (DateTime PickupAt, DateTime ReturnAt) LocalPeriod(Cart cart, CartBranch branch) => LocalPeriod(cart, branch.TimeZoneId);
+
+    public static (DateTime PickupAt, DateTime ReturnAt) LocalPeriod(Cart cart, string timeZoneId) =>
+        (BranchTime.AtBranch(cart.PickupAt, timeZoneId).DateTime, BranchTime.AtBranch(cart.ReturnAt, timeZoneId).DateTime);
 
     /// <summary>
     /// Holds the line's units for the cart's branch and period, in the caller's transaction:

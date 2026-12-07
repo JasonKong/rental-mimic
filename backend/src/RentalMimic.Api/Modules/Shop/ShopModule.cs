@@ -53,7 +53,7 @@ public static class ShopModule
         publicApi.MapPublicBranches();
         publicApi.MapPublicAvailability();
 
-        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount().MapShopCart();
+        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount().MapShopCart().MapShopOrders();
         return api;
     }
 }

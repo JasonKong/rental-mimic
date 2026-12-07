@@ -14,6 +14,7 @@ import type {
   HttpValidationProblemDetails,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
+  PlaceShopOrderRequest,
   ProblemDetails,
   PublicAvailability,
   PublicBranch,
@@ -25,6 +26,7 @@ import type {
   ShopForgotRequest,
   ShopLoginRequest,
   ShopMeResponse,
+  ShopOrderResponse,
   ShopRegisterRequest,
   ShopResendRequest,
   ShopResetRequest,
@@ -1205,5 +1207,78 @@ export const holdShopCart = async (
   return apiFetch<holdShopCartResponse>(getHoldShopCartUrl(), {
     ...options,
     method: 'POST',
+  });
+};
+
+export type placeShopOrderResponse201 = {
+  data: ShopOrderResponse;
+  status: 201;
+};
+
+export type placeShopOrderResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type placeShopOrderResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type placeShopOrderResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type placeShopOrderResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type placeShopOrderResponse412 = {
+  data: ProblemDetails;
+  status: 412;
+};
+
+export type placeShopOrderResponse422 = {
+  data: ProblemDetails;
+  status: 422;
+};
+
+export type placeShopOrderResponse428 = {
+  data: ProblemDetails;
+  status: 428;
+};
+
+export type placeShopOrderResponseSuccess = placeShopOrderResponse201 & {
+  headers: Headers;
+};
+export type placeShopOrderResponseError = (
+  | placeShopOrderResponse400
+  | placeShopOrderResponse401
+  | placeShopOrderResponse403
+  | placeShopOrderResponse409
+  | placeShopOrderResponse412
+  | placeShopOrderResponse422
+  | placeShopOrderResponse428
+) & {
+  headers: Headers;
+};
+
+export type placeShopOrderResponse = placeShopOrderResponseSuccess | placeShopOrderResponseError;
+
+export const getPlaceShopOrderUrl = () => {
+  return `/api/shop/orders`;
+};
+
+export const placeShopOrder = async (
+  placeShopOrderRequest: PlaceShopOrderRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<placeShopOrderResponse> => {
+  return apiFetch<placeShopOrderResponse>(getPlaceShopOrderUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(placeShopOrderRequest),
   });
 };
