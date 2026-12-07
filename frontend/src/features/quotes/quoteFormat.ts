@@ -1,4 +1,4 @@
-import type { ChargeUnit, Money, QuoteLine, QuoteUnit } from '../../api/model';
+import type { AppliedRate, ChargeUnit, Money, QuoteLine, QuoteUnit } from '../../api/model';
 
 const unitNames: Record<ChargeUnit, [string, string]> = {
   HalfDay: ['half day', 'half days'],
@@ -13,6 +13,17 @@ const unitNames: Record<ChargeUnit, [string, string]> = {
 export function describeUnit(unit: QuoteUnit): string {
   const [one, many] = unitNames[unit.unit];
   return `${unit.count} × ${unit.count === 1 ? one : many} at ${unit.rate.amount}`;
+}
+
+const rateNames: Record<AppliedRate, string | null> = {
+  Standard: null,
+  Weekend: 'Weekend rate',
+  LongTerm: 'Long-term rate',
+};
+
+/** "Weekend rate" or "Long-term rate" when one of them gave the charge (M9); null for the standard rates. */
+export function describeRate(rate: AppliedRate): string | null {
+  return rateNames[rate];
 }
 
 /** "Half day", "1 day" or "9 days". */

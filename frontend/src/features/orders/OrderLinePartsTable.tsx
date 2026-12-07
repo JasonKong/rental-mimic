@@ -1,5 +1,6 @@
 import { Table, Tag } from 'antd';
 import type { OrderLinePart, OrderResponse } from '../../api/model';
+import { RateTag } from '../quotes/PriceTables';
 import { describeTime, describeUnit } from '../quotes/quoteFormat';
 import { formatOrderTime } from './orderFormat';
 
@@ -40,7 +41,12 @@ export function OrderLinePartsTable({ order }: { order: OrderResponse }) {
         {
           key: 'charged',
           title: 'Charged as',
-          render: (_, part) => part.units.map(describeUnit).join(', '),
+          render: (_, part) => (
+            <>
+              <RateTag rate={part.rate} />
+              {part.units.map(describeUnit).join(', ')}
+            </>
+          ),
         },
         {
           key: 'rental',

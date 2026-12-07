@@ -13,6 +13,7 @@ import { readId } from '../../app/listParams';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
+import { CustomerPriceLists } from '../pricing/CustomerPriceLists';
 import { invalidateCustomerLists } from './customerCache';
 import { CustomerForm, type CustomerFormValues } from './CustomerForm';
 import { customerTypeLabels, optionalText } from './customerRules';
@@ -54,6 +55,7 @@ function Customer({ id }: { id: number }) {
       </Typography.Paragraph>
       {/* A new version (saved here, or reloaded after a conflict) starts the form afresh. */}
       <EditCustomer key={data.version} customer={data} />
+      {data.type === 'Account' && <CustomerPriceLists customer={data} />}
     </Card>
   );
 }

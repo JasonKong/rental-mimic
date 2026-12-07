@@ -61,6 +61,7 @@ export function CopyPriceListModal({
     >
       <Form
         form={form}
+        name="copyPriceList"
         layout="vertical"
         onFinish={({ name, validFrom }) =>
           copy.mutate({ id: source.id, data: { name, validFrom } })
