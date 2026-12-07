@@ -77,7 +77,45 @@ describe('category management', () => {
     expect(
       await within(dialog).findByText('There is already a category called Booms here.'),
     ).toBeInTheDocument();
-    expect(sent).toEqual({ name: 'Booms', parentId: 30 });
+    expect(sent).toEqual({ name: 'Booms', parentId: 30, slug: null });
+  });
+
+  it('checks a slug before asking the API and shows the API refusing a taken one', async () => {
+    serveTree();
+    let sent: unknown;
+    server.use(
+      signedInAs(admin),
+      http.post('/api/categories', async ({ request }) => {
+        sent = await request.json();
+        return problem(400, 'VALIDATION_FAILED', 'One or more fields are invalid.', {
+          slug: ['Another category already uses lifting.'],
+        });
+      }),
+    );
+    const { user } = renderApp('/catalogue/categories');
+    await user.click(await screen.findByRole('button', { name: /New category/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New category' });
+    const slug = within(dialog).getByLabelText('Slug');
+
+    await user.type(within(dialog).getByLabelText('Name'), 'Lifting gear');
+    await user.type(slug, 'Lifting Gear');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(dialog).findByText(
+        'Use lower-case letters and digits with single hyphens between them, such as mini-excavators.',
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toBeUndefined();
+
+    await user.clear(slug);
+    await user.type(slug, 'lifting');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(dialog).findByText('Another category already uses lifting.'),
+    ).toBeInTheDocument();
+    expect(sent).toEqual({ name: 'Lifting gear', parentId: null, slug: 'lifting' });
   });
 
   it('checks the name before asking the API', async () => {
@@ -103,6 +141,7 @@ describe('category management', () => {
           id: 30,
           parentId: null,
           name: 'Access',
+          slug: 'access',
           sortOrder: 1,
           productCount: 0,
         });
@@ -113,12 +152,17 @@ describe('category management', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Rename Lifting' });
     const name = within(dialog).getByLabelText('Name');
 
+    const slug = within(dialog).getByLabelText('Slug');
+    expect(slug).toHaveValue('lifting');
+
     await user.clear(name);
     await user.type(name, 'Access');
+    await user.clear(slug);
+    await user.type(slug, 'access');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Category Access saved.')).toBeInTheDocument();
-    expect(sent).toEqual({ name: 'Access', sortOrder: 1 });
+    expect(sent).toEqual({ name: 'Access', sortOrder: 1, slug: 'access' });
   });
 
   it('deletes only an empty category', async () => {

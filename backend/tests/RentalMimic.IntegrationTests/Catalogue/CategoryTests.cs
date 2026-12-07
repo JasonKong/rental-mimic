@@ -47,8 +47,8 @@ public sealed class CategoryTests(ApiFactory api) : ApiTest(api)
         var top = await (await client.SendJsonAsync(HttpMethod.Get, $"/api/categories/{earthmoving.Id}")).ReadOkJsonAsync<CategoryResponse>();
         var sub = await (await client.SendJsonAsync(HttpMethod.Get, $"/api/categories/{excavators.Id}")).ReadOkJsonAsync<CategoryResponse>();
 
-        Assert.Equal(new CategoryResponse(earthmoving.Id, null, "Earthmoving", 0, 1), top);
-        Assert.Equal(new CategoryResponse(excavators.Id, earthmoving.Id, "Excavators", 0, 1), sub);
+        Assert.Equal(new CategoryResponse(earthmoving.Id, null, "Earthmoving", "earthmoving", 0, 1), top);
+        Assert.Equal(new CategoryResponse(excavators.Id, earthmoving.Id, "Excavators", "excavators", 0, 1), sub);
     }
 
     [Fact]
@@ -66,8 +66,8 @@ public sealed class CategoryTests(ApiFactory api) : ApiTest(api)
         var firstChild = await (await client.SendJsonAsync(HttpMethod.Post, "/api/categories", new { name = "Boom lifts", parentId = lifting.Id }))
             .ReadOkJsonAsync<CategoryResponse>(HttpStatusCode.Created);
 
-        Assert.Equal(new CategoryResponse(lifting.Id, null, "Lifting", 5, 0), lifting);
-        Assert.Equal(new CategoryResponse(loaders.Id, earthmoving.Id, "Loaders", 3, 0), loaders);
+        Assert.Equal(new CategoryResponse(lifting.Id, null, "Lifting", "lifting", 5, 0), lifting);
+        Assert.Equal(new CategoryResponse(loaders.Id, earthmoving.Id, "Loaders", "loaders", 3, 0), loaders);
         Assert.Equal(0, firstChild.SortOrder);
         var stored = await Api.QueryAsync(db => db.Set<Category>().SingleAsync(c => c.Id == lifting.Id, Ct));
         Assert.Equal((ApiFactory.StartTime, world.Admin.Id), (stored.CreatedAt, stored.CreatedBy));

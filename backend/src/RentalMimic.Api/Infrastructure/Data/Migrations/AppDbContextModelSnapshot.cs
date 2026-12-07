@@ -484,6 +484,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -502,6 +508,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("RegionId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
 
                     b.ToTable("Branches", (string)null);
                 });
@@ -744,6 +753,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Property<int?>("ParentId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
@@ -754,6 +769,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
 
                     b.HasIndex("ParentId", "Name")
                         .IsUnique();
@@ -803,6 +821,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
                     b.Property<string>("Specs")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -819,6 +843,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Sku")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
                         .IsUnique();
 
                     b.HasIndex("Name", "Sku");

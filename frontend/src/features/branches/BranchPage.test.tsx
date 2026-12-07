@@ -51,6 +51,7 @@ describe('branch details', () => {
       postcode: auckland.postcode,
       phone: auckland.phone,
       isActive: false,
+      slug: auckland.slug,
     });
     expect(screen.getByRole('heading', { name: 'AKL01 Auckland Central' })).toBeInTheDocument();
   });

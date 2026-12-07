@@ -9,4 +9,6 @@
 export interface UpdateCategoryRequest {
   name: string;
   sortOrder: number;
+  /** @nullable */
+  slug?: string | null;
 }

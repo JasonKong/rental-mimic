@@ -7831,6 +7831,7 @@
           "id",
           "code",
           "name",
+          "slug",
           "regionId",
           "regionCode",
           "regionName",
@@ -7853,6 +7854,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "slug": {
             "type": "string"
           },
           "regionId": {
@@ -8080,6 +8084,7 @@
           "id",
           "parentId",
           "name",
+          "slug",
           "sortOrder",
           "productCount"
         ],
@@ -8099,6 +8104,9 @@
           "name": {
             "type": "string"
           },
+          "slug": {
+            "type": "string"
+          },
           "sortOrder": {
             "type": "integer",
             "format": "int32"
@@ -8113,6 +8121,7 @@
         "required": [
           "id",
           "name",
+          "slug",
           "sortOrder",
           "productCount",
           "children"
@@ -8124,6 +8133,9 @@
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          },
+          "slug": {
             "type": "string"
           },
           "sortOrder": {
@@ -8388,6 +8400,12 @@
           },
           "phone": {
             "type": "string"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8406,6 +8424,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8609,6 +8633,12 @@
           "turnaroundMinutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -10370,6 +10400,7 @@
           "id",
           "sku",
           "name",
+          "slug",
           "description",
           "categoryId",
           "categoryName",
@@ -10390,6 +10421,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "slug": {
             "type": "string"
           },
           "description": {
@@ -11405,6 +11439,12 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11421,6 +11461,12 @@
           "sortOrder": {
             "type": "integer",
             "format": "int32"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11562,6 +11608,12 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

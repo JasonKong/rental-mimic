@@ -45,6 +45,7 @@ describe('new product', () => {
       categoryId: 21,
       turnaroundMinutes: 60,
       specs: [{ name: 'Operating weight', value: '1.7 t' }],
+      slug: null,
     });
     expect(await screen.findByText('Product EXC-17 created.')).toBeInTheDocument();
   });

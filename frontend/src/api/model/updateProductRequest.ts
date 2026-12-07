@@ -15,4 +15,6 @@ export interface UpdateProductRequest {
   specs: ProductSpec[];
   turnaroundMinutes: number;
   isActive: boolean;
+  /** @nullable */
+  slug?: string | null;
 }

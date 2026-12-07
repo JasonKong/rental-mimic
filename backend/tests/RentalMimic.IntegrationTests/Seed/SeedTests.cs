@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
@@ -158,6 +159,22 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
         var mini = rates.Single(r => r.List == lists[0].Name && r.Sku == "EXC-17").Rate;
         Assert.Equal((144m, 288m, 1440m), (mini.DayRate, mini.WeekendRate, mini.LongTermRate));
+    }
+
+    [Fact]
+    public async Task Every_seeded_category_product_and_branch_has_a_slug_from_its_name()
+    {
+        await SeedAsync();
+
+        var names = await Api.QueryAsync(async db =>
+            (await db.Set<Category>().Select(c => new { c.Name, c.Slug }).ToListAsync(Ct))
+            .Concat(await db.Set<Product>().Select(p => new { p.Name, p.Slug }).ToListAsync(Ct))
+            .Concat(await db.Set<Branch>().Select(b => new { b.Name, b.Slug }).ToListAsync(Ct))
+            .ToList());
+
+        Assert.Equal(12 + 60 + 7, names.Count);
+        Assert.All(names, row => Assert.StartsWith(Slugs.From(row.Name), row.Slug, StringComparison.Ordinal));
+        Assert.All(names, row => Assert.True(Slugs.IsValid(row.Slug), row.Slug));
     }
 
     [Fact]

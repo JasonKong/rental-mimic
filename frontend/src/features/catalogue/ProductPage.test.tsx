@@ -117,6 +117,7 @@ describe('product page', () => {
       turnaroundMinutes: 90,
       specs: [],
       isActive: false,
+      slug: miniExcavator.slug,
     });
     expect(screen.getByRole('heading', { name: 'EXC-17 Mini digger' })).toBeInTheDocument();
   });

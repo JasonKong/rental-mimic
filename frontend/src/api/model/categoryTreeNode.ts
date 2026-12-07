@@ -10,6 +10,7 @@ import type { CategoryResponse } from './categoryResponse';
 export interface CategoryTreeNode {
   id: number;
   name: string;
+  slug: string;
   sortOrder: number;
   productCount: number;
   children: CategoryResponse[];

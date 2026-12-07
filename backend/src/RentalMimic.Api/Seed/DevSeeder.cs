@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Auth;
@@ -79,9 +80,10 @@ public sealed class DevSeeder(
         var regionIds = await db.Regions().ToDictionaryAsync(r => r.Code, r => r.Id, ct);
 
         var existingBranches = await db.Branches().Select(b => b.Code).ToListAsync(ct);
+        var branchSlugs = (await db.Branches().Select(b => b.Slug).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
         var newBranches = SeedData.Branches
             .Where(b => !existingBranches.Contains(b.Code) && regionIds.ContainsKey(b.RegionCode))
-            .Select(b => NewBranch(b, regionIds[b.RegionCode]))
+            .Select(b => NewBranch(b, regionIds[b.RegionCode], ClaimSlug(branchSlugs, b.Name)))
             .ToList();
         db.AddRange(newBranches);
         await db.SaveChangesAsync(ct);
@@ -287,7 +289,8 @@ public sealed class DevSeeder(
     private async Task<(int Categories, int Products, int Assets, int StatusChanges)> AddMissingCatalogueAsync(
         Dictionary<string, int> branchIds, CancellationToken ct)
     {
-        var existing = await db.Categories().Select(c => new { c.Id, c.ParentId, c.Name, c.SortOrder }).ToListAsync(ct);
+        var existing = await db.Categories().Select(c => new { c.Id, c.ParentId, c.Name, c.Slug, c.SortOrder }).ToListAsync(ct);
+        var categorySlugs = existing.Select(c => c.Slug).ToHashSet(StringComparer.Ordinal);
         var categoryIds = existing.ToDictionary(c => (c.ParentId, c.Name), c => c.Id, NameUnderParent.Comparer);
         var nextSortOrder = existing.GroupBy(c => c.ParentId ?? 0).ToDictionary(g => g.Key, g => g.Max(c => c.SortOrder) + 1);
         var addedCategories = 0;
@@ -302,7 +305,13 @@ public sealed class DevSeeder(
 
             var sortOrder = nextSortOrder.GetValueOrDefault(parentId ?? 0);
             nextSortOrder[parentId ?? 0] = sortOrder + 1;
-            var category = new Category { ParentId = parentId, Name = seed.Name, SortOrder = sortOrder };
+            var category = new Category
+            {
+                ParentId = parentId,
+                Name = seed.Name,
+                Slug = ClaimSlug(categorySlugs, seed.Name),
+                SortOrder = sortOrder,
+            };
             db.Add(category);
             await db.SaveChangesAsync(ct);
             categoryIds[(parentId, seed.Name)] = category.Id;
@@ -313,6 +322,7 @@ public sealed class DevSeeder(
             .Where(c => c.ParentName is not null)
             .ToDictionary(c => c.Name, c => categoryIds[(categoryIds[(null, c.ParentName!)], c.Name)], StringComparer.Ordinal);
         var existingSkus = (await db.Products().Select(p => p.Sku).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var productSlugs = (await db.Products().Select(p => p.Slug).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
         var newProducts = CatalogueSeedData.Products
             .Where(p => !existingSkus.Contains(p.Sku))
             .Select(p => new Product
@@ -320,6 +330,7 @@ public sealed class DevSeeder(
                 CategoryId = subcategoryIds[p.CategoryName],
                 Sku = p.Sku,
                 Name = p.Name,
+                Slug = ClaimSlug(productSlugs, p.Name),
                 Description = p.Description,
                 Specs = [.. p.Specs],
                 TurnaroundMinutes = p.TurnaroundMinutes,
@@ -376,12 +387,21 @@ public sealed class DevSeeder(
                 key => HashCode.Combine(key.ParentId, StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name)));
     }
 
-    private static Branch NewBranch(SeedData.BranchSeed seed, int regionId)
+    /// <summary>A free slug made from the name, marked as taken.</summary>
+    private static string ClaimSlug(HashSet<string> taken, string name)
+    {
+        var slug = Slugs.FirstFree(taken, Slugs.From(name));
+        taken.Add(slug);
+        return slug;
+    }
+
+    private static Branch NewBranch(SeedData.BranchSeed seed, int regionId, string slug)
     {
         var branch = new Branch
         {
             Code = seed.Code,
             Name = seed.Name,
+            Slug = slug,
             RegionId = regionId,
             TimeZoneId = seed.TimeZoneId,
             AddressLine = seed.AddressLine,

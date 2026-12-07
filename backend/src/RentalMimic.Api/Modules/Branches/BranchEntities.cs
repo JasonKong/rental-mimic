@@ -39,6 +39,9 @@ public sealed class Branch : AuditableEntity
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Its name in the storefront's URLs, unique among branches (M11).</summary>
+    public string Slug { get; set; } = string.Empty;
+
     /// <summary>An IANA time zone, such as <c>Pacific/Auckland</c>.</summary>
     public string TimeZoneId { get; set; } = string.Empty;
 

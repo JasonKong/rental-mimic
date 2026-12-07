@@ -7,6 +7,7 @@ import {
   useListCategories,
 } from '../../api/endpoints/catalogue/catalogue';
 import { ForbiddenPage } from '../../app/ErrorPages';
+import { slugOrNull } from '../../app/formRules';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
@@ -48,9 +49,17 @@ function NewProduct() {
         mode="create"
         categories={categories.data}
         saving={create.isPending}
-        onFinish={({ sku, name, description, categoryId, turnaroundMinutes, specs }) =>
+        onFinish={({ sku, name, slug, description, categoryId, turnaroundMinutes, specs }) =>
           create.mutate({
-            data: { sku, name, description, categoryId, turnaroundMinutes, specs },
+            data: {
+              sku,
+              name,
+              slug: slugOrNull(slug),
+              description,
+              categoryId,
+              turnaroundMinutes,
+              specs,
+            },
           })
         }
       />

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 
@@ -37,6 +38,8 @@ internal sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
         branch.Property(b => b.Code).HasMaxLength(5).IsUnicode(false);
         branch.HasIndex(b => b.Code).IsUnique();
         branch.Property(b => b.Name).HasMaxLength(100);
+        branch.Property(b => b.Slug).HasMaxLength(Slugs.MaxLength).IsUnicode(false);
+        branch.HasIndex(b => b.Slug).IsUnique();
         branch.Property(b => b.TimeZoneId).HasMaxLength(64).IsUnicode(false);
         branch.Property(b => b.AddressLine).HasMaxLength(200);
         branch.Property(b => b.City).HasMaxLength(100);

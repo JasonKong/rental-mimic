@@ -10,6 +10,7 @@ import { problem, server, signedInAs } from '../../test/server';
 const newBranch: CreateBranchRequest = {
   code: 'TAU01',
   name: 'Tauranga',
+  slug: 'tauranga-central',
   regionId: north.id,
   timeZoneId: 'Pacific/Auckland',
   addressLine: '5 Sample Street',
@@ -46,6 +47,9 @@ async function fillIn(user: UserEvent, branch: CreateBranchRequest) {
   await user.type(screen.getByLabelText('City'), branch.city);
   await user.type(screen.getByLabelText('Postcode'), branch.postcode);
   await user.type(screen.getByLabelText('Phone'), branch.phone);
+  if (branch.slug) {
+    await user.type(screen.getByLabelText('Slug'), branch.slug);
+  }
 }
 
 describe('new branch form', () => {

@@ -14,4 +14,6 @@ export interface CreateProductRequest {
   categoryId: number;
   specs: ProductSpec[];
   turnaroundMinutes: number;
+  /** @nullable */
+  slug?: string | null;
 }

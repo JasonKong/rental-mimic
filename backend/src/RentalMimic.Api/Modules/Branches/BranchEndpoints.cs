@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Http;
@@ -19,6 +20,7 @@ public sealed record BranchResponse(
     int Id,
     string Code,
     string Name,
+    string Slug,
     int RegionId,
     string RegionCode,
     string RegionName,
@@ -35,6 +37,9 @@ public sealed record BranchResponse(
 public interface IBranchDetails
 {
     string Name { get; }
+
+    /// <summary>The storefront's name for the branch (M11). Left out, a new branch gets one made from its name and a branch being changed keeps its own.</summary>
+    string? Slug { get; }
 
     int RegionId { get; }
 
@@ -57,7 +62,8 @@ public sealed record CreateBranchRequest(
     string AddressLine,
     string City,
     string Postcode,
-    string Phone) : IBranchDetails;
+    string Phone,
+    string? Slug = null) : IBranchDetails;
 
 public sealed record UpdateBranchRequest(
     string Name,
@@ -67,7 +73,8 @@ public sealed record UpdateBranchRequest(
     string City,
     string Postcode,
     string Phone,
-    bool IsActive) : IBranchDetails;
+    bool IsActive,
+    string? Slug = null) : IBranchDetails;
 
 internal sealed class BranchDetailsValidator : AbstractValidator<IBranchDetails>
 {
@@ -75,6 +82,7 @@ internal sealed class BranchDetailsValidator : AbstractValidator<IBranchDetails>
     {
         RuleFor(b => b.Name).NotEmpty().WithMessage("Enter a name.")
             .MaximumLength(100).WithMessage("Use at most 100 characters.");
+        RuleFor(b => b.Slug).ValidSlug();
         RuleFor(b => b.RegionId).GreaterThan(0).WithMessage("Choose a region.");
         RuleFor(b => b.TimeZoneId).Must(BranchRules.IsIanaTimeZone)
             .WithMessage("Choose a time zone such as Pacific/Auckland.");
@@ -191,12 +199,22 @@ public static class BranchEndpoints
             return NoSuchRegion();
         }
 
+        if (request.Slug is { } wanted && await db.Branches().AnyAsync(b => b.Slug == wanted, ct))
+        {
+            return SlugTaken(wanted);
+        }
+
         var branch = new Branch { Code = request.Code, Region = region };
         Apply(branch, request);
+        branch.Slug = request.Slug ?? await Slugs.FirstFreeAsync(db.Branches().Select(b => b.Slug), Slugs.From(branch.Name), ct);
         db.Add(branch);
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, SlugIndex))
+        {
+            return SlugTaken(branch.Slug);
         }
         catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
@@ -236,9 +254,22 @@ public static class BranchEndpoints
             branch.Region = region;
         }
 
+        if (request.Slug is { } wanted && wanted != branch.Slug && await db.Branches().AnyAsync(b => b.Slug == wanted && b.Id != id, ct))
+        {
+            return SlugTaken(wanted);
+        }
+
         Apply(branch, request);
+        branch.Slug = request.Slug ?? branch.Slug;
         branch.IsActive = request.IsActive;
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, SlugIndex))
+        {
+            return SlugTaken(branch.Slug);
+        }
 
         ETags.Write(http.Response, branch.RowVersion);
         return TypedResults.Ok(ToResponse(branch));
@@ -258,6 +289,7 @@ public static class BranchEndpoints
         b.Id,
         b.Code,
         b.Name,
+        b.Slug,
         b.Region.Id,
         b.Region.Code,
         b.Region.Name,
@@ -269,6 +301,11 @@ public static class BranchEndpoints
         b.Phone,
         b.IsActive,
         ETags.ToVersion(b.RowVersion));
+
+    private const string SlugIndex = "IX_Branches_Slug";
+
+    private static ValidationProblem SlugTaken(string slug) =>
+        ApiProblem.Validation("slug", $"Another branch already uses {slug}.");
 
     private static ValidationProblem CodeTaken(string code) =>
         ApiProblem.Validation("code", $"Branch code {code} is already used.");

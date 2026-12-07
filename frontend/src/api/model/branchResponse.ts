@@ -11,6 +11,7 @@ export interface BranchResponse {
   id: number;
   code: string;
   name: string;
+  slug: string;
   regionId: number;
   regionCode: string;
   regionName: string;
