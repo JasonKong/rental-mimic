@@ -1,0 +1,63 @@
+using Microsoft.Extensions.Options;
+using RentalMimic.Api.Infrastructure.Email;
+using RentalMimic.Api.Infrastructure.Security;
+
+namespace RentalMimic.Api.Modules.Shop;
+
+/// <summary>
+/// The account emails (M12), queued in the outbox; each goes out with the save of the change it
+/// belongs to. Their links point at the storefront's pages under <c>/account</c>.
+/// </summary>
+public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> options)
+{
+    public const string ConfirmPath = "/account/confirm";
+    public const string ForgotPath = "/account/forgot";
+
+    /// <summary>What each email is for, as the outbox, its logs and its traces name it.</summary>
+    public static class Purposes
+    {
+        public const string ConfirmEmail = "ConfirmEmail";
+        public const string AccountExists = "AccountExists";
+        public const string StaffAddress = "StaffAddress";
+    }
+
+    /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
+    public string ConfirmLink(AppUser user, string token) => options.Value.Link(
+        ConfirmPath, new Dictionary<string, string> { ["id"] = user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["token"] = token });
+
+    public void QueueConfirmEmail(AppUser user, string token) => outbox.Queue(
+        user.Email!,
+        Purposes.ConfirmEmail,
+        new EmailBuilder("Confirm your email for Mimic Hire")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph("Thanks for opening an account with Mimic Hire. Confirm your email address to finish:")
+            .Link("Confirm your email", ConfirmLink(user, token))
+            .Paragraph("The link works for 3 days, once. If you did not open an account, you can ignore this email.")
+            .Build());
+
+    /// <summary>To a registration with the address of a customer login that is already confirmed.</summary>
+    public void QueueAccountExists(string to) => outbox.Queue(
+        to,
+        Purposes.AccountExists,
+        new EmailBuilder("You already have a Mimic Hire account")
+            .Paragraph(Greeting(null))
+            .Paragraph("Someone, perhaps you, tried to open a Mimic Hire account with this email address, but it already has one.")
+            .Paragraph("If you have forgotten your password, you can set a new one:")
+            .Link("Reset your password", options.Value.Link(ForgotPath, new Dictionary<string, string>()))
+            .Paragraph("If it was not you, you can ignore this email: nothing has changed.")
+            .Build());
+
+    /// <summary>To a registration with a staff user's address, which cannot sign in to the storefront.</summary>
+    public void QueueStaffAddress(string to) => outbox.Queue(
+        to,
+        Purposes.StaffAddress,
+        new EmailBuilder("This address cannot be used on the Mimic Hire website")
+            .Paragraph(Greeting(null))
+            .Paragraph(
+                "Someone, perhaps you, tried to open an account on the Mimic Hire website with this email address. "
+                + "It belongs to a Mimic Hire staff login, so it cannot also sign in to the website.")
+            .Paragraph("To hire as a customer, register with another address. If it was not you, you can ignore this email: nothing has changed.")
+            .Build());
+
+    private static string Greeting(string? name) => string.IsNullOrWhiteSpace(name) ? "Kia ora," : $"Kia ora {name},";
+}

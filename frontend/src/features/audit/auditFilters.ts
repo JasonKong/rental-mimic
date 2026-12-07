@@ -28,6 +28,12 @@ export const auditKindLabels: Record<AuditKind, string> = {
   SignedIn: 'Signed in',
   SignInFailed: 'Sign-in failed',
   SignedOut: 'Signed out',
+  CustomerRegistered: 'Customer registered online',
+  CustomerEmailConfirmed: 'Customer email confirmed',
+  CustomerPasswordReset: 'Customer password reset',
+  CustomerClosed: 'Customer closed their account',
+  CustomerLocked: 'Customer login locked',
+  CustomerUnlocked: 'Customer login unlocked',
 };
 
 export const auditKindOptions = Object.values(AuditKind).map((kind) => ({

@@ -28,6 +28,18 @@ public enum AuditKind
     SignedIn,
     SignInFailed,
     SignedOut,
+
+    /// <summary>A visitor opened an account on the storefront, or asked for its confirmation email again by registering (M12).</summary>
+    CustomerRegistered,
+    CustomerEmailConfirmed,
+    CustomerPasswordReset,
+
+    /// <summary>A customer closed their own account.</summary>
+    CustomerClosed,
+
+    /// <summary>Staff locked a customer's login.</summary>
+    CustomerLocked,
+    CustomerUnlocked,
 }
 
 /// <summary>

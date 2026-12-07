@@ -27,6 +27,7 @@ public static class ShopModule
         services.AddSingleton<StorefrontNoticeInterceptor>();
         services.AddSingleton<IInterceptor>(provider => provider.GetRequiredService<StorefrontNoticeInterceptor>());
         services.AddScoped<StorefrontNoticeSender>();
+        services.AddScoped<ShopEmails>();
         services.AddHostedService<StorefrontNoticeService>();
         services.AddHttpClient(StorefrontNoticeSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         return services;

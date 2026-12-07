@@ -36,6 +36,7 @@ public static class ShopAccountEndpoints
     public static RouteGroupBuilder MapShopAccount(this RouteGroupBuilder shop)
     {
         var auth = shop.MapGroup("/auth").AllowAnonymous();
+        auth.MapShopRegistration();
 
         auth.MapPost("/login", LoginAsync)
             .WithName("ShopLogin")
