@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { getBranch } from '@/lib/branches';
 import { formatDate, formatTime, telHref, weekDays } from '@/lib/format';
 
@@ -31,17 +31,13 @@ export default async function BranchPage({ params }: BranchPageProps) {
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="text-sm">
-        <ol className="flex gap-2">
-          <li>
-            <Link href="/branches" className="underline hover:text-brand-600">
-              Branches
-            </Link>
-            <span aria-hidden="true"> ›</span>
-          </li>
-          <li aria-current="page">{branch.name}</li>
-        </ol>
-      </nav>
+      <Breadcrumbs
+        trail={[
+          { label: 'Home', href: '/' },
+          { label: 'Branches', href: '/branches' },
+          { label: branch.name },
+        ]}
+      />
       <h1 className="mt-4 text-3xl font-bold">{branch.name}</h1>
       <p className="mt-1 text-brand-700">{branch.region}</p>
 

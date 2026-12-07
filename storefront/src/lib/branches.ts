@@ -18,7 +18,7 @@ export async function getBranch(slug: string): Promise<PublicBranch | null> {
     return null;
   }
 
-  const response = await getPublicBranch(slug, await cachedRead(tags.branches, tags.branch(slug)));
+  const response = await getPublicBranch(slug, await cachedRead(tags.branches));
   if (response.status === 404) {
     return null;
   }

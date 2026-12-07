@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using RentalMimic.Api.Infrastructure.Security;
 
 namespace RentalMimic.Api.Modules.Shop;
@@ -10,7 +11,22 @@ public static class ShopModule
 {
     public const string PublicTag = "Public";
 
-    public static IServiceCollection AddShopModule(this IServiceCollection services) => services;
+    /// <summary>The storefront notices (M11): the outbox's interceptor, its sender, and the service that runs it.</summary>
+    public static IServiceCollection AddShopModule(this IServiceCollection services)
+    {
+        services.AddOptions<StorefrontNoticeOptions>()
+            .BindConfiguration(StorefrontNoticeOptions.SectionName)
+            .Validate(
+                options => options.IsValid(),
+                "Storefront:RevalidateUrl must be an http or https URL, with a Storefront:RevalidateSecret of at least 32 characters.")
+            .ValidateOnStart();
+        services.AddSingleton<StorefrontNoticeInterceptor>();
+        services.AddSingleton<IInterceptor>(provider => provider.GetRequiredService<StorefrontNoticeInterceptor>());
+        services.AddScoped<StorefrontNoticeSender>();
+        services.AddHostedService<StorefrontNoticeService>();
+        services.AddHttpClient(StorefrontNoticeSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        return services;
+    }
 
     /// <summary>The anonymous, read-only endpoints under <c>/api/public</c>, with the public rate limit.</summary>
     public static RouteGroupBuilder MapShopModule(this RouteGroupBuilder api)

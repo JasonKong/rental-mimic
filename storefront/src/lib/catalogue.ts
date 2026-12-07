@@ -1,0 +1,109 @@
+import { connection } from 'next/server';
+import { getPublicProduct, listPublicCategories, listPublicProducts } from '@/api/endpoints';
+import type {
+  PagedResultOfPublicProductSummary,
+  PublicCategory,
+  PublicProduct,
+  PublicSubcategory,
+} from '@/api/model';
+import { ApiReadError, cachedRead, isSlug, tags } from './cache';
+
+/** Products on one page of a category. */
+export const pageSize = 24;
+
+/** The category tree: the top-level categories with an active product, and their subcategories. */
+export async function getCategories(): Promise<PublicCategory[]> {
+  const response = await listPublicCategories(await cachedRead(tags.categories));
+  if (response.status !== 200) {
+    throw new ApiReadError('the categories', response.status);
+  }
+
+  return response.data;
+}
+
+/** Where a category sits: itself, its parent if it is a subcategory, and its subcategories if not. */
+export interface CategoryPlace {
+  category: PublicCategory | PublicSubcategory;
+  parent: PublicCategory | null;
+  children: PublicSubcategory[];
+}
+
+/** A top-level category or a subcategory by its slug; null when the tree has no such category. */
+export async function findCategory(slug: string): Promise<CategoryPlace | null> {
+  if (!isSlug(slug)) {
+    return null;
+  }
+
+  for (const top of await getCategories()) {
+    if (top.slug === slug) {
+      return { category: top, parent: null, children: top.children };
+    }
+
+    const child = top.children.find((each) => each.slug === slug);
+    if (child !== undefined) {
+      return { category: child, parent: top, children: [] };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * One page of a category's active products in name order. A search is read fresh each time:
+ * caching every phrase a visitor types would fill the cache with reads nobody repeats.
+ */
+export async function getProducts(
+  category: string,
+  page: number,
+  search?: string,
+): Promise<PagedResultOfPublicProductSummary> {
+  const q = search?.trim() || undefined;
+  let options: RequestInit;
+  if (q === undefined) {
+    options = await cachedRead(tags.products, tags.categories);
+  } else {
+    await connection();
+    options = { cache: 'no-store' };
+  }
+
+  const response = await listPublicProducts({ category, q, page, pageSize }, options);
+  if (response.status !== 200) {
+    throw new ApiReadError(`the products in ${category}`, response.status);
+  }
+
+  return response.data;
+}
+
+/** One active product with its categories, specifications and pictures; null when there is none. */
+export async function getProduct(slug: string): Promise<PublicProduct | null> {
+  if (!isSlug(slug)) {
+    return null;
+  }
+
+  const response = await getPublicProduct(slug, await cachedRead(tags.products, tags.categories));
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (response.status !== 200) {
+    throw new ApiReadError(`the product ${slug}`, response.status);
+  }
+
+  return response.data;
+}
+
+/** A page number from the address bar: a whole number from 1, or 1 for anything else. */
+export function pageFrom(value: string | string[] | undefined): number {
+  const text = Array.isArray(value) ? value[0] : value;
+  return text !== undefined && /^[1-9][0-9]{0,4}$/.test(text) ? Number(text) : 1;
+}
+
+/** The first value of a search parameter, if it has one. */
+export function firstOf(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** Where a product's page is: under its own subcategory. */
+export function productHref(product: { slug: string; category: { slug: string } }): string {
+  return `/equipment/${product.category.slug}/${product.slug}`;
+}

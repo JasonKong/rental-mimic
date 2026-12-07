@@ -1,0 +1,139 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Breadcrumbs, type Crumb } from '@/components/Breadcrumbs';
+import { Pager } from '@/components/Pager';
+import { ProductCard } from '@/components/ProductCard';
+import { findCategory, firstOf, getProducts, pageFrom, type CategoryPlace } from '@/lib/catalogue';
+
+interface CategoryPageProps {
+  params: Promise<{ category: string }>;
+  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
+}
+
+export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+  const place = await findCategory((await params).category);
+  if (place === null) {
+    return { title: 'Category not found' };
+  }
+
+  const { category, parent } = place;
+  return {
+    title: parent === null ? category.name : `${category.name} · ${parent.name}`,
+    description: `${category.name} for hire from Mimic Hire, a made-up hire company: ${category.productCount} to choose from.`,
+  };
+}
+
+/** A category's products a page at a time, with its subcategories when it is a top-level one. */
+export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
+  const place = await findCategory((await params).category);
+  if (place === null) {
+    notFound();
+  }
+
+  const query = await searchParams;
+  const search = firstOf(query.q)?.trim() || undefined;
+  const page = pageFrom(query.page);
+  const { category, children } = place;
+  const path = `/equipment/${category.slug}`;
+  const products = await getProducts(category.slug, page, search);
+  const pages = Math.max(1, Math.ceil(products.total / products.pageSize));
+
+  return (
+    <>
+      <Breadcrumbs trail={trailOf(place)} />
+      <h1 className="mt-4 text-3xl font-bold">{category.name}</h1>
+
+      {children.length > 0 && (
+        <nav aria-label={`Kinds of ${category.name.toLowerCase()}`} className="mt-4">
+          <ul className="flex flex-wrap gap-2">
+            {children.map((child) => (
+              <li key={child.slug}>
+                <Link
+                  href={`/equipment/${child.slug}`}
+                  className="inline-block rounded-full border border-brand-600 px-3 py-1 text-sm text-brand-700 hover:bg-brand-50"
+                >
+                  {child.name} ({child.productCount})
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      <form
+        method="get"
+        action={path}
+        role="search"
+        className="mt-6 flex flex-wrap items-end gap-2"
+      >
+        <label className="flex flex-col text-sm font-medium">
+          Search {category.name.toLowerCase()}
+          <input
+            type="search"
+            name="q"
+            defaultValue={search}
+            maxLength={100}
+            className="mt-1 w-72 rounded border border-brand-600 px-3 py-2 text-base"
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700"
+        >
+          Search
+        </button>
+        {search && (
+          <Link href={path} className="px-2 py-2 underline">
+            Clear the search
+          </Link>
+        )}
+      </form>
+
+      <section aria-labelledby="products" className="mt-6">
+        <h2 id="products" className="sr-only">
+          Products
+        </h2>
+        <p aria-live="polite">{summaryOf(products.total, search)}</p>
+        {products.items.length === 0 ? (
+          products.total > 0 && (
+            <p className="mt-4">
+              There is no page {page}.{' '}
+              <Link href={path} className="underline">
+                Go to the first page
+              </Link>
+              .
+            </p>
+          )
+        ) : (
+          <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {products.items.map((product) => (
+              <li key={product.slug}>
+                <ProductCard product={product} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pager path={path} page={page} pages={pages} search={search} />
+      </section>
+    </>
+  );
+}
+
+function trailOf({ category, parent }: CategoryPlace): Crumb[] {
+  return [
+    { label: 'Home', href: '/' },
+    { label: 'Equipment', href: '/equipment' },
+    ...(parent === null ? [] : [{ label: parent.name, href: `/equipment/${parent.slug}` }]),
+    { label: category.name },
+  ];
+}
+
+function summaryOf(total: number, search: string | undefined): string {
+  const count = total === 1 ? '1 product' : `${total} products`;
+  if (search === undefined) {
+    return total === 0 ? 'No products are listed here at the moment.' : count;
+  }
+
+  return total === 0 ? `No products match "${search}".` : `${count} match "${search}".`;
+}
