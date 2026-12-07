@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders) and M6 (hardening and demo) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md) and [M6](reports/M6.md). All six milestones of the roadmap are done.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders) and M6 (hardening and demo) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md) and [M6](reports/M6.md). M7 (performance and upkeep) is in progress.
 
 ## Overview
 
@@ -681,6 +681,18 @@ stateDiagram-v2
 - The SPA loads each page's code the first time its route is visited. The first load holds the app shell, sign-in and the home page; React, React Router and TanStack Query are in a chunk of their own, which changes only when they do. The first load went from 1,465 kB (451 kB gzipped) to 966 kB (314 kB gzipped), and no chunk is over 500 kB.
 - A README with screenshots and a short demo script.
 
+## M7 Performance and upkeep
+
+**Goal**: close what M6 left open: the reads that grow with history or read every row, and keeping the dependencies up to date.
+
+- The larger seed updates its database's statistics when it finishes, so the first measurement on it is no slower than the next.
+- The branch board's conflict queries read only what can still conflict: late returns within the longest turnaround (7 days), and the branch's units that are not in service.
+- The searches that match any part of a value are measured at size, and a faster way is adopted where it finds the same results.
+- Dependabot proposes updates for npm, NuGet, GitHub Actions and the Docker images: weekly, grouped, and only for releases at least 7 days old.
+- minimatch moves past its low advisory once the fix is 7 days old.
+
+**Exit criteria**: each change is measured on the larger seed before and after, and the design records the numbers; the board and the searches return what they did before, with tests; `pnpm audit` reports nothing; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -691,6 +703,7 @@ stateDiagram-v2
 | M4 | Customers and pricing | Pure domain logic, property tests, money |
 | M5 | Orders | A state machine, transactions, ETags, resource-based authorization |
 | M6 | Hardening and demo | Containers, end-to-end tests, performance, observability |
+| M7 | Performance and upkeep | Query plans and statistics at volume, automated dependency updates |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
