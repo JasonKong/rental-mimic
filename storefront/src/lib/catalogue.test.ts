@@ -70,7 +70,7 @@ describe('catalogue reads', () => {
     );
   });
 
-  it('cache a product under its own tag too, and give null for one the API does not have', async () => {
+  it('cache a product under the products and categories tags, and give null for one the API does not have', async () => {
     vi.mocked(getPublicProduct).mockResolvedValue({
       data: { status: 404, code: 'NOT_FOUND', title: 'The product was not found.' },
       status: 404,
@@ -80,7 +80,7 @@ describe('catalogue reads', () => {
     expect(await getProduct('mini-excavator')).toBeNull();
     expect(getPublicProduct).toHaveBeenCalledWith('mini-excavator', {
       cache: 'force-cache',
-      next: { revalidate: 3600, tags: ['products', 'product:mini-excavator', 'categories'] },
+      next: { revalidate: 3600, tags: ['products', 'categories'] },
     });
     expect(await getProduct('../orders')).toBeNull();
     expect(getPublicProduct).toHaveBeenCalledTimes(1);

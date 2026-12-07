@@ -36,7 +36,7 @@ describe('branch reads', () => {
     });
   });
 
-  it('cache one branch under the branches tag and its own', async () => {
+  it('cache one branch under the branches tag', async () => {
     vi.mocked(getPublicBranch).mockResolvedValue({
       data: auckland,
       status: 200,
@@ -46,7 +46,7 @@ describe('branch reads', () => {
     expect(await getBranch('auckland')).toEqual(auckland);
     expect(getPublicBranch).toHaveBeenCalledWith('auckland', {
       cache: 'force-cache',
-      next: { revalidate: 3600, tags: ['branches', 'branch:auckland'] },
+      next: { revalidate: 3600, tags: ['branches'] },
     });
   });
 

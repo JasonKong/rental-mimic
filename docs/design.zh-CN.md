@@ -980,9 +980,10 @@ stateDiagram-v2
 
 **缓存**
 
-- 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products`、`product:{slug}`、`branches` 和 `branch:{slug}`。标签用 slug，因为公开响应里没有 id；slug 改变时，API 同时给出旧的和新的。缓存的读取一小时后也会过期，用来兜住没送到的通知。
+- 页面按请求渲染，页面背后的 API 读取走 Next.js 的数据缓存（`fetch` 带 `cache: 'force-cache'`），并按显示的内容打标签：`categories`、`products` 或 `branches`。搜索每次都重新读取。缓存的读取一小时后也会过期，用来兜住没送到的通知。
+- 标签故意分得粗。产品的改动可能把它移到另一个分类，或改变分类的数量，所以本来就要丢掉分类的读取；每个产品或分店一个标签的话，slug 改变时还得同时给出旧的和新的；而丢掉一个标签在下次有人访问页面之前不花任何代价。
 - 构建前台时 API 并不存在，所以任何读取 API 的内容都不在构建时预渲染；页面的任何部分也不靠脚本以流式插入，所以不开 JavaScript 的访客能拿到完整页面，不存在的页面也能得到真正的 404。Cache Components（`'use cache'`）会在构建时预渲染页面，并以流式发送无法预渲染的部分，所以前台不开启它。
-- 后台改了分类、产品或其图片、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，以共享密钥作 bearer token，前台逐个重新验证这些标签。
+- 后台改了分类、产品或其图片、区域、分店或其营业时间和闭店日时，API 告诉前台要丢掉哪些标签：调用前台的 `POST /hooks/revalidate`，请求体为 `{"tags": [...]}`，以共享密钥作 bearer token（API 里是 `Storefront:RevalidateSecret`，前台里是 `REVALIDATE_SECRET`，至少 32 个字符）。前台以恒定时间比较密钥，密钥错误或缺失时回答 401 `UNAUTHENTICATED`，有它不用的标签时回答 400 `VALIDATION_FAILED`，否则立即让每个标签过期。API 启动时检查 `Storefront:RevalidateUrl` 和密钥长度，不合格就不启动。
 - 通知经过一个 outbox。Shop 模块里的一个保存拦截器在改动的同一事务里加入 `StorefrontNotices` 行，所以失败的改动什么也不发。一个后台服务每两秒发送到期的行，前台回答 2xx 就删除，其余的稍后重试：5 秒后，然后加倍，最多到 5 分钟，最多 20 次。
 - 没有前台时（`Storefront:RevalidateUrl` 为空，测试和默认的开发环境都是这样）什么也不记录。绕过变更跟踪器保存的改动（`ExecuteUpdate`）不会记录；目录和分店的写入都不这样做。
 - 可用性、价格和任何与已登录客户有关的内容从不缓存（M13）。
