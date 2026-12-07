@@ -13,7 +13,7 @@ namespace RentalMimic.IntegrationTests.Availability;
 public sealed class HoldTests(ApiFactory api) : HoldTestBase(api)
 {
     [Fact]
-    public async Task Rule_7_and_8_a_hold_takes_free_units_in_tag_order_for_15_minutes()
+    public async Task Rule_7_and_8_a_hold_takes_units_that_fit_alike_in_tag_order_for_15_minutes()
     {
         var product = await ProductAsync();
         var third = await AssetAsync(product, "EXC-0003");

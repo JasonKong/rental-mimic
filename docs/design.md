@@ -370,7 +370,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 4. An asset can be allocated when it is at the branch, `InService`, and has no live booking that conflicts.
 5. Holds and order bookings must start and end within the branch's opening hours on open days, from the M1 calendar: the start from opening until before closing, the end from opening up to closing. The days between may be closed, so a weekend hire runs from Friday to Monday. Maintenance blocks may cover any time, and an order's booking ends at the actual return when it is checked in, whenever that is.
 6. Requests carry branch-local date-times in whole minutes, without an offset (`2027-03-01T08:00`). The API converts them with the branch's zone and applies the daylight saving rules from Conventions. Responses carry instants with the branch's offset at that instant. A hold, an order or a maintenance block starts no earlier than the current minute and no more than 365 days ahead, and covers at most 365 days.
-7. Allocation picks free assets in asset-tag order, after any the caller prefers: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts.
+7. Allocation picks the free assets the caller prefers first: an order that is edited prefers the units it had, and a confirmed quote the units of the holds it converts. It takes the rest by best fit, the unit whose free stretch around the period is shortest first, as the M8 section describes; before M8 it took them in asset-tag order.
 8. A hold lasts 15 minutes and can be released early.
 
 **Allocation under concurrency**
@@ -378,7 +378,7 @@ Bookings created by one request share a `GroupId`, a time-ordered GUID. Index: `
 In one transaction, run through EF Core's execution strategy so that deadlocks are retried:
 
 1. Lock the candidate assets: `SELECT Id FROM Assets WITH (UPDLOCK, ROWLOCK) WHERE ProductId = @productId AND BranchId = @branchId AND Status = 'InService' ORDER BY Id`.
-2. Find which of them have no conflicting live booking.
+2. Find which of them have no conflicting live booking, and, from M8, read the free ones' live bookings on either side of the period for best fit (rule 7).
 3. If there are fewer than requested, roll back and return 409 `NOT_AVAILABLE` with the number that are free.
 4. Otherwise insert the bookings and commit.
 
@@ -767,9 +767,10 @@ stateDiagram-v2
 
 **Best-fit allocation**
 
-- Rule 7 of M3 changes: after the units the caller prefers, allocation takes the free unit whose free stretch around the period is shortest. A unit's stretch runs from the end of its previous live booking, turnaround included, or from now, to the start of its next live booking. A stretch with no next booking has no end, and comes after every stretch that has one, the shortest lead first. The asset tag breaks ties.
+- Rule 7 of M3 changes: after the units the caller prefers, allocation takes the free unit whose free stretch around the period is shortest. A unit's stretch runs from the end of its previous live booking, turnaround included, or from now if that is later, but from no later than the period's start, to the start of its next live booking. A stretch with no next booking has no end, and comes after every stretch that has one, the shortest lead first. The asset tag breaks ties.
 - `BestFit` is a pure ranking of the free units, given each one's neighbouring bookings; allocation reads them for the free candidates in its transaction, under the locks it already takes.
-- Property tests (FsCheck): only free units are ranked, each once; for one unit, the longest free stretch left among the units is at least as long as after any other choice.
+- Property tests (FsCheck): only free units are ranked, each once, the preferred ones first; with none preferred, taking the first unit leaves a longest free stretch among the units at least as long as any other choice would, where a stretch without an end is longer than one with an end, and of two without an end the one that starts earlier; the ranking does not depend on the order the units come in.
+- Measured on the larger seed with `scripts/measure-allocation.sh`, in Release, at AKL01 for its product with the most free units (160 in service, with 2,034 bookings), 20 timed runs after 20 to warm up, twice for each build. A hold of one unit took a median of 26 and 31 ms before best fit, and 31 ms both times after. Confirming a quote for one unit took 47 and 43 ms before, and 48 and 49 ms after. Reading the free units' neighbours costs a few milliseconds at most, about as much as the runs differ from each other.
 
 **UI**
 

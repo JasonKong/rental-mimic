@@ -11,7 +11,7 @@ public sealed record AllocationRequest(int BranchId, int ProductId, int Quantity
 {
     /// <summary>
     /// Units to take first when they are free, such as those a hold had or those an order had
-    /// before an edit; the rest are taken in asset-tag order.
+    /// before an edit; the rest are taken by best fit (<see cref="BestFit"/>).
     /// </summary>
     public IReadOnlyCollection<int> Preferred { get; init; } = [];
 
@@ -75,9 +75,10 @@ public interface IAvailabilityService
     Task<AllocationResult> HoldAsync(AllocationRequest request, CancellationToken ct);
 
     /// <summary>
-    /// Allocates free units in asset-tag order and saves their bookings, inside the caller's
-    /// transaction, which must be open and run through the execution strategy. The candidates stay
-    /// locked until it ends, so the caller commits or rolls back soon after.
+    /// Allocates free units by best fit (<see cref="BestFit"/>), after any the caller prefers, and
+    /// saves their bookings, inside the caller's transaction, which must be open and run through the
+    /// execution strategy. The candidates stay locked until it ends, so the caller commits or rolls
+    /// back soon after.
     /// </summary>
     Task<AllocationResult> AllocateAsync(AllocationRequest request, BookingKind kind, CancellationToken ct);
 
@@ -195,20 +196,42 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
 
         var free = candidates
             .Where(c => !busy.Contains(c.Id) && (!request.PreferredOnly || request.Preferred.Contains(c.Id)))
-            .OrderBy(c => request.Preferred.Contains(c.Id) ? 0 : 1)
-            .ThenBy(c => c.AssetTag, StringComparer.Ordinal)
             .ToList();
         if (free.Count < request.Quantity)
         {
             return new AllocationResult.NotAvailable(free.Count);
         }
 
+        // Best fit (M8): each free unit's live bookings on either side of the period, still under
+        // the locks taken above. Every live booking of a free unit lies on one side or the other.
+        var freeIds = free.Select(c => c.Id).ToList();
+        var neighbours = await db.Bookings()
+            .Live(now)
+            .Where(b => freeIds.Contains(b.AssetId))
+            .GroupBy(b => b.AssetId)
+            .Select(g => new
+            {
+                AssetId = g.Key,
+                PreviousEnd = g.Where(b => b.BlockedUntil <= request.StartAt).Max(b => (DateTimeOffset?)b.BlockedUntil),
+                NextStart = g.Where(b => b.StartAt >= blockedUntil).Min(b => (DateTimeOffset?)b.StartAt),
+            })
+            .ToDictionaryAsync(n => n.AssetId, ct);
+        var ranked = BestFit.Rank(
+            request.StartAt,
+            blockedUntil,
+            now,
+            free.Select(c =>
+            {
+                var n = neighbours.GetValueOrDefault(c.Id);
+                return new BestFitCandidate(c.Id, c.AssetTag, n?.PreviousEnd, n?.NextStart) { Preferred = request.Preferred.Contains(c.Id) };
+            }));
+
         var groupId = Guid.CreateVersion7(now);
         var expiresAt = kind == BookingKind.Hold ? now + HoldRules.Lifetime : (DateTimeOffset?)null;
-        var bookings = free.Take(request.Quantity).Select(asset => (asset, booking: new Booking
+        var bookings = ranked.Take(request.Quantity).Select(asset => (asset, booking: new Booking
         {
             GroupId = groupId,
-            AssetId = asset.Id,
+            AssetId = asset.AssetId,
             Kind = kind,
             StartAt = request.StartAt,
             EndAt = request.EndAt,
@@ -235,7 +258,7 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
 
         return new AllocationResult.Allocated(
             groupId,
-            [.. bookings.Select(b => new AllocatedAsset(b.asset.Id, b.asset.AssetTag, b.booking.Id))],
+            [.. bookings.Select(b => new AllocatedAsset(b.asset.AssetId, b.asset.AssetTag, b.booking.Id))],
             blockedUntil,
             expiresAt);
     }

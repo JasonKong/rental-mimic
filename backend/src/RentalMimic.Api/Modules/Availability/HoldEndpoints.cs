@@ -82,8 +82,8 @@ public static class HoldEndpoints
     }
 
     /// <summary>
-    /// Holds free units for 15 minutes, picked in asset-tag order. The period must start and end
-    /// while the branch is open. 409 <c>NOT_AVAILABLE</c> says how many are free, in <c>free</c>.
+    /// Holds free units for 15 minutes, picked by best fit (<see cref="BestFit"/>). The period must
+    /// start and end while the branch is open. 409 <c>NOT_AVAILABLE</c> says how many are free, in <c>free</c>.
     /// Staff can hold at their home branch, region managers in their region, admins anywhere.
     /// </summary>
     private static async Task<Results<Created<HoldResponse>, ProblemHttpResult, ValidationProblem>> CreateAsync(
