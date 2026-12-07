@@ -31,9 +31,21 @@ public sealed class BranchRulesTests
         Assert.Equal(valid, BranchRules.IsRegionCode(code));
     }
 
+    [Fact]
+    public void Time_zones_found_first_in_another_case_do_not_change_the_answer()
+    {
+        // On a file system that ignores case, as macOS's does, this finds the zone, and .NET keeps
+        // this spelling for every later lookup of it. No other test looks this zone up.
+        TimeZoneInfo.TryFindSystemTimeZoneById("atlantic/stanley", out _);
+
+        Assert.True(BranchRules.IsIanaTimeZone("Atlantic/Stanley"));
+        Assert.False(BranchRules.IsIanaTimeZone("atlantic/stanley"));
+    }
+
     [Theory]
     [InlineData("Pacific/Auckland", true)]
     [InlineData("Australia/Sydney", true)]
+    [InlineData("Etc/UTC", true)]
     [InlineData("New Zealand Standard Time", false)]
     [InlineData("pacific/auckland", false)]
     [InlineData("Mars/Olympus_Mons", false)]
