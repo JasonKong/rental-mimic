@@ -1115,8 +1115,8 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Back office**
 
-- A customer's page shows whether it has an online login, whether the email is confirmed, and whether the login is locked or closed.
-- Admins and region managers lock and unlock a customer's login (`POST /api/customers/{id}/login/lock`, `/unlock`); a lock ends its sessions. Unlocking also opens a closed account.
+- A customer's page shows its online login, if it has one: the email, and whether it is active, locked or closed. A login is linked to its customer when its email is confirmed, so a login waiting for confirmation shows on no customer.
+- Admins and region managers, of any region since customers belong to the whole company, lock and unlock a customer's login (`POST /api/customers/{id}/login/lock`, `/unlock`). A lock disables the login without `ClosedAt` and renews its security stamp, so its sessions end and the links already emailed stop working. Unlocking enables a locked or closed login, clears `ClosedAt` and any lockout from wrong passwords, and renews the stamp. Both answer with the customer, change nothing when there is nothing to change, and write `CustomerLocked` or `CustomerUnlocked` when they do. A customer without a login answers 404.
 - The users list, the user screens and the audit log's user filter show staff only.
 
 **Storefront**
@@ -1128,7 +1128,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 **API**
 
 - `/api/shop/auth/*` as above, anonymous; `/api/shop/me*` behind `shop-customer`. Both tagged `Shop`; the storefront's client is generated from the `Public` and `Shop` tags.
-- `GET /api/customers/{id}` gains `onlineLogin` (none, or its email, confirmed, locked, closed); `POST /api/customers/{id}/login/lock` and `/unlock`.
+- `GET /api/customers/{id}` gains `onlineLogin`: null, or the login's email and its status, `Active`, `Locked` or `Closed`. `POST /api/customers/{id}/login/lock` and `/unlock` answer with the customer, under the `manage-customer-logins` policy.
 
 **Tests**
 

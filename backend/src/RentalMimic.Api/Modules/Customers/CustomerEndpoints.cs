@@ -25,7 +25,22 @@ public sealed record CustomerResponse(
     string? Email,
     string? Phone,
     bool IsActive,
-    string Version);
+    string Version,
+    [property: Description("The customer's login on the storefront (M12), or null when it has none.")] CustomerOnlineLogin? OnlineLogin);
+
+/// <summary>
+/// A customer's login on the storefront. A login is linked to its customer when its email is
+/// confirmed, so only a confirmed login is ever shown here.
+/// </summary>
+public sealed record CustomerOnlineLogin(string Email, CustomerLoginStatus Status);
+
+/// <summary>Active, locked by staff, or closed by the customer on the storefront.</summary>
+public enum CustomerLoginStatus
+{
+    Active,
+    Locked,
+    Closed,
+}
 
 /// <summary>The fields a customer's create and update requests share.</summary>
 public interface ICustomerDetails
@@ -131,6 +146,7 @@ public static class CustomerEndpoints
             .RequiresIfMatch()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
+        customers.MapCustomerLogins();
 
         return api;
     }
@@ -199,7 +215,7 @@ public static class CustomerEndpoints
         }
 
         ETags.Write(response, customer.RowVersion);
-        return TypedResults.Ok(ToResponse(customer));
+        return TypedResults.Ok(await ToResponseAsync(customer, db, ct));
     }
 
     private static async Task<Results<Created<CustomerResponse>, ProblemHttpResult>> CreateAsync(
@@ -216,7 +232,7 @@ public static class CustomerEndpoints
         await db.SaveChangesAsync(ct);
 
         ETags.Write(http.Response, customer.RowVersion);
-        return TypedResults.Created($"/api/customers/{customer.Id}", ToResponse(customer));
+        return TypedResults.Created($"/api/customers/{customer.Id}", ToResponse(customer, onlineLogin: null));
     }
 
     /// <summary>
@@ -247,7 +263,7 @@ public static class CustomerEndpoints
         await db.SaveChangesAsync(ct);
 
         ETags.Write(http.Response, customer.RowVersion);
-        return TypedResults.Ok(ToResponse(customer));
+        return TypedResults.Ok(await ToResponseAsync(customer, db, ct));
     }
 
     private static bool IsAdmin(ClaimsPrincipal user) => user.IsInRole(nameof(UserRole.Admin));
@@ -261,6 +277,17 @@ public static class CustomerEndpoints
         customer.Phone = string.IsNullOrWhiteSpace(details.Phone) ? null : details.Phone.Trim();
     }
 
-    private static CustomerResponse ToResponse(Customer c) => new(
-        c.Id, c.Code, c.Name, c.Type, c.DiscountPercent, c.Email, c.Phone, c.IsActive, ETags.ToVersion(c.RowVersion));
+    /// <summary>The customer with its online login, read afresh.</summary>
+    internal static async Task<CustomerResponse> ToResponseAsync(Customer customer, AppDbContext db, CancellationToken ct) =>
+        ToResponse(customer, await db.Users.AsNoTracking()
+            .Where(u => u.CustomerId == customer.Id && u.Kind == UserKind.Customer)
+            .Select(u => new CustomerOnlineLogin(
+                u.Email!,
+                u.ClosedAt != null ? CustomerLoginStatus.Closed
+                    : u.IsActive ? CustomerLoginStatus.Active
+                    : CustomerLoginStatus.Locked))
+            .SingleOrDefaultAsync(ct));
+
+    private static CustomerResponse ToResponse(Customer c, CustomerOnlineLogin? onlineLogin) => new(
+        c.Id, c.Code, c.Name, c.Type, c.DiscountPercent, c.Email, c.Phone, c.IsActive, ETags.ToVersion(c.RowVersion), onlineLogin);
 }

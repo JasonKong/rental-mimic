@@ -9,6 +9,11 @@ export function isAdmin(me: MeResponse): boolean {
   return me.role === 'Admin';
 }
 
+/** Locking and unlocking a customer's online login: admins and region managers, of any region. */
+export function canManageCustomerLogins(me: MeResponse): boolean {
+  return me.role === 'Admin' || me.role === 'RegionManager';
+}
+
 /** Opening hours and closures of a branch: admins, and the manager of the branch's region. */
 export function canManageBranch(me: MeResponse, branch: { regionId: number }): boolean {
   return canManageRegion(me, branch.regionId);

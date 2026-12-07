@@ -496,3 +496,159 @@ export const useUpdateCustomer = <
 > => {
   return useMutation(getUpdateCustomerMutationOptions(options), queryClient);
 };
+export const getLockCustomerLoginUrl = (id: number) => {
+  return `/api/customers/${id}/login/lock`;
+};
+
+export const lockCustomerLogin = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CustomerResponse> => {
+  return apiFetch<CustomerResponse>(getLockCustomerLoginUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getLockCustomerLoginMutationKey = () => ['lockCustomerLogin'] as const;
+
+export const getLockCustomerLoginMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof lockCustomerLogin>>,
+    TError,
+    LockCustomerLoginMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof lockCustomerLogin>>,
+  TError,
+  LockCustomerLoginMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLockCustomerLoginMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof lockCustomerLogin>>,
+    LockCustomerLoginMutationVariables
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return lockCustomerLogin(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LockCustomerLoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof lockCustomerLogin>>
+>;
+
+export type LockCustomerLoginMutationError = ErrorType<ProblemDetails>;
+export type LockCustomerLoginMutationVariables = { id: number };
+
+export const useLockCustomerLogin = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof lockCustomerLogin>>,
+      TError,
+      LockCustomerLoginMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof lockCustomerLogin>>,
+  TError,
+  LockCustomerLoginMutationVariables,
+  TContext
+> => {
+  return useMutation(getLockCustomerLoginMutationOptions(options), queryClient);
+};
+export const getUnlockCustomerLoginUrl = (id: number) => {
+  return `/api/customers/${id}/login/unlock`;
+};
+
+export const unlockCustomerLogin = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CustomerResponse> => {
+  return apiFetch<CustomerResponse>(getUnlockCustomerLoginUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getUnlockCustomerLoginMutationKey = () => ['unlockCustomerLogin'] as const;
+
+export const getUnlockCustomerLoginMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlockCustomerLogin>>,
+    TError,
+    UnlockCustomerLoginMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unlockCustomerLogin>>,
+  TError,
+  UnlockCustomerLoginMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUnlockCustomerLoginMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unlockCustomerLogin>>,
+    UnlockCustomerLoginMutationVariables
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return unlockCustomerLogin(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnlockCustomerLoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unlockCustomerLogin>>
+>;
+
+export type UnlockCustomerLoginMutationError = ErrorType<ProblemDetails>;
+export type UnlockCustomerLoginMutationVariables = { id: number };
+
+export const useUnlockCustomerLogin = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof unlockCustomerLogin>>,
+      TError,
+      UnlockCustomerLoginMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof unlockCustomerLogin>>,
+  TError,
+  UnlockCustomerLoginMutationVariables,
+  TContext
+> => {
+  return useMutation(getUnlockCustomerLoginMutationOptions(options), queryClient);
+};

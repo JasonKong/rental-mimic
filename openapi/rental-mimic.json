@@ -4885,6 +4885,144 @@
         }
       }
     },
+    "/api/customers/{id}/login/lock": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "operationId": "LockCustomerLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{id}/login/unlock": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "operationId": "UnlockCustomerLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/price-lists": {
       "get": {
         "tags": [
@@ -9896,6 +10034,28 @@
           "AUD"
         ]
       },
+      "CustomerLoginStatus": {
+        "enum": [
+          "Active",
+          "Locked",
+          "Closed"
+        ]
+      },
+      "CustomerOnlineLogin": {
+        "required": [
+          "email",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CustomerLoginStatus"
+          }
+        }
+      },
       "CustomerResponse": {
         "required": [
           "id",
@@ -9906,7 +10066,8 @@
           "email",
           "phone",
           "isActive",
-          "version"
+          "version",
+          "onlineLogin"
         ],
         "type": "object",
         "properties": {
@@ -9944,6 +10105,17 @@
           },
           "version": {
             "type": "string"
+          },
+          "onlineLogin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The customer's login on the storefront (M12), or null when it has none.",
+                "$ref": "#/components/schemas/CustomerOnlineLogin"
+              }
+            ]
           }
         }
       },
