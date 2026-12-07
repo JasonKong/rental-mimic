@@ -972,8 +972,8 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 | `/equipment/[category]` | A category's active products, paged; a top-level category also lists its subcategories; `?q=` searches | Cached; a search is read fresh |
 | `/equipment/[category]/[product]` | A product: images, description, specifications | Cached |
 | `/branches`, `/branches/[branch]` | The branches; one branch's address, phone, opening hours and closures in the next eight weeks | Cached |
-| `/privacy`, `/terms` | Short made-up pages | None: prerendered |
-| `/sitemap.xml`, `/robots.txt` | From the public API | Cached |
+| `/privacy`, `/terms` | Short made-up pages | None |
+| `/sitemap.xml`, `/robots.txt` | Every page worth finding; what crawlers may read | Cached |
 
 - A product's URL uses its subcategory's slug. A product asked for under another category is redirected (308) to its own URL.
 - Times and dates are the branch's, as everywhere else.
@@ -982,7 +982,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 - Pages render per request, and the API reads behind them go through Next.js's data cache (`fetch` with `cache: 'force-cache'`), tagged with what they show: `categories`, `products` or `branches`. A search is read fresh each time. A cached read also expires after an hour, which covers a notice that never arrived.
 - The tags are coarse on purpose. A product's change can move it to another category or change a category's count, so it would drop the category reads anyway; a tag for each product or branch would need the old slug as well as the new one when a slug changes; and dropping a tag costs nothing until a page is next visited.
-- Nothing that reads the API is prerendered when the storefront is built, since the API is not there then, and no part of a page is streamed in by a script, so a visitor without JavaScript gets the whole page and a missing page gets a real 404. Cache Components (`'use cache'`) would prerender pages at build time and stream what it could not prerender, so the storefront leaves it off.
+- Nothing that reads the API is prerendered when the storefront is built, since the API is not there then, and every page reads the site's own address when it is asked for (below), so in the end no page is prerendered; and no part of a page is streamed in by a script, so a visitor without JavaScript gets the whole page and a missing page gets a real 404. Cache Components (`'use cache'`) would prerender pages at build time and stream what it could not prerender, so the storefront leaves it off.
 - When the back office changes a category, a product or its images, a region, or a branch or its opening hours or closures, the API tells the storefront which tags to drop: `POST /hooks/revalidate` on the storefront with `{"tags": [...]}` and a shared secret as a bearer token (`Storefront:RevalidateSecret` in the API, `REVALIDATE_SECRET` in the storefront, at least 32 characters). The storefront compares the secret in constant time, answers 401 `UNAUTHENTICATED` to a wrong or missing one and 400 `VALIDATION_FAILED` to a tag it does not use, and otherwise expires each tag at once. The API checks `Storefront:RevalidateUrl` and the secret's length when it starts, and does not start with a bad one.
 - The notices go through an outbox. A save interceptor in the Shop module adds `StorefrontNotices` rows in the same transaction as the change, so a change that fails sends nothing. A background service sends the due rows every two seconds, deletes them once the storefront answers 2xx, and tries the rest again later: after 5 seconds, doubling up to 5 minutes, at most 20 times.
 - Without a storefront (`Storefront:RevalidateUrl` empty, as in the tests and in development by default) nothing is recorded. A change saved around the change tracker (`ExecuteUpdate`) records nothing; the catalogue's and the branches' writes do not do that.
@@ -1015,9 +1015,11 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Search engines and accessibility**
 
-- Every page has a title, a description and a canonical URL from `generateMetadata`, and Open Graph tags. A product page has `Product` JSON-LD without a price; prices come with M13.
-- The sitemap lists the home page, the categories, the active products and the branches; robots.txt allows them and names the sitemap.
-- The pages aim at WCAG 2.2 AA: landmarks, one `h1`, alt text, visible focus, enough contrast. The end-to-end tests check each page with axe.
+- The storefront's own address is `SITE_URL` (`http://localhost:5190` when it is not set), read when a page is asked for so that one image runs anywhere. Canonical URLs, Open Graph, the JSON-LD, the sitemap and robots.txt are built on it; never on the request's `Host`, which a visitor can set.
+- Every page has a title, a description and a canonical URL from its metadata, and Open Graph tags; a product page's Open Graph image is its main picture. Each page of a category is canonical to itself (`?page=2`); a search's results are `noindex, follow` and canonical to the category.
+- A product page has `Product` JSON-LD: its name, description, address, pictures, category and specifications as `additionalProperty`, without a price or an offer; prices come with M13. Every `<` in it is escaped, so no text in the data can close the script.
+- The sitemap lists the home page, the equipment and its categories, the active products (read a hundred at a time, at most 45,000), the branches and the two short pages, without dates: the public API does not say when something changed. robots.txt allows the pages and `/api/public/images/`, disallows the rest of `/api/` and `/hooks/`, and names the sitemap.
+- The pages aim at WCAG 2.2 AA: landmarks, a skip link, one `h1`, alt text, enough contrast, and a visible focus ring in the darkest green, which has 3:1 against the white and pale green it sits on. The end-to-end tests check each page with axe.
 
 **Security headers**
 

@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { JsonLd } from '@/components/JsonLd';
 import { getProduct, productHref } from '@/lib/catalogue';
+import { pageMetadata, siteUrl } from '@/lib/site';
+import { productJsonLd } from '@/lib/structuredData';
 
 interface ProductPageProps {
   params: Promise<{ category: string; product: string }>;
@@ -14,11 +17,13 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
     return { title: 'Product not found' };
   }
 
-  return {
+  return pageMetadata({
     title: `${product.name} hire`,
     description:
       product.description || `${product.name} for hire from Mimic Hire, a made-up hire company.`,
-  };
+    path: productHref(product),
+    image: product.images[0] ?? null,
+  });
 }
 
 /** A product: its pictures, description and specifications, at the URL of its own subcategory. */
@@ -35,9 +40,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const [main, ...more] = product.images;
+  const site = await siteUrl();
 
   return (
     <>
+      <JsonLd data={productJsonLd(product, site)} />
       <Breadcrumbs
         trail={[
           { label: 'Home', href: '/' },

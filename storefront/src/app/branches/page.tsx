@@ -3,12 +3,14 @@ import Link from 'next/link';
 import type { PublicBranchSummary } from '@/api/model';
 import { getBranches } from '@/lib/branches';
 import { telHref } from '@/lib/format';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Branches',
   description:
     'Where to find Mimic Hire, a made-up hire company: its branches in New Zealand and Australia, with their addresses and phone numbers.',
-};
+  path: '/branches',
+});
 
 export default async function BranchesPage() {
   const branches = await getBranches();

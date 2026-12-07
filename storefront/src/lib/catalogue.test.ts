@@ -2,7 +2,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPublicProduct, listPublicCategories, listPublicProducts } from '@/api/endpoints';
 import type { PublicCategory } from '@/api/model';
-import { findCategory, getProduct, getProducts, pageFrom, productHref } from './catalogue';
+import {
+  findCategory,
+  getAllProducts,
+  getProduct,
+  getProducts,
+  pageFrom,
+  productHref,
+} from './catalogue';
 
 vi.mock('next/server', () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock('@/api/endpoints', () => ({
@@ -57,6 +64,38 @@ describe('catalogue reads', () => {
       { category: 'excavators', q: undefined, page: 2, pageSize: 24 },
       { cache: 'force-cache', next: { revalidate: 3600, tags: ['products', 'categories'] } },
     );
+  });
+
+  it('read every product a hundred at a time for the sitemap', async () => {
+    const summary = (n: number) => ({
+      slug: `product-${n}`,
+      name: `Product ${n}`,
+      description: '',
+      category: { slug: 'excavators', name: 'Excavators' },
+      image: null,
+    });
+    vi.mocked(listPublicProducts).mockImplementation(async ({ page = 1 } = {}) =>
+      ok({
+        items: Array.from({ length: page < 3 ? 100 : 5 }, (_, i) => summary((page - 1) * 100 + i)),
+        page,
+        pageSize: 100,
+        total: 205,
+      }),
+    );
+
+    const all = await getAllProducts();
+
+    expect(all).toHaveLength(205);
+    expect(all.at(-1)?.slug).toBe('product-204');
+    expect(vi.mocked(listPublicProducts).mock.calls.map(([params]) => params)).toEqual([
+      { page: 1, pageSize: 100 },
+      { page: 2, pageSize: 100 },
+      { page: 3, pageSize: 100 },
+    ]);
+    expect(listPublicProducts).toHaveBeenCalledWith(expect.anything(), {
+      cache: 'force-cache',
+      next: { revalidate: 3600, tags: ['products', 'categories'] },
+    });
   });
 
   it('read a search fresh each time', async () => {

@@ -4,11 +4,15 @@ import type { PublicCategory, PublicProduct, PublicProductSummary } from '@/api/
 import { getBranches } from '@/lib/branches';
 import { findCategory, getCategories, getProduct, getProducts } from '@/lib/catalogue';
 import HomePage from '../page';
-import ProductPage from './[category]/[product]/page';
+import ProductPage, { generateMetadata as productMetadata } from './[category]/[product]/page';
 import CategoryPage, { generateMetadata as categoryMetadata } from './[category]/page';
 import EquipmentPage from './page';
 
 vi.mock('@/lib/branches', () => ({ getBranches: vi.fn() }));
+vi.mock('@/lib/site', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/site')>()),
+  siteUrl: vi.fn(async () => new URL('https://hire.example.nz')),
+}));
 vi.mock('@/lib/catalogue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/catalogue')>()),
   getCategories: vi.fn(),
@@ -202,6 +206,29 @@ describe('category page', () => {
     expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
   });
 
+  it('gives each page of a category its own canonical address, and keeps searches out of the index', async () => {
+    vi.mocked(findCategory).mockResolvedValue({
+      category: earthmoving,
+      parent: null,
+      children: earthmoving.children,
+    });
+    const metadata = (query: Record<string, string>) =>
+      categoryMetadata({
+        params: Promise.resolve({ category: 'earthmoving' }),
+        searchParams: Promise.resolve(query),
+      });
+
+    const first = await metadata({});
+    expect(first.alternates?.canonical).toBe('/equipment/earthmoving');
+    expect(first.robots).toBeUndefined();
+    expect((await metadata({ page: '2' })).alternates?.canonical).toBe(
+      '/equipment/earthmoving?page=2',
+    );
+    const search = await metadata({ q: 'mini', page: '2' });
+    expect(search.alternates?.canonical).toBe('/equipment/earthmoving');
+    expect(search.robots).toEqual({ index: false, follow: true });
+  });
+
   it('is not found for a category the tree does not have', async () => {
     vi.mocked(findCategory).mockResolvedValue(null);
 
@@ -241,6 +268,27 @@ describe('product page', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/', '/equipment', '/equipment/earthmoving', '/equipment/excavators']);
+  });
+
+  it('carries its structured data and its main picture for search engines and links', async () => {
+    vi.mocked(getProduct).mockResolvedValue(mini);
+
+    const { container } = render(await productPage('excavators', 'mini-excavator'));
+
+    const script = container.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script?.textContent ?? '')).toMatchObject({
+      '@type': 'Product',
+      name: 'Mini excavator',
+      url: 'https://hire.example.nz/equipment/excavators/mini-excavator',
+    });
+    expect(script?.textContent).not.toMatch(/price|offers/i);
+    const metadata = await productMetadata({
+      params: Promise.resolve({ category: 'loaders', product: 'mini-excavator' }),
+    });
+    expect(metadata.alternates?.canonical).toBe('/equipment/excavators/mini-excavator');
+    expect(metadata.openGraph?.images).toEqual([
+      { url: front.url, width: 480, height: 360, alt: front.altText },
+    ]);
   });
 
   it.each(['earthmoving', 'loaders'])(
