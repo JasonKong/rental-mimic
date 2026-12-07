@@ -8,6 +8,7 @@
 import type { AppliedRate } from './appliedRate';
 import type { Money } from './money';
 import type { OrderLinePart } from './orderLinePart';
+import type { OrderPriceList } from './orderPriceList';
 import type { OrderRates } from './orderRates';
 import type { OrderUnit } from './orderUnit';
 import type { QuoteUnit } from './quoteUnit';
@@ -18,6 +19,7 @@ export interface OrderLineResponse {
   sku: string;
   productName: string;
   quantity: number;
+  priceList: OrderPriceList;
   rates: OrderRates;
   isHalfDay: boolean;
   chargeableDays: number;

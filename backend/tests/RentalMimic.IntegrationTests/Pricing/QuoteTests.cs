@@ -70,7 +70,7 @@ public sealed class QuoteTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(TimeSpan.FromHours(13), quote.ReturnAt.Offset);
         Assert.Equal((customer.Id, customer.Code, "Harbour Builders", 10m), (quote.CustomerId, quote.CustomerCode, quote.CustomerName, quote.DiscountPercent));
         Assert.Equal((Currency.NZD, 0.15m), (quote.Currency, quote.TaxRate));
-        Assert.Equal(new QuotePriceList(list.Id, "North 2027", s.World.North.Id, March), quote.PriceList);
+        Assert.Equal(new QuotePriceList(list.Id, "North 2027", s.World.North.Id, March, null), quote.PriceList);
 
         var mini = quote.Lines[0];
         Assert.Equal((s.Mini.Id, "EXC-17", "Mini excavator", 2, false, 9), (mini.ProductId, mini.Sku, mini.ProductName, mini.Quantity, mini.IsHalfDay, mini.ChargeableDays));

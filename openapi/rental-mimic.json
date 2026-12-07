@@ -3489,6 +3489,16 @@
           "Pricing"
         ],
         "operationId": "ListPriceLists",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -7372,6 +7382,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "customerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -8094,6 +8111,7 @@
           "sku",
           "productName",
           "quantity",
+          "priceList",
           "rates",
           "isHalfDay",
           "chargeableDays",
@@ -8126,6 +8144,9 @@
           "quantity": {
             "type": "integer",
             "format": "int32"
+          },
+          "priceList": {
+            "$ref": "#/components/schemas/OrderPriceList"
           },
           "rates": {
             "$ref": "#/components/schemas/OrderRates"
@@ -8179,7 +8200,8 @@
         "required": [
           "id",
           "name",
-          "validFrom"
+          "validFrom",
+          "customerId"
         ],
         "type": "object",
         "properties": {
@@ -8193,6 +8215,13 @@
           "validFrom": {
             "type": "string",
             "format": "date"
+          },
+          "customerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -8713,6 +8742,8 @@
           "name",
           "regionId",
           "regionName",
+          "customerId",
+          "customerName",
           "currency",
           "validFrom",
           "rows",
@@ -8735,6 +8766,19 @@
             "format": "int32"
           },
           "regionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "customerName": {
             "type": [
               "null",
               "string"
@@ -8803,6 +8847,8 @@
           "name",
           "regionId",
           "regionName",
+          "customerId",
+          "customerName",
           "currency",
           "validFrom",
           "rateCount"
@@ -8824,6 +8870,19 @@
             "format": "int32"
           },
           "regionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "customerName": {
             "type": [
               "null",
               "string"
@@ -9129,6 +9188,7 @@
           "isHalfDay",
           "chargeableDays",
           "rate",
+          "priceList",
           "units",
           "rentalCharge",
           "minimumCharge",
@@ -9162,6 +9222,9 @@
           },
           "rate": {
             "$ref": "#/components/schemas/AppliedRate"
+          },
+          "priceList": {
+            "$ref": "#/components/schemas/QuotePriceList"
           },
           "units": {
             "type": "array",
@@ -9211,7 +9274,8 @@
           "id",
           "name",
           "regionId",
-          "validFrom"
+          "validFrom",
+          "customerId"
         ],
         "type": "object",
         "properties": {
@@ -9232,6 +9296,13 @@
           "validFrom": {
             "type": "string",
             "format": "date"
+          },
+          "customerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

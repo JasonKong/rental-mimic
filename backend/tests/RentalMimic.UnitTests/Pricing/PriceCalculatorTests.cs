@@ -127,6 +127,21 @@ public sealed class PriceCalculatorTests
     }
 
     [Fact]
+    public void Totals_2_a_line_from_the_customers_own_list_gets_no_discount()
+    {
+        var quote = PriceCalculator.Calculate(new PricingInput(
+            Pickup,
+            After("9.01:00"),
+            [new PricingLine(7, 2, Example, Discounted: false), new PricingLine(8, 1, Example)],
+            DiscountPercent: 10m,
+            TaxRate: 0.15m));
+
+        Assert.Equal((2160m, 0m, 2160m), (quote.Lines[0].Gross, quote.Lines[0].Discount, quote.Lines[0].Net));
+        Assert.Equal((1080m, 108m, 972m), (quote.Lines[1].Gross, quote.Lines[1].Discount, quote.Lines[1].Net));
+        Assert.Equal((3240m, 108m, 3132m, 469.80m, 3601.80m), (quote.Gross, quote.Discount, quote.Subtotal, quote.Tax, quote.Total));
+    }
+
+    [Fact]
     public void Totals_1_a_line_costs_at_least_its_minimum_charge_for_each_unit()
     {
         var rates = Example with { MinimumCharge = 250m };

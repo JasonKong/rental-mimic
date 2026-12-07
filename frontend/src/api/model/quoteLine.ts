@@ -7,6 +7,7 @@
  */
 import type { AppliedRate } from './appliedRate';
 import type { Money } from './money';
+import type { QuotePriceList } from './quotePriceList';
 import type { QuoteUnit } from './quoteUnit';
 
 export interface QuoteLine {
@@ -17,6 +18,7 @@ export interface QuoteLine {
   isHalfDay: boolean;
   chargeableDays: number;
   rate: AppliedRate;
+  priceList: QuotePriceList;
   units: QuoteUnit[];
   rentalCharge: Money;
   minimumCharge: Money;

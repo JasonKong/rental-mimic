@@ -12,4 +12,6 @@ export interface QuotePriceList {
   /** @nullable */
   regionId: number | null;
   validFrom: string;
+  /** @nullable */
+  customerId: number | null;
 }

@@ -13,4 +13,6 @@ export interface CreatePriceListRequest {
   validFrom: string;
   /** @nullable */
   regionId?: number | null;
+  /** @nullable */
+  customerId?: number | null;
 }

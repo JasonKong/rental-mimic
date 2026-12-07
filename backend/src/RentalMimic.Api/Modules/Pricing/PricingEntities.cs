@@ -1,11 +1,13 @@
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Customers;
 
 namespace RentalMimic.Api.Modules.Pricing;
 
 /// <summary>
-/// One version of a region's prices, or of the default prices, from <see cref="ValidFrom"/> until
-/// the next version starts. Every rate is in <see cref="Currency"/> and excludes tax.
+/// One version of a region's prices, of the default prices, or of one customer's prices (M9), from
+/// <see cref="ValidFrom"/> until the next version starts. Every rate is in <see cref="Currency"/>
+/// and excludes tax.
 /// </summary>
 public sealed class PriceList : AuditableEntity
 {
@@ -17,6 +19,14 @@ public sealed class PriceList : AuditableEntity
     public int? RegionId { get; set; }
 
     public Region? Region { get; set; }
+
+    /// <summary>
+    /// The account customer whose own list this is (M9), or null. A list never has both a region
+    /// and a customer; a customer's list may be in either currency.
+    /// </summary>
+    public int? CustomerId { get; set; }
+
+    public Customer? Customer { get; set; }
 
     /// <summary>A regional list's currency is its region's.</summary>
     public Currency Currency { get; set; }

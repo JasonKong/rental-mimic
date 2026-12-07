@@ -13,7 +13,8 @@ namespace RentalMimic.Api.Modules.Pricing;
 /// </summary>
 public sealed record QuoteRequest(int BranchId, DateTime PickupAt, DateTime ReturnAt, IReadOnlyList<QuoteLineRequest> Lines, int? CustomerId = null);
 
-public sealed record QuotePriceList(int Id, string Name, int? RegionId, DateOnly ValidFrom);
+/// <summary>A price list: a region's, the default (neither), or one customer's own (M9).</summary>
+public sealed record QuotePriceList(int Id, string Name, int? RegionId, DateOnly ValidFrom, int? CustomerId);
 
 /// <summary>Part of a line's breakdown, such as <c>2 × Day at 180.00</c>.</summary>
 public sealed record QuoteUnit(ChargeUnit Unit, int Count, Money Rate, Money Amount);
@@ -21,7 +22,8 @@ public sealed record QuoteUnit(ChargeUnit Unit, int Count, Money Rate, Money Amo
 /// <summary>
 /// One priced line. <c>rentalCharge</c> and <c>minimumCharge</c> are for one unit; <c>gross</c>
 /// is for the quantity, raised to the minimum charge when that is more. <c>rate</c> says which
-/// rate gave the rental charge (M9).
+/// rate gave the rental charge, and <c>priceList</c> which list the rates came from (M9): a line
+/// from the customer's own list has no discount.
 /// </summary>
 public sealed record QuoteLine(
     int ProductId,
@@ -31,6 +33,7 @@ public sealed record QuoteLine(
     bool IsHalfDay,
     int ChargeableDays,
     AppliedRate Rate,
+    QuotePriceList PriceList,
     IReadOnlyList<QuoteUnit> Units,
     Money RentalCharge,
     Money MinimumCharge,
@@ -40,7 +43,9 @@ public sealed record QuoteLine(
     Money Net);
 
 /// <summary>
-/// The price and its working. The times are instants at the branch's offset. Nothing is saved.
+/// The price and its working. The times are instants at the branch's offset. <c>priceList</c> is
+/// the regional or default list, which must apply; each line names the list it was priced from.
+/// Nothing is saved.
 /// </summary>
 public sealed record QuoteResponse(
     int BranchId,
@@ -209,6 +214,7 @@ public static class QuoteEndpoints
                 line.Time.IsHalfDay,
                 line.Time.Days,
                 line.Rate,
+                ToList(product.PriceList),
                 [.. line.Units.Select(u => new QuoteUnit(u.Unit, u.Count, M(u.Rate), M(u.Amount)))],
                 M(line.RentalCharge),
                 M(product.Rates.MinimumCharge),
@@ -230,7 +236,7 @@ public static class QuoteEndpoints
             priced.Customer?.DiscountPercent ?? 0,
             currency,
             priced.TaxRate,
-            new QuotePriceList(priced.PriceList.Id, priced.PriceList.Name, priced.PriceList.RegionId, priced.PriceList.ValidFrom),
+            ToList(priced.PriceList),
             lines,
             M(quote.Gross),
             M(quote.Discount),
@@ -238,4 +244,7 @@ public static class QuoteEndpoints
             M(quote.Tax),
             M(quote.Total));
     }
+
+    private static QuotePriceList ToList(AppliedPriceList list) =>
+        new(list.Id, list.Name, list.RegionId, list.ValidFrom, list.CustomerId);
 }

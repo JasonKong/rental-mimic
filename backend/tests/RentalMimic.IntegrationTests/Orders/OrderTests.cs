@@ -32,7 +32,7 @@ public sealed partial class OrderTests(ApiFactory api) : OrderTestBase(api)
         Assert.Equal(DateTimeOffset.Parse("2027-03-02T08:00+13:00", null), order.PickupAt);
         Assert.Equal(TimeSpan.FromHours(13), order.PickupAt.Offset);
         Assert.Equal(DateTimeOffset.Parse("2027-03-04T17:00+13:00", null), order.ReturnAt);
-        Assert.Equal((new DateOnly(2027, 3, 15), new OrderPriceList(NorthList.Id, "North 2027", new DateOnly(2027, 1, 1))), (order.QuoteValidUntil, order.PriceList));
+        Assert.Equal((new DateOnly(2027, 3, 15), new OrderPriceList(NorthList.Id, "North 2027", new DateOnly(2027, 1, 1), null)), (order.QuoteValidUntil, order.PriceList));
         Assert.Equal((Currency.NZD, 0m, 0.15m), (order.Currency, order.DiscountPercent, order.TaxRate));
         var line = Assert.Single(order.Lines);
         Assert.Equal(("EXC-17", 1, false, 3), (line.Sku, line.Quantity, line.IsHalfDay, line.ChargeableDays));

@@ -11,11 +11,13 @@ using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Infrastructure.Validation;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Customers;
 
 namespace RentalMimic.Api.Modules.Pricing;
 
+/// <summary>A list in the list of lists: a region's, a customer's (M9), or the default (neither).</summary>
 public sealed record PriceListSummary(
-    int Id, string Name, int? RegionId, string? RegionName, Currency Currency, DateOnly ValidFrom, int RateCount);
+    int Id, string Name, int? RegionId, string? RegionName, int? CustomerId, string? CustomerName, Currency Currency, DateOnly ValidFrom, int RateCount);
 
 /// <summary>One product's rates as amount strings, such as <c>"180.00"</c>, in the list's currency.</summary>
 public sealed record ProductRates(
@@ -33,6 +35,8 @@ public sealed record PriceListResponse(
     string Name,
     int? RegionId,
     string? RegionName,
+    int? CustomerId,
+    string? CustomerName,
     Currency Currency,
     DateOnly ValidFrom,
     IReadOnlyList<PriceListRow> Rows,
@@ -46,11 +50,14 @@ public interface IPriceListDetails
     DateOnly ValidFrom { get; }
 }
 
-/// <summary>A new, empty price list. Leave out <c>regionId</c> for a default list.</summary>
-public sealed record CreatePriceListRequest(string Name, Currency Currency, DateOnly ValidFrom, int? RegionId = null)
+/// <summary>
+/// A new, empty price list: a region's, one account customer's (M9), or, with neither, a default
+/// list. A list is never for both.
+/// </summary>
+public sealed record CreatePriceListRequest(string Name, Currency Currency, DateOnly ValidFrom, int? RegionId = null, int? CustomerId = null)
     : IPriceListDetails;
 
-/// <summary>A list's name and start date; its region and currency stay as they are.</summary>
+/// <summary>A list's name and start date; its region or customer and its currency stay as they are.</summary>
 public sealed record UpdatePriceListRequest(string Name, DateOnly ValidFrom) : IPriceListDetails;
 
 /// <summary>A new version of a list, with all its rates, starting after the list it copies.</summary>
@@ -98,6 +105,10 @@ public sealed class CreatePriceListRequestValidator : AbstractValidator<CreatePr
         Include(new PriceListDetailsValidator());
         RuleFor(l => l.Currency).IsInEnum().WithMessage("Choose NZD or AUD.");
         RuleFor(l => l.RegionId).GreaterThan(0).When(l => l.RegionId is not null).WithMessage("Choose a region.");
+        RuleFor(l => l.CustomerId).Cascade(CascadeMode.Stop)
+            .Must(id => id > 0).WithMessage("Choose a customer.")
+            .Must((l, _) => l.RegionId is null).WithMessage("A list is for a region or a customer, not both.")
+            .When(l => l.CustomerId is not null);
     }
 }
 
@@ -164,7 +175,8 @@ internal sealed class PriceRateInputValidator : AbstractValidator<PriceRateInput
 /// <summary>
 /// Price lists belong to the whole company: every signed-in user reads them, and only admins
 /// change them. A list is versioned by date: a new version is a copy with a later
-/// <c>validFrom</c>, so quotes and orders priced from the old one can still be explained.
+/// <c>validFrom</c>, so quotes and orders priced from the old one can still be explained. A
+/// customer's own lists (M9) are versioned per currency.
 /// </summary>
 public static class PriceListEndpoints
 {
@@ -207,20 +219,35 @@ public static class PriceListEndpoints
         return api;
     }
 
-    /// <summary>Default lists first, then by region name; newest version first within each.</summary>
-    private static async Task<Ok<List<PriceListSummary>>> ListAsync(AppDbContext db, CancellationToken ct) =>
+    /// <summary>
+    /// Default lists first, then by region name, then customers' lists by customer name (M9);
+    /// newest version first within each. With <paramref name="customerId"/>, only that customer's lists.
+    /// </summary>
+    private static async Task<Ok<List<PriceListSummary>>> ListAsync(int? customerId, AppDbContext db, CancellationToken ct) =>
         TypedResults.Ok(await db.PriceLists().AsNoTracking()
-            .OrderBy(l => l.RegionId == null ? 0 : 1)
+            .Where(l => customerId == null || l.CustomerId == customerId)
+            .OrderBy(l => l.CustomerId != null ? 2 : l.RegionId != null ? 1 : 0)
             .ThenBy(l => l.Region!.Name)
+            .ThenBy(l => l.Customer!.Name)
+            .ThenBy(l => l.CustomerId)
+            .ThenBy(l => l.Currency)
             .ThenByDescending(l => l.ValidFrom)
             .Select(l => new PriceListSummary(
-                l.Id, l.Name, l.RegionId, l.Region != null ? l.Region.Name : null, l.Currency, l.ValidFrom, l.Rates.Count))
+                l.Id,
+                l.Name,
+                l.RegionId,
+                l.Region != null ? l.Region.Name : null,
+                l.CustomerId,
+                l.Customer != null ? l.Customer.Name : null,
+                l.Currency,
+                l.ValidFrom,
+                l.Rates.Count))
             .ToListAsync(ct));
 
     private static async Task<Results<Ok<PriceListResponse>, ProblemHttpResult>> GetAsync(
         int id, AppDbContext db, HttpResponse response, CancellationToken ct)
     {
-        var list = await db.PriceLists().AsNoTracking().Include(l => l.Region).SingleOrDefaultAsync(l => l.Id == id, ct);
+        var list = await db.PriceLists().AsNoTracking().Include(l => l.Region).Include(l => l.Customer).SingleOrDefaultAsync(l => l.Id == id, ct);
         if (list is null)
         {
             return NotFound();
@@ -248,9 +275,30 @@ public static class PriceListEndpoints
             }
         }
 
-        if (await StartsOnAsync(db, request.RegionId, request.ValidFrom, exceptId: null, ct))
+        Customer? customer = null;
+        if (request.CustomerId is { } customerId)
         {
-            return DateTaken(request.RegionId);
+            customer = await db.Customers().SingleOrDefaultAsync(c => c.Id == customerId, ct);
+            if (customer is null)
+            {
+                return ApiProblem.Validation("customerId", "Choose a customer.");
+            }
+
+            if (customer.Type != CustomerType.Account)
+            {
+                return ApiProblem.Validation("customerId", "Only an account customer has its own price list.");
+            }
+
+            if (!customer.IsActive)
+            {
+                return ApiProblem.Validation("customerId", "This customer is inactive.");
+            }
+        }
+
+        var owner = new ListOwner(request.RegionId, request.CustomerId, request.Currency);
+        if (await StartsOnAsync(db, owner, request.ValidFrom, exceptId: null, ct))
+        {
+            return DateTaken(owner);
         }
 
         var list = new PriceList
@@ -258,24 +306,26 @@ public static class PriceListEndpoints
             Name = request.Name.Trim(),
             RegionId = request.RegionId,
             Region = region,
+            CustomerId = request.CustomerId,
+            Customer = customer,
             Currency = request.Currency,
             ValidFrom = request.ValidFrom,
         };
         db.Add(list);
         if (await TrySaveAsync(db, ct) is false)
         {
-            return DateTaken(request.RegionId);
+            return DateTaken(owner);
         }
 
         ETags.Write(response, list.RowVersion);
         return TypedResults.Created($"/api/price-lists/{list.Id}", await ToResponseAsync(db, list, ct));
     }
 
-    /// <summary>Needs <c>If-Match</c>. The region and currency cannot change.</summary>
+    /// <summary>Needs <c>If-Match</c>. The region or customer and the currency cannot change.</summary>
     private static async Task<Results<Ok<PriceListResponse>, ProblemHttpResult, ValidationProblem>> UpdateAsync(
         int id, UpdatePriceListRequest request, AppDbContext db, HttpContext http, CancellationToken ct)
     {
-        var list = await db.PriceLists().Include(l => l.Region).SingleOrDefaultAsync(l => l.Id == id, ct);
+        var list = await db.PriceLists().Include(l => l.Region).Include(l => l.Customer).SingleOrDefaultAsync(l => l.Id == id, ct);
         if (list is null)
         {
             return NotFound();
@@ -286,16 +336,17 @@ public static class PriceListEndpoints
             return versionProblem;
         }
 
-        if (request.ValidFrom != list.ValidFrom && await StartsOnAsync(db, list.RegionId, request.ValidFrom, list.Id, ct))
+        var owner = ListOwner.Of(list);
+        if (request.ValidFrom != list.ValidFrom && await StartsOnAsync(db, owner, request.ValidFrom, list.Id, ct))
         {
-            return DateTaken(list.RegionId);
+            return DateTaken(owner);
         }
 
         list.Name = request.Name.Trim();
         list.ValidFrom = request.ValidFrom;
         if (await TrySaveAsync(db, ct) is false)
         {
-            return DateTaken(list.RegionId);
+            return DateTaken(owner);
         }
 
         ETags.Write(http.Response, list.RowVersion);
@@ -309,7 +360,7 @@ public static class PriceListEndpoints
     private static async Task<Results<Ok<PriceListResponse>, ProblemHttpResult, ValidationProblem>> UpdateRatesAsync(
         int id, UpdatePriceRatesRequest request, AppDbContext db, HttpContext http, CancellationToken ct)
     {
-        var list = await db.PriceLists().Include(l => l.Region).Include(l => l.Rates).SingleOrDefaultAsync(l => l.Id == id, ct);
+        var list = await db.PriceLists().Include(l => l.Region).Include(l => l.Customer).Include(l => l.Rates).SingleOrDefaultAsync(l => l.Id == id, ct);
         if (list is null)
         {
             return NotFound();
@@ -381,7 +432,7 @@ public static class PriceListEndpoints
         return TypedResults.Ok(await ToResponseAsync(db, list, ct));
     }
 
-    /// <summary>Starts a new version of a list: the same region, currency and rates, from a later date.</summary>
+    /// <summary>Starts a new version of a list: the same region or customer, currency and rates, from a later date.</summary>
     private static async Task<Results<Created<PriceListResponse>, ProblemHttpResult, ValidationProblem>> CopyAsync(
         int id, CopyPriceListRequest request, AppDbContext db, HttpResponse response, CancellationToken ct)
     {
@@ -397,15 +448,17 @@ public static class PriceListEndpoints
                 "validFrom", $"Use a date after {source.ValidFrom.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}, when the list it copies starts.");
         }
 
-        if (await StartsOnAsync(db, source.RegionId, request.ValidFrom, exceptId: null, ct))
+        var owner = ListOwner.Of(source);
+        if (await StartsOnAsync(db, owner, request.ValidFrom, exceptId: null, ct))
         {
-            return DateTaken(source.RegionId);
+            return DateTaken(owner);
         }
 
         var copy = new PriceList
         {
             Name = request.Name.Trim(),
             RegionId = source.RegionId,
+            CustomerId = source.CustomerId,
             Currency = source.Currency,
             ValidFrom = request.ValidFrom,
         };
@@ -423,18 +476,32 @@ public static class PriceListEndpoints
         db.Add(copy);
         if (await TrySaveAsync(db, ct) is false)
         {
-            return DateTaken(source.RegionId);
+            return DateTaken(owner);
         }
 
         await db.Entry(copy).Reference(l => l.Region).LoadAsync(ct);
+        await db.Entry(copy).Reference(l => l.Customer).LoadAsync(ct);
         ETags.Write(response, copy.RowVersion);
         return TypedResults.Created($"/api/price-lists/{copy.Id}", await ToResponseAsync(db, copy, ct));
     }
 
-    private static Task<bool> StartsOnAsync(AppDbContext db, int? regionId, DateOnly validFrom, int? exceptId, CancellationToken ct) =>
-        db.PriceLists().AnyAsync(l => l.RegionId == regionId && l.ValidFrom == validFrom && l.Id != exceptId, ct);
+    /// <summary>
+    /// Whose versions a list is one of: a region's or the default's, or a customer's in one
+    /// currency (M9). Each version of one owner starts on its own date.
+    /// </summary>
+    private sealed record ListOwner(int? RegionId, int? CustomerId, Currency Currency)
+    {
+        public static ListOwner Of(PriceList list) => new(list.RegionId, list.CustomerId, list.Currency);
+    }
 
-    /// <summary>False when the save broke the unique index on region and start date.</summary>
+    private static Task<bool> StartsOnAsync(AppDbContext db, ListOwner owner, DateOnly validFrom, int? exceptId, CancellationToken ct) =>
+        owner.CustomerId is { } customerId
+            ? db.PriceLists().AnyAsync(
+                l => l.CustomerId == customerId && l.Currency == owner.Currency && l.ValidFrom == validFrom && l.Id != exceptId, ct)
+            : db.PriceLists().AnyAsync(
+                l => l.CustomerId == null && l.RegionId == owner.RegionId && l.ValidFrom == validFrom && l.Id != exceptId, ct);
+
+    /// <summary>False when the save broke a unique index on the owner and start date.</summary>
     private static async Task<bool> TrySaveAsync(AppDbContext db, CancellationToken ct)
     {
         try
@@ -448,9 +515,14 @@ public static class PriceListEndpoints
         }
     }
 
-    private static ValidationProblem DateTaken(int? regionId) => ApiProblem.Validation(
+    private static ValidationProblem DateTaken(ListOwner owner) => ApiProblem.Validation(
         "validFrom",
-        regionId is null ? "Another default list starts on this date." : "Another list for this region starts on this date.");
+        owner switch
+        {
+            { CustomerId: not null } => $"Another {owner.Currency} list for this customer starts on this date.",
+            { RegionId: not null } => "Another list for this region starts on this date.",
+            _ => "Another default list starts on this date.",
+        });
 
     private static ProblemHttpResult NotFound() => ApiProblem.NotFound("The price list");
 
@@ -468,7 +540,16 @@ public static class PriceListEndpoints
                 p.Id, p.Sku, p.Name, p.CategoryName, p.IsActive, rates.TryGetValue(p.Id, out var rate) ? ToRates(rate) : null))
             .ToList();
         return new PriceListResponse(
-            list.Id, list.Name, list.RegionId, list.Region?.Name, list.Currency, list.ValidFrom, rows, ETags.ToVersion(list.RowVersion));
+            list.Id,
+            list.Name,
+            list.RegionId,
+            list.Region?.Name,
+            list.CustomerId,
+            list.Customer?.Name,
+            list.Currency,
+            list.ValidFrom,
+            rows,
+            ETags.ToVersion(list.RowVersion));
     }
 
     private static ProductRates ToRates(PriceRate rate) => new(

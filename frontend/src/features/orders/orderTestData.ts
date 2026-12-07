@@ -3,6 +3,7 @@ import type {
   HoldResponse,
   Money,
   OrderEventResponse,
+  OrderPriceList,
   OrderResponse,
   OrderSummary,
   OrderUnit,
@@ -11,6 +12,14 @@ import type {
 import { auckland, harbourBuilders } from '../../test/fixtures';
 
 export const nzd = (amount: string): Money => ({ amount, currency: 'NZD' });
+
+/** North's list, which prices the order and each of its lines. */
+const north2026List: OrderPriceList = {
+  id: 3,
+  name: 'North 2026',
+  validFrom: '2026-01-01',
+  customerId: null,
+};
 
 function unit(assetId: number, assetTag: string): OrderUnit {
   return {
@@ -46,7 +55,7 @@ export const reservedOrder: OrderResponse = {
   actualPickupAt: null,
   actualReturnAt: null,
   quoteValidUntil: '2027-03-15',
-  priceList: { id: 3, name: 'North 2026', validFrom: '2026-01-01' },
+  priceList: north2026List,
   currency: 'NZD',
   discountPercent: 12.5,
   taxRate: 0.15,
@@ -57,6 +66,7 @@ export const reservedOrder: OrderResponse = {
       sku: 'EXC-17',
       productName: 'Mini excavator',
       quantity: 2,
+      priceList: north2026List,
       rates: {
         halfDayRate: null,
         dayRate: nzd('168.00'),
@@ -248,6 +258,7 @@ export const orderQuote: QuoteResponse = {
     sku: line.sku,
     productName: line.productName,
     quantity: line.quantity,
+    priceList: { ...line.priceList, regionId: line.priceList.customerId === null ? 1 : null },
     isHalfDay: line.isHalfDay,
     chargeableDays: line.chargeableDays,
     rate: line.rate,

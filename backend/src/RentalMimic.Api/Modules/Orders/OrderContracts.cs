@@ -107,7 +107,8 @@ public sealed record OrderBranch(int Id, string Code, string Name, string TimeZo
 
 public sealed record OrderCustomer(int Id, string Code, string Name, CustomerType Type);
 
-public sealed record OrderPriceList(int Id, string Name, DateOnly ValidFrom);
+/// <summary>A price list: the order's regional or default list, or a line's customer list (M9).</summary>
+public sealed record OrderPriceList(int Id, string Name, DateOnly ValidFrom, int? CustomerId);
 
 /// <summary>The rates a line was priced at, excluding tax. Lines priced before M9 have no weekend or long-term rate.</summary>
 public sealed record OrderRates(
@@ -146,6 +147,8 @@ public sealed record OrderLinePart(
 /// A line with its working, as the quote API shows it, its parts and its units. <c>rentalCharge</c>
 /// is for one unit; <c>gross</c> is for the quantity, raised to the minimum charge when that is
 /// more. A line priced in parts shows its last part's time and working, and the sum of its parts.
+/// <c>priceList</c> is the list its rates came from (M9): a line from the customer's own list has
+/// no discount.
 /// </summary>
 public sealed record OrderLineResponse(
     int Id,
@@ -153,6 +156,7 @@ public sealed record OrderLineResponse(
     string Sku,
     string ProductName,
     int Quantity,
+    OrderPriceList PriceList,
     OrderRates Rates,
     bool IsHalfDay,
     int ChargeableDays,
