@@ -1,0 +1,315 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { cancelShopOrder, getShopOrder } from '@/api/endpoints';
+import type { ShopOrderResponse } from '@/api/model';
+import { failureMessage, signInPath } from '@/lib/account';
+import { ifMatch, newIdempotencyKey, problemDetail } from '@/lib/booking';
+import {
+  formatChargeable,
+  formatLocal,
+  formatMoney,
+  formatRate,
+  localPart,
+  telHref,
+} from '@/lib/format';
+import { isOrderNumber, statusText } from '@/lib/orders';
+import { FormMessage } from '../account/Field';
+
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'missing' }
+  | { kind: 'failed'; reason: string }
+  | { kind: 'order'; order: ShopOrderResponse };
+
+/** A response's status, with 0 for none at all (apiFetch). */
+type Answer = { status: number; data: unknown };
+
+/**
+ * One of the customer's orders (M13): its status, branch, times, lines and totals, and the cancel
+ * button while the rule allows it, or the reason it does not. Cancelling asks first, then sends
+ * the order's version with a key, so a repeated click cancels once.
+ */
+export function OrderPanel({ number, placed }: { number: string; placed: boolean }) {
+  const router = useRouter();
+  const [load, setLoad] = useState<Load>(
+    isOrderNumber(number) ? { kind: 'loading' } : { kind: 'missing' },
+  );
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const cancelling = useRef<string | null>(null);
+  const question = useRef<HTMLDivElement>(null);
+  const path = `/account/orders/${number}`;
+
+  const answered = useCallback(
+    (response: Answer) => {
+      if (response.status === 200) {
+        setLoad({ kind: 'order', order: response.data as ShopOrderResponse });
+      } else if (response.status === 404) {
+        setLoad({ kind: 'missing' });
+      } else if (response.status === 401) {
+        router.replace(signInPath(path));
+      } else {
+        setLoad({
+          kind: 'failed',
+          reason:
+            (response.status === 403 && problemDetail(response.data)) ||
+            failureMessage(response.status),
+        });
+      }
+    },
+    [path, router],
+  );
+
+  useEffect(() => {
+    if (!isOrderNumber(number)) {
+      return;
+    }
+
+    let live = true;
+    getShopOrder(number)
+      .then((response: Answer) => live && answered(response))
+      .catch(() => live && setLoad({ kind: 'failed', reason: failureMessage(0) }));
+    return () => {
+      live = false;
+    };
+  }, [answered, number]);
+
+  useEffect(() => {
+    if (asking) {
+      question.current?.focus();
+    }
+  }, [asking]);
+
+  async function cancel(order: ShopOrderResponse) {
+    const key = cancelling.current ?? newIdempotencyKey();
+    cancelling.current = key;
+    setBusy(true);
+    setMessage(null);
+    const response: Answer = await cancelShopOrder(order.number, {
+      headers: { ...ifMatch(order.version), 'Idempotency-Key': key },
+    });
+    setBusy(false);
+    if (response.status !== 0) {
+      cancelling.current = null;
+    }
+
+    if (response.status === 200) {
+      setAsking(false);
+      answered(response);
+      setMessage({
+        tone: 'success',
+        text: 'Your order is cancelled. We have emailed you to say so.',
+      });
+    } else if (response.status === 409 || response.status === 412) {
+      setAsking(false);
+      answered(await getShopOrder(order.number));
+      setMessage({
+        tone: 'error',
+        text:
+          response.status === 409
+            ? (problemDetail(response.data) ?? 'This order cannot be cancelled online.')
+            : 'The order changed while you were looking at it. Check it, then try again.',
+      });
+    } else if (response.status === 0) {
+      setMessage({
+        tone: 'error',
+        text: 'We could not tell whether the order was cancelled. Try again: it is only cancelled once.',
+      });
+    } else if (response.status === 401) {
+      router.replace(signInPath(path));
+    } else {
+      setMessage({ tone: 'error', text: failureMessage(response.status) });
+    }
+  }
+
+  if (load.kind === 'loading') {
+    return <p aria-live="polite">Loading the order…</p>;
+  }
+
+  if (load.kind === 'missing') {
+    return (
+      <>
+        <h1 className="mb-6 text-3xl font-bold">Order not found</h1>
+        <p>
+          We cannot find that order in your account.{' '}
+          <Link href="/account/orders" className="font-semibold underline">
+            See your orders
+          </Link>
+        </p>
+      </>
+    );
+  }
+
+  if (load.kind === 'failed') {
+    return (
+      <>
+        <h1 className="mb-6 text-3xl font-bold">Order {number}</h1>
+        <FormMessage tone="error">{load.reason}</FormMessage>
+      </>
+    );
+  }
+
+  const order = load.order;
+  const branch = order.branch;
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <h1 className="text-3xl font-bold">Order {order.number}</h1>
+        <p className="mt-1 text-lg">{statusText(order.status)}</p>
+      </div>
+      {placed && order.status === 'Reserved' && !message ? (
+        <FormMessage tone="success">
+          Your order is placed and the equipment is reserved for you. We have emailed you the
+          details.
+        </FormMessage>
+      ) : null}
+      {message ? <FormMessage tone={message.tone}>{message.text}</FormMessage> : null}
+
+      <section aria-labelledby="where-heading" className="flex flex-col gap-2">
+        <h2 id="where-heading" className="text-xl font-semibold">
+          Where and when
+        </h2>
+        <p>
+          <strong>{branch.name}</strong>, {branch.addressLine}, {branch.city} {branch.postcode}.
+          Phone{' '}
+          <a href={telHref(branch.phone)} className="underline">
+            {branch.phone}
+          </a>
+          .
+        </p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6">
+          <dt className="font-medium">Pickup</dt>
+          <dd>{formatLocal(localPart(order.pickupAt))}</dd>
+          <dt className="font-medium">Return</dt>
+          <dd>{formatLocal(localPart(order.returnAt))}</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="lines-heading" className="flex flex-col gap-2">
+        <h2 id="lines-heading" className="text-xl font-semibold">
+          Equipment
+        </h2>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b">
+              <th scope="col" className="py-2 pr-4">
+                Item
+              </th>
+              <th scope="col" className="py-2 pr-4 text-right">
+                How many
+              </th>
+              <th scope="col" className="py-2 pr-4">
+                Charged for
+              </th>
+              <th scope="col" className="py-2 text-right">
+                Price
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.lines.map((line) => (
+              <tr key={line.product} className="border-b">
+                <th scope="row" className="py-2 pr-4 font-medium">
+                  {line.name}
+                </th>
+                <td className="py-2 pr-4 text-right">{line.quantity}</td>
+                <td className="py-2 pr-4">
+                  {formatChargeable(line.isHalfDay, line.chargeableDays)}
+                </td>
+                <td className="py-2 text-right">{formatMoney(line.net)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+          {Number(order.discount.amount) > 0 ? (
+            <>
+              <dt>List price</dt>
+              <dd className="text-right">{formatMoney(order.gross)}</dd>
+              <dt>Your discount ({order.discountPercent}%)</dt>
+              <dd className="text-right">−{formatMoney(order.discount)}</dd>
+            </>
+          ) : null}
+          <dt>Before tax</dt>
+          <dd className="text-right">{formatMoney(order.subtotal)}</dd>
+          <dt>Tax ({formatRate(order.taxRate)})</dt>
+          <dd className="text-right">{formatMoney(order.tax)}</dd>
+          <dt className="font-semibold">Total, paid at the branch</dt>
+          <dd className="text-right font-semibold">{formatMoney(order.total)}</dd>
+        </dl>
+      </section>
+
+      {order.status !== 'Cancelled' ? (
+        <section aria-labelledby="cancel-heading" className="flex flex-col gap-3">
+          <h2 id="cancel-heading" className="text-xl font-semibold">
+            Cancelling
+          </h2>
+          {order.canCancel && order.cancelUntil ? (
+            <>
+              <p>
+                You can cancel this order online until {formatLocal(localPart(order.cancelUntil))},
+                24 hours before the pickup.
+              </p>
+              {asking ? (
+                <div
+                  ref={question}
+                  tabIndex={-1}
+                  role="group"
+                  aria-labelledby="cancel-question"
+                  className="flex flex-col gap-3 rounded border border-amber-300 bg-amber-50 p-4"
+                >
+                  <p id="cancel-question" className="font-semibold">
+                    Cancel order {order.number}? The equipment goes back for others to hire.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => cancel(order)}
+                      disabled={busy}
+                      className="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-60"
+                    >
+                      Yes, cancel it
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAsking(false)}
+                      className="rounded border px-4 py-2 text-sm"
+                    >
+                      Keep my order
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAsking(true)}
+                  className="self-start rounded border border-red-700 px-4 py-2 text-sm font-semibold text-red-800"
+                >
+                  Cancel this order
+                </button>
+              )}
+            </>
+          ) : (
+            <p>
+              {order.cancelReason ?? 'This order cannot be cancelled online.'} Phone{' '}
+              <a href={telHref(branch.phone)} className="underline">
+                {branch.phone}
+              </a>
+              .
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      <p>
+        <Link href="/account/orders" className="underline">
+          All your orders
+        </Link>
+      </p>
+    </div>
+  );
+}
