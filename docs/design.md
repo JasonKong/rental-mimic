@@ -51,13 +51,14 @@ The company, branches, products, customers and prices are all made up. Nothing c
 | Order | A customer's rental: lines of products for a period, moving from Quote to Closed |
 | Branch board | A branch's view of today's pickups, returns due, overdue returns and conflicts |
 | Transfer | A move of assets from one branch to another, booked from its dispatch until they are received |
+| Customer login | A customer's own sign-in to the storefront (M12): an email and a password, bound to an account customer once the email is confirmed; it reaches nothing of the back office |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     UI[React SPA] -->|/api, cookie auth| HOST
-    SF[Next.js storefront] -->|/api/public| HOST
+    SF[Next.js storefront] -->|/api/public, /api/shop| HOST
     subgraph HOST[ASP.NET Core API]
       direction TB
       OR[Orders] --> AV[Availability]
@@ -76,13 +77,14 @@ flowchart LR
       AU[Auth] --> BR
       SH[Shop] --> CAT
       SH --> BR
+      SH --> CU
     end
     HOST --> DB[(SQL Server)]
 ```
 
 The Auth module holds sign-in, the users, two-factor sign-in and the audit log (M10). The live board's hub sits outside the modules: it only passes on which branches' boards changed (M10).
 
-The storefront (M11) is a second web app, for the public: Next.js renders its pages on the server from the API's public endpoints, which the Shop module holds. The API also tells the storefront when cached pages are out of date.
+The storefront (M11) is a second web app, for the public: Next.js renders its pages on the server from the API's public endpoints, which the Shop module holds. The API also tells the storefront when cached pages are out of date. From M12 the Shop module also holds the customers' own sign-in and account (`/api/shop`), with a cookie of its own that no staff endpoint accepts.
 
 In development, Vite serves the SPA and proxies `/api` to the API, so the browser sees one origin. In the M6 container, the API serves the built SPA itself. Either way there is no CORS, and the auth cookie stays first-party.
 
@@ -1046,6 +1048,92 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 
 **Exit criteria**: every rule above has a test that names it; a product page fetched without JavaScript holds its content and metadata; a change in the back office reaches the storefront without a restart; both images start with one command; the back office's tests still pass; CI is green.
 
+## M12 Customer accounts
+
+**Goal**: let visitors to the storefront open an account, confirm their email, sign in, reset a forgotten password and keep their details, as a second kind of identity beside staff that can reach nothing of the back office. Staff see in the back office which customers have an online account and can lock it. Online booking comes in M13: an account here only signs in.
+
+**Data**
+
+| Table | Change |
+| --- | --- |
+| Users | Kind (`Staff` or `Customer`, default `Staff`), CustomerId (optional, unique when set, a foreign key to an `Account` customer). Identity's `EmailConfirmed` and `PhoneNumber` come into use for customer logins |
+| EmailOutbox | Id, To, Subject, TextBody, HtmlBody, Purpose, CreatedAt, Attempts, NextAttemptAt, SentAt, LastError: emails not yet sent, and when the sent ones went |
+| DataProtectionKeys | ASP.NET Core's data protection keys, which sign the cookies and the email links |
+
+- A customer login is a row in Identity's users table with `Kind = Customer`, no role, no home branch and no region. Sharing the table reuses Identity's password hashing, lockout, security stamp and its email confirmation and password reset tokens, and the audit fields can name a customer the way they name staff. The cost is that every staff screen and query must leave customer logins out; M12 does that for the users list, the audit log's user filter and sign-in.
+- Email addresses stay unique across the whole table, staff and customers: one person cannot be both with the same address. Staff use their work address, so this does not get in the way here.
+- The data protection keys move from the machine's disk into the database, so a restart of the container or a second instance neither ends sessions nor breaks a link in an email already sent.
+- A customer login has no customer until its email is confirmed. Confirming binds it to the active `Account` customer with the same email that has no login yet, if staff made one, so it keeps its discount; otherwise it makes a new `Account` customer with no discount, from the name and phone given at registration. Binding happens only once the address is proved, so nobody takes over a customer by typing its email.
+
+**Two identities, kept apart**
+
+- Staff keep their cookie `rm_auth` (`SameSite=Strict`, 10 hours sliding). Customers get a cookie of their own, `rm_shop`, from a second cookie scheme, `Shop`: `HttpOnly`, `SameSite=Lax` so that a visitor arriving from a search engine or an email link is still signed in, 14 days sliding. A cross-site form still cannot use it: the API takes only JSON.
+- The separation has three layers, and each has tests:
+  1. Each scheme reads only its own cookie. Staff endpoints authenticate with the staff scheme only, the `/api/shop/*` endpoints with the `Shop` scheme only.
+  2. Every staff endpoint requires one of the three staff roles; customer logins have none. Staff sign-in answers a customer login like a wrong password.
+  3. The `shop-customer` policy requires the `Shop` scheme and the claim `rm:kind` = `customer`. Customer sign-in answers a staff login like a wrong password.
+- A test builds its list from the app's own route table: every endpoint outside `/api/public`, `/api/shop/auth` and health answers 401 to a customer's cookie, and every `/api/shop/*` endpoint behind sign-in answers 401 to a staff cookie. A new endpoint is in the list without anyone adding it.
+- The `Shop` cookie is checked against the login's security stamp on every request, as staff cookies are (M10): closing the account, a reset password or a lock ends the login's sessions at their next request.
+- Customers do not get two-factor sign-in in M12.
+- The storefront's proxy passes `/api/shop/*` on to the API as it does `/api/public/*`, with only the `rm_shop` cookie: the staff cookie, which the browser sends to every port on the same host, is dropped. The API's `Set-Cookie` comes back through the proxy.
+
+**Sign-in, registration and the emails**
+
+- `POST /api/shop/auth/register` takes a name, an email, a phone (optional) and a password, with the staff password rules. It answers 202 with "check your email" whether or not the address is in use, and never signs in, so the answer does not say whether someone has an account:
+  - a new address gets a login and a confirmation email;
+  - an address with an unconfirmed customer login gets the confirmation email again;
+  - an address with a confirmed customer login, or a staff user, gets an email saying an account already exists, with a link to reset the password (a staff address gets one saying the address cannot be used for the storefront).
+- `POST /api/shop/auth/confirm` takes the login's id and the token from the email's link, confirms the address, binds or makes the customer, renews the security stamp so the link works once, and signs in. An expired, used or wrong token is a 400 `TOKEN_INVALID`. A confirmation link lasts 3 days. `POST /api/shop/auth/confirm/resend` takes an email and answers 202 either way.
+- `POST /api/shop/auth/login` takes an email and a password. Wrong passwords count towards Identity's lockout (5 in a row, 5 minutes), as for staff. A wrong password, an unknown email, a staff login, a locked or closed account all get the same 401. A login whose email is not confirmed signs in, and the answer says so; M13 does not let it book.
+- `POST /api/shop/auth/forgot` takes an email and answers 202 either way; a customer login gets a reset link that lasts 1 hour. `POST /api/shop/auth/reset` takes the login's id, the token and a new password; it renews the security stamp, so the link works once and every session ends, and it does not sign in.
+- `POST /api/shop/auth/logout` ends the session.
+- The sign-in rate limit (10 a minute per client, M6) covers sign-in, registration, confirmation, resending, forgetting and resetting, counted per visitor through the storefront (M11).
+- Customer sign-ins, failed ones, sign-outs, registrations, confirmations, resets, closings, locks and unlocks go to the audit log (M10) with the new kinds `CustomerRegistered`, `CustomerEmailConfirmed`, `CustomerPasswordReset`, `CustomerClosed`, `CustomerLocked` and `CustomerUnlocked`; sign-ins use the existing kinds.
+
+**Email outbox**
+
+- An email is a row in `EmailOutbox`, written in the same transaction as the change that sends it, so a change that fails sends nothing. A background service sends the due rows every 5 seconds over SMTP (MailKit), each send a trace span, and tries a failure again after 1 minute, doubling up to 1 hour, at most 10 times. A sent row keeps its time and loses its bodies, which hold the links; sent rows are deleted after 30 days.
+- Every email has a plain text and an HTML body, built in code from short templates with every value encoded. Links point at the storefront's address, `Email:SiteUrl`.
+- Settings: `Email:SmtpHost`, `Email:SmtpPort`, `Email:From`, `Email:SiteUrl`. Without a host, as in the tests and by default in development, nothing is sent and the rows wait; the tests read the rows. A host without a valid `From` and `SiteUrl` stops the API from starting.
+- Development, the demo and the end-to-end tests send to Mailpit, a local mail catcher, in compose: its web page on `http://localhost:8025`, SMTP on 1025.
+
+**My account**
+
+- `GET /api/shop/me`: the email, whether it is confirmed, the name, the phone, and the customer's code once there is one.
+- `PUT /api/shop/me` changes the name and phone, with `If-Match` on the customer; it needs a confirmed email.
+- `PUT /api/shop/me/password` takes the current and the new password; the login's other sessions end and this one is signed in again.
+- `POST /api/shop/me/close` takes the password and closes the account: the login is disabled and its sessions end; the customer and its orders stay. A closed account does not open again from the storefront; a branch can unlock it.
+
+**Back office**
+
+- A customer's page shows whether it has an online login, whether the email is confirmed, and whether the login is locked or closed.
+- Admins and region managers lock and unlock a customer's login (`POST /api/customers/{id}/login/lock`, `/unlock`); a lock ends its sessions. Unlocking also opens a closed account.
+- The users list, the user screens and the audit log's user filter show staff only.
+
+**Storefront**
+
+- Pages under `/account`: sign in, register, confirm (from the email's link), forgot password, reset password (from the email's link) and the account page with the details, the password and closing. They are `noindex` and rendered for each visitor, and they need JavaScript: their forms are client components that call `/api/shop/*` through the proxy and show field errors under their fields, as the back office does.
+- The header shows "Sign in" or the customer's name, read by a small client component, so the cached catalogue pages stay the same for every visitor.
+- A signed-in page that a signed-out visitor opens goes to the sign-in page and back.
+
+**API**
+
+- `/api/shop/auth/*` as above, anonymous; `/api/shop/me*` behind `shop-customer`. Both tagged `Shop`; the storefront's client is generated from the `Public` and `Shop` tags.
+- `GET /api/customers/{id}` gains `onlineLogin` (none, or its email, confirmed, locked, closed); `POST /api/customers/{id}/login/lock` and `/unlock`.
+
+**Tests**
+
+- Integration: the route-table matrix both ways; customer sign-in, its lockout and rate limit, the same 401 for every failure; registration's three answers and their emails, all 202; confirmation binding to the staff's customer and keeping its discount, making a new one, refusing an expired, used or wrong token; a reset ending sessions and refusing a used link; the account endpoints and `If-Match`; closing, locking and unlocking and the sessions they end; outbox rows written in the change's transaction and none when it fails; the sender's retries against a fake SMTP server; the users list without customers.
+- Unit: the email templates encode what they are given; the outbox's retry schedule.
+- Storefront: the account forms, their field errors and the header's two states.
+- End to end: register, read the link from Mailpit's API, confirm, sign out and in, reset the password and sign in with the new one; a customer cannot reach the back office's API and staff cannot reach the account's.
+
+**Seed**: one confirmed customer login for the made-up customer with an account and a discount, so the demo can sign in to the storefront, and none for the others.
+
+**CI and compose**: Mailpit joins compose's `app` profile and the end-to-end run; the app's email settings point at it.
+
+**Exit criteria**: the separation matrix covers every endpoint and passes; no answer tells whether an email has an account; every email in the end-to-end tests arrives in Mailpit; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1061,7 +1149,7 @@ The storefront is the website of a made-up brand, Mimic Hire. Its words, logo an
 | M9 | Pricing extensions | Rules that compete for the cheapest price, keeping invariants as rules are added, data that belongs to one customer |
 | M10 | Users and real time | Identity's security stamp and two-factor sign-in, an insert-only log the database enforces, pushing changes to the browser with SignalR |
 | M11 | Public catalogue | A second front end in Next.js, server rendering and caching with tags, an outbox, search engines and accessibility |
-| M12 | Customer accounts | A second kind of identity beside staff, email confirmation and password reset, an email outbox (planned) |
+| M12 | Customer accounts | A second kind of identity beside staff, email confirmation and password reset, an email outbox |
 | M13 | Online booking | Holds as a cart, ordering in one transaction across modules, concurrency between staff and the public (planned) |
 | M14 | Payments and going live | A payment provider's test mode and webhooks, deployment and monitoring (planned, optional) |
 
