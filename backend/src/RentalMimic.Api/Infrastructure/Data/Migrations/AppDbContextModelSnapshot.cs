@@ -1170,6 +1170,14 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("BackOffice");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1228,6 +1236,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_Orders_Period", "[ReturnAt] > [PickupAt] AND [ReturnDate] >= [PickupDate]");
 
                             t.HasCheckConstraint("CK_Orders_Rates", "[DiscountPercent] >= 0 AND [DiscountPercent] <= 100 AND [TaxRate] >= 0");
+
+                            t.HasCheckConstraint("CK_Orders_Source", "[Source] IN ('BackOffice', 'Online')");
 
                             t.HasCheckConstraint("CK_Orders_Status", "[Status] IN ('Quote', 'Reserved', 'OnRent', 'Returned', 'Closed', 'Cancelled')");
 

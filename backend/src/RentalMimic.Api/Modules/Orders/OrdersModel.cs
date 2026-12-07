@@ -60,6 +60,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.ToTable("Orders", table =>
         {
             table.HasCheckConstraint("CK_Orders_Status", $"[Status] IN ({OrderSql.All<OrderStatus>()})");
+            table.HasCheckConstraint("CK_Orders_Source", $"[Source] IN ({OrderSql.All<OrderSource>()})");
             table.HasCheckConstraint("CK_Orders_Period", "[ReturnAt] > [PickupAt] AND [ReturnDate] >= [PickupDate]");
 
             // The actual times come with the statuses that record them, and a return follows its
@@ -79,6 +80,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.Property(o => o.Number).HasMaxLength(20).IsUnicode(false);
         order.HasIndex(o => o.Number).IsUnique();
         order.Property(o => o.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        order.Property(o => o.Source).HasConversion<string>().HasMaxLength(20).IsUnicode(false)
+            .HasDefaultValue(OrderSource.BackOffice);
         order.Property(o => o.Currency).HasConversion<string>().HasMaxLength(3).IsUnicode(false);
         order.Property(o => o.DiscountPercent).HasPrecision(5, 2);
         order.Property(o => o.TaxRate).HasPrecision(5, 4);

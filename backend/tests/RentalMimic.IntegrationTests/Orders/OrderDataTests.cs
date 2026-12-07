@@ -63,6 +63,7 @@ public sealed class OrderDataTests(ApiFactory api) : ApiTest(api)
         { "CK_Orders_Totals", o => o.Subtotal += 0.01m },
         { "CK_Orders_Totals", o => o.Discount = o.Gross + 1 },
         { "CK_Orders_Rates", o => o.DiscountPercent = 100.01m },
+        { "CK_Orders_Source", o => o.Source = (OrderSource)7 },
     };
 
     [Theory]
@@ -107,6 +108,22 @@ public sealed class OrderDataTests(ApiFactory api) : ApiTest(api)
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => Api.SaveAsync(order));
 
         Assert.Contains(constraint, error.InnerException?.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(OrderSource.BackOffice)]
+    [InlineData(OrderSource.Online)]
+    public async Task An_order_keeps_where_it_was_placed(OrderSource source)
+    {
+        var world = await Api.CreateWorldAsync();
+        var (product, priceList) = await ProductAndListAsync(world);
+        var customer = await Api.CreateWalkInAsync("Ana Lee");
+        var order = OnRent(world.Auckland, customer.Id, priceList, product);
+        order.Lines.Single().Assets.Clear();
+        order.Source = source;
+        await Api.SaveAsync(order);
+
+        Assert.Equal(source, await Api.QueryAsync(db => db.Set<Order>().Where(o => o.Id == order.Id).Select(o => o.Source).SingleAsync(Ct)));
     }
 
     [Fact]
