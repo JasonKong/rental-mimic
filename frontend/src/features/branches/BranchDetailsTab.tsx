@@ -3,6 +3,7 @@ import { App, Descriptions, Form } from 'antd';
 import { getGetBranchQueryKey, useUpdateBranch } from '../../api/endpoints/branches/branches';
 import { useListRegions } from '../../api/endpoints/regions/regions';
 import type { BranchResponse } from '../../api/model';
+import { slugOrNull } from '../../app/formRules';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
@@ -71,10 +72,30 @@ function EditBranch({ branch }: { branch: BranchResponse }) {
       initialValues={branch}
       regions={regions.data}
       saving={update.isPending}
-      onFinish={({ name, regionId, timeZoneId, addressLine, city, postcode, phone, isActive }) =>
+      onFinish={({
+        name,
+        slug,
+        regionId,
+        timeZoneId,
+        addressLine,
+        city,
+        postcode,
+        phone,
+        isActive,
+      }) =>
         update.mutate({
           id: branch.id,
-          data: { name, regionId, timeZoneId, addressLine, city, postcode, phone, isActive },
+          data: {
+            name,
+            slug: slugOrNull(slug),
+            regionId,
+            timeZoneId,
+            addressLine,
+            city,
+            postcode,
+            phone,
+            isActive,
+          },
           headers: { 'If-Match': `"${branch.version}"` },
         })
       }

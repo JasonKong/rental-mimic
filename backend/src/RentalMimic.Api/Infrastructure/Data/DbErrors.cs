@@ -12,6 +12,10 @@ public static class DbErrors
     public static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };
 
+    /// <summary>A save broke the unique index called <paramref name="index"/>, when a table has more than one.</summary>
+    public static bool IsUniqueViolation(DbUpdateException exception, string index) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 } sql && sql.Message.Contains(index, StringComparison.Ordinal);
+
     /// <summary>
     /// A save broke a foreign key, such as deleting a row that another row started to use after
     /// the endpoint checked that nothing did.

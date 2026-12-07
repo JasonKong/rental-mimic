@@ -1,11 +1,13 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Select, Space, Switch, type FormInstance } from 'antd';
 import type { CategoryTreeNode, ProductSpec } from '../../api/model';
+import { slugRules } from '../../app/formRules';
 import { maxSpecs, maxTurnaroundMinutes, productRules } from './productRules';
 
 export interface ProductFormValues {
   sku: string;
   name: string;
+  slug: string;
   description: string;
   categoryId: number;
   turnaroundMinutes: number;
@@ -56,6 +58,18 @@ export function ProductForm({
         <Input maxLength={20} />
       </Form.Item>
       <Form.Item label="Name" name="name" rules={productRules.name}>
+        <Input />
+      </Form.Item>
+      <Form.Item
+        label="Slug"
+        name="slug"
+        rules={slugRules}
+        extra={
+          mode === 'create'
+            ? "The product's name in storefront addresses. Leave it empty to make one from the name."
+            : "The product's name in storefront addresses."
+        }
+      >
         <Input />
       </Form.Item>
       <Form.Item label="Category" name="categoryId" rules={productRules.categoryId}>

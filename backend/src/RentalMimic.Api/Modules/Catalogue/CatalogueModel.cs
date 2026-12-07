@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Branches;
@@ -25,6 +26,8 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     {
         category.ToTable("Categories");
         category.Property(c => c.Name).HasMaxLength(50);
+        category.Property(c => c.Slug).HasMaxLength(Slugs.MaxLength).IsUnicode(false);
+        category.HasIndex(c => c.Slug).IsUnique();
 
         // No filter: SQL Server treats NULLs as equal in a unique index, so top-level names are unique too.
         category.HasIndex(c => new { c.ParentId, c.Name }).IsUnique().HasFilter(null);
@@ -48,6 +51,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         product.Property(p => p.Sku).HasMaxLength(20).IsUnicode(false);
         product.HasIndex(p => p.Sku).IsUnique();
         product.Property(p => p.Name).HasMaxLength(100);
+        product.Property(p => p.Slug).HasMaxLength(Slugs.MaxLength).IsUnicode(false);
+        product.HasIndex(p => p.Slug).IsUnique();
 
         // The product list is ordered by name and then SKU, so both indexes carry the SKU too: a
         // page is then read in index order, without sorting every matching product first.

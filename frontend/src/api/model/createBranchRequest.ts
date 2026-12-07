@@ -15,4 +15,6 @@ export interface CreateBranchRequest {
   city: string;
   postcode: string;
   phone: string;
+  /** @nullable */
+  slug?: string | null;
 }

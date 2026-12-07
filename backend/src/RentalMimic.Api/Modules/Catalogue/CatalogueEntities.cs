@@ -18,6 +18,9 @@ public sealed class Category : AuditableEntity
     /// <summary>Unique among the categories with the same parent, ignoring case.</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Its name in the storefront's URLs, unique among all categories (M11).</summary>
+    public string Slug { get; set; } = string.Empty;
+
     /// <summary>The position among the categories with the same parent, from 0.</summary>
     public int SortOrder { get; set; }
 
@@ -43,6 +46,9 @@ public sealed class Product : AuditableEntity
     public string Sku { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>Its name in the storefront's URLs, unique among products (M11).</summary>
+    public string Slug { get; set; } = string.Empty;
 
     public string Description { get; set; } = string.Empty;
 

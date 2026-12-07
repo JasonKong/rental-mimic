@@ -11,6 +11,7 @@ import {
 import type { BranchStock, ProductResponse } from '../../api/model';
 import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { formatMinutes } from '../../app/format';
+import { slugOrNull } from '../../app/formRules';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
@@ -151,10 +152,28 @@ function EditProduct({ product }: { product: ProductResponse }) {
       initialValues={{ ...product, specs: [...product.specs] }}
       categories={categories.data}
       saving={update.isPending}
-      onFinish={({ sku, name, description, categoryId, turnaroundMinutes, specs, isActive }) =>
+      onFinish={({
+        sku,
+        name,
+        slug,
+        description,
+        categoryId,
+        turnaroundMinutes,
+        specs,
+        isActive,
+      }) =>
         update.mutate({
           id: product.id,
-          data: { sku, name, description, categoryId, turnaroundMinutes, specs, isActive },
+          data: {
+            sku,
+            name,
+            slug: slugOrNull(slug),
+            description,
+            categoryId,
+            turnaroundMinutes,
+            specs,
+            isActive,
+          },
           headers: { 'If-Match': `"${product.version}"` },
         })
       }

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { getGetBranchQueryKey, useCreateBranch } from '../../api/endpoints/branches/branches';
 import { useListRegions } from '../../api/endpoints/regions/regions';
 import { ForbiddenPage } from '../../app/ErrorPages';
+import { slugOrNull } from '../../app/formRules';
 import { isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
@@ -45,9 +46,29 @@ function NewBranch() {
         mode="create"
         regions={regions.data}
         saving={create.isPending}
-        onFinish={({ code, name, regionId, timeZoneId, addressLine, city, postcode, phone }) =>
+        onFinish={({
+          code,
+          name,
+          slug,
+          regionId,
+          timeZoneId,
+          addressLine,
+          city,
+          postcode,
+          phone,
+        }) =>
           create.mutate({
-            data: { code, name, regionId, timeZoneId, addressLine, city, postcode, phone },
+            data: {
+              code,
+              name,
+              slug: slugOrNull(slug),
+              regionId,
+              timeZoneId,
+              addressLine,
+              city,
+              postcode,
+              phone,
+            },
           })
         }
       />

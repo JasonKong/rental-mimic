@@ -11,6 +11,7 @@ export interface ProductResponse {
   id: number;
   sku: string;
   name: string;
+  slug: string;
   description: string;
   categoryId: number;
   categoryName: string;

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Branches;
@@ -64,6 +65,7 @@ public static class TestData
             RegionId = region.Id,
             Code = code,
             Name = name,
+            Slug = await api.FreeSlugAsync(db => db.Set<Branch>().Select(b => b.Slug), name),
             TimeZoneId = timeZoneId,
             AddressLine = "1 Test Street",
             City = name,
@@ -82,6 +84,10 @@ public static class TestData
         db.AddRange(entities);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
+
+    /// <summary>A slug made from <paramref name="name"/> that no row in <paramref name="slugs"/> has yet, as the API would make it.</summary>
+    public static Task<string> FreeSlugAsync(this ApiFactory api, Func<AppDbContext, IQueryable<string>> slugs, string name) =>
+        api.QueryAsync(db => Slugs.FirstFreeAsync(slugs(db), Slugs.From(name), TestContext.Current.CancellationToken));
 
     /// <summary>Runs a query against the database, for checking what an endpoint stored.</summary>
     public static async Task<T> QueryAsync<T>(this ApiFactory api, Func<AppDbContext, Task<T>> query)

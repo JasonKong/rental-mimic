@@ -26,6 +26,7 @@ interface CategoryRow {
   key: number;
   id: number;
   name: string;
+  slug: string;
   productCount: number;
   topLevel: boolean;
   position: number;
@@ -38,6 +39,7 @@ function toRows(tree: CategoryTreeNode[]): CategoryRow[] {
     key: top.id,
     id: top.id,
     name: top.name,
+    slug: top.slug,
     productCount: top.productCount,
     topLevel: true,
     position,
@@ -46,6 +48,7 @@ function toRows(tree: CategoryTreeNode[]): CategoryRow[] {
       key: sub.id,
       id: sub.id,
       name: sub.name,
+      slug: sub.slug,
       productCount: sub.productCount,
       topLevel: false,
       position: subPosition,
@@ -99,6 +102,7 @@ function Categories() {
           locale={{ emptyText: 'No categories yet.' }}
           columns={[
             { key: 'name', title: 'Name', dataIndex: 'name' },
+            { key: 'slug', title: 'Slug', dataIndex: 'slug' },
             { key: 'products', title: 'Products', dataIndex: 'productCount', align: 'right' },
             {
               key: 'actions',

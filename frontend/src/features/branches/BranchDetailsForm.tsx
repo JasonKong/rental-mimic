@@ -1,12 +1,14 @@
 import { Button, Col, Form, Input, Row, Select, Switch, type FormInstance } from 'antd';
 import { useMemo } from 'react';
 import type { RegionResponse } from '../../api/model';
+import { slugRules } from '../../app/formRules';
 import { branchRules, timeZoneOptions } from './branchRules';
 
 /** The branch form's fields. The code is set once, when the branch is created. */
 export interface BranchFormValues {
   code: string;
   name: string;
+  slug: string;
   regionId: number;
   timeZoneId: string;
   addressLine: string;
@@ -98,6 +100,20 @@ export function BranchDetailsForm({
         </Col>
         <Col xs={12} sm={6}>
           <Form.Item label="Phone" name="phone" rules={branchRules.phone}>
+            <Input />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item
+            label="Slug"
+            name="slug"
+            rules={slugRules}
+            extra={
+              mode === 'create'
+                ? "The branch's name in storefront addresses. Leave it empty to make one from the name."
+                : "The branch's name in storefront addresses."
+            }
+          >
             <Input />
           </Form.Item>
         </Col>

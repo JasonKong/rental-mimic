@@ -38,6 +38,7 @@ export const auckland: BranchResponse = {
   id: 10,
   code: 'AKL01',
   name: 'Auckland',
+  slug: 'auckland',
   regionId: 1,
   regionCode: 'NTH',
   regionName: 'North',
@@ -127,19 +128,37 @@ export const categoryTree: CategoryTreeNode[] = [
   {
     id: 20,
     name: 'Earthmoving',
+    slug: 'earthmoving',
     sortOrder: 0,
     productCount: 3,
     children: [
-      { id: 21, parentId: 20, name: 'Excavators', sortOrder: 0, productCount: 2 },
-      { id: 22, parentId: 20, name: 'Loaders', sortOrder: 1, productCount: 1 },
+      {
+        id: 21,
+        parentId: 20,
+        name: 'Excavators',
+        slug: 'excavators',
+        sortOrder: 0,
+        productCount: 2,
+      },
+      { id: 22, parentId: 20, name: 'Loaders', slug: 'loaders', sortOrder: 1, productCount: 1 },
     ],
   },
   {
     id: 30,
     name: 'Lifting',
+    slug: 'lifting',
     sortOrder: 1,
     productCount: 0,
-    children: [{ id: 31, parentId: 30, name: 'Scissor lifts', sortOrder: 0, productCount: 0 }],
+    children: [
+      {
+        id: 31,
+        parentId: 30,
+        name: 'Scissor lifts',
+        slug: 'scissor-lifts',
+        sortOrder: 0,
+        productCount: 0,
+      },
+    ],
   },
 ];
 
@@ -147,6 +166,7 @@ export const miniExcavator: ProductResponse = {
   id: 50,
   sku: 'EXC-17',
   name: 'Mini excavator',
+  slug: 'mini-excavator',
   description: 'A small excavator for tight sites.',
   categoryId: 21,
   categoryName: 'Excavators',

@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using RentalMimic.Api.Infrastructure;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Http;
@@ -21,6 +22,7 @@ public sealed record ProductResponse(
     int Id,
     string Sku,
     string Name,
+    string Slug,
     string Description,
     int CategoryId,
     string CategoryName,
@@ -42,6 +44,9 @@ public interface IProductDetails
 
     string Name { get; }
 
+    /// <summary>The storefront's name for the product (M11). Left out, a new product gets one made from its name and a product being changed keeps its own.</summary>
+    string? Slug { get; }
+
     string Description { get; }
 
     int CategoryId { get; }
@@ -57,7 +62,8 @@ public sealed record CreateProductRequest(
     string Description,
     int CategoryId,
     IReadOnlyList<ProductSpec> Specs,
-    int TurnaroundMinutes) : IProductDetails;
+    int TurnaroundMinutes,
+    string? Slug = null) : IProductDetails;
 
 public sealed record UpdateProductRequest(
     string Sku,
@@ -66,7 +72,8 @@ public sealed record UpdateProductRequest(
     int CategoryId,
     IReadOnlyList<ProductSpec> Specs,
     int TurnaroundMinutes,
-    bool IsActive) : IProductDetails;
+    bool IsActive,
+    string? Slug = null) : IProductDetails;
 
 internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetails>
 {
@@ -79,6 +86,7 @@ internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetail
             .Must(CatalogueRules.IsSku).WithMessage("Use capital letters and digits, with single hyphens between them, such as EXC-17.");
         RuleFor(p => p.Name).NotEmpty().WithMessage("Enter a name.")
             .MaximumLength(100).WithMessage("Use at most 100 characters.");
+        RuleFor(p => p.Slug).ValidSlug();
         RuleFor(p => p.Description).MaximumLength(2000).WithMessage("Use at most 2,000 characters.");
         RuleFor(p => p.CategoryId).GreaterThan(0).WithMessage(ProductEndpoints.ChooseSubcategory);
         RuleFor(p => p.TurnaroundMinutes).InclusiveBetween(0, CatalogueRules.MaxTurnaroundMinutes)
@@ -254,12 +262,22 @@ public static class ProductEndpoints
             return NoSuchSubcategory();
         }
 
+        if (request.Slug is { } wanted && await db.Products().AnyAsync(p => p.Slug == wanted, ct))
+        {
+            return SlugTaken(wanted);
+        }
+
         var product = new Product();
         Apply(product, request, category);
+        product.Slug = request.Slug ?? await Slugs.FirstFreeAsync(db.Products().Select(p => p.Slug), Slugs.From(product.Name), ct);
         db.Add(product);
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, SlugIndex))
+        {
+            return SlugTaken(product.Slug);
         }
         catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
@@ -290,6 +308,11 @@ public static class ProductEndpoints
             return SkuTaken(request.Sku);
         }
 
+        if (request.Slug is { } wanted && wanted != product.Slug && await db.Products().AnyAsync(p => p.Slug == wanted && p.Id != id, ct))
+        {
+            return SlugTaken(wanted);
+        }
+
         var category = request.CategoryId == product.CategoryId
             ? product.Category
             : await FindSubcategoryAsync(db, request.CategoryId, ct);
@@ -299,10 +322,15 @@ public static class ProductEndpoints
         }
 
         Apply(product, request, category);
+        product.Slug = request.Slug ?? product.Slug;
         product.IsActive = request.IsActive;
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, SlugIndex))
+        {
+            return SlugTaken(product.Slug);
         }
         catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
@@ -344,6 +372,7 @@ public static class ProductEndpoints
         p.Id,
         p.Sku,
         p.Name,
+        p.Slug,
         p.Description,
         p.CategoryId,
         p.Category.Name,
@@ -355,6 +384,11 @@ public static class ProductEndpoints
         ETags.ToVersion(p.RowVersion));
 
     private static ProblemHttpResult NotFound() => ApiProblem.NotFound("The product");
+
+    private const string SlugIndex = "IX_Products_Slug";
+
+    private static ValidationProblem SlugTaken(string slug) =>
+        ApiProblem.Validation("slug", $"Another product already uses {slug}.");
 
     private static ValidationProblem SkuTaken(string sku) => ApiProblem.Validation("sku", $"SKU {sku} is already used.");
 

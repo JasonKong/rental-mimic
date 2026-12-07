@@ -11,6 +11,7 @@ export interface CategoryResponse {
   /** @nullable */
   parentId: number | null;
   name: string;
+  slug: string;
   sortOrder: number;
   productCount: number;
 }

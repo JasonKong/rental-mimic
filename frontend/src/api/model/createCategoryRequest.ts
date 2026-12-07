@@ -10,4 +10,6 @@ export interface CreateCategoryRequest {
   name: string;
   /** @nullable */
   parentId?: number | null;
+  /** @nullable */
+  slug?: string | null;
 }
