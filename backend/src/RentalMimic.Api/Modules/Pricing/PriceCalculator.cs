@@ -332,6 +332,7 @@ public static class PriceCalculator
         {
             units = longTerm;
         }
+
         var rentalCharge = units.Sum(u => u.Amount);
         var charged = rentalCharge * part.Quantity;
         var minimum = rates.MinimumCharge * part.Quantity;
