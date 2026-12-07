@@ -171,11 +171,9 @@ public static class OrderEndpoints
     private static async Task<Results<Created<OrderResponse>, ProblemHttpResult, ValidationProblem>> CreateAsync(
         CreateOrderRequest request,
         AppDbContext db,
-        IPricingService pricing,
-        IBranchCalendar calendar,
+        IOrderBooking booking,
         IAuthorizationService authorization,
         ClaimsPrincipal user,
-        ICurrentUser currentUser,
         TimeProvider time,
         HttpResponse response,
         CancellationToken ct)
@@ -192,7 +190,7 @@ public static class OrderEndpoints
         }
 
         var now = time.GetUtcNow();
-        var priced = await PriceAsync(pricing, calendar, branch, request.CustomerId, request, now, now, ct);
+        var priced = await booking.PriceAsync(branch, request, now, now, ct);
         if (priced.Problem is { } problem)
         {
             return problem;
@@ -203,17 +201,7 @@ public static class OrderEndpoints
             return ApiProblem.Validation(errors);
         }
 
-        var order = new Order
-        {
-            Number = OrderNumber.For(branch.Code, await db.NextOrderNumberAsync(ct)),
-            BranchId = branch.Id,
-            Status = OrderStatus.Quote,
-            QuoteValidUntil = OrderStateMachine.QuoteValidUntil(BranchRules.LocalDate(now, branch.TimeZoneId)),
-            Notes = NotesOf(request.Notes),
-        };
-        OrderPricing.Reprice(order, priced.Quote!, request.PickupAt, request.ReturnAt);
-        order.Events.Add(Event(OrderEventType.Created, null, OrderStatus.Quote, now, currentUser, new(Total: OrderPricing.TotalOf(order))));
-        db.Add(order);
+        var order = await booking.AddQuoteAsync(branch, request, priced.Quote!, OrderSource.BackOffice, now, ct);
         await db.SaveChangesAsync(ct);
 
         ETags.Write(response, order.RowVersion);

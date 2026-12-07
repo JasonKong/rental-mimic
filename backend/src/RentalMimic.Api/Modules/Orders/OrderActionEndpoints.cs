@@ -109,9 +109,9 @@ public static class OrderActionEndpoints
             }
 
             OrderPricing.Reprice(order, priced.Quote!, request.PickupAt, request.ReturnAt);
-            if (await AllocateAsync(context, order, branch, previous) is { } notAvailable)
+            if (await context.Booking.AllocateAsync(order, branch, previous, context.Ct) is { } unitsShort)
             {
-                return notAvailable;
+                return NotAvailable(unitsShort);
             }
 
             order.Events.Add(context.Event(
@@ -133,24 +133,15 @@ public static class OrderActionEndpoints
             var (localPickup, localReturn) = OrderPricing.LocalPeriod(order, branch.TimeZoneId);
             var details = new UpdateOrderRequest(
                 order.CustomerId, localPickup, localReturn, [.. order.Lines.Select(l => new OrderLineRequest(l.ProductId, l.Quantity))], order.Notes);
-            var priced = await OrderEndpoints.PriceAsync(
-                context.Pricing, context.Calendar, branch, order.CustomerId, details, now, Earlier(order.PickupAt, now), context.Ct);
+            var priced = await context.Booking.PriceAsync(branch, details, now, Earlier(order.PickupAt, now), context.Ct);
             if ((priced.Problem ?? (IResult?)Validation(priced.Errors)) is { } problem)
             {
                 return problem;
             }
 
-            var held = await ConvertHoldsAsync(context, order, branch, request.HoldGroupIds ?? [], now);
-            OrderPricing.Reprice(order, priced.Quote!, localPickup, localReturn);
-            if (await AllocateAsync(context, order, branch, held) is { } notAvailable)
-            {
-                return notAvailable;
-            }
-
-            order.Status = OrderStatus.Reserved;
-            order.Events.Add(context.Event(
-                OrderEventType.Confirmed, OrderStatus.Quote, OrderStatus.Reserved, now, new(Total: OrderPricing.TotalOf(order), Units: await TagsAsync(context, order))));
-            return null;
+            return await context.Booking.ReserveAsync(order, branch, priced.Quote!, request.HoldGroupIds ?? [], now, context.Ct) is { } unitsShort
+                ? NotAvailable(unitsShort)
+                : null;
         });
 
     /// <summary>Cancels a quote or a reserved order; a reserved order's units are released.</summary>
@@ -171,80 +162,11 @@ public static class OrderActionEndpoints
     private static ValidationProblem? Validation(Dictionary<string, string[]>? errors) =>
         errors is null ? null : ApiProblem.Validation(errors);
 
-    /// <summary>
-    /// Releases the caller's live holds among <paramref name="groupIds"/> at the order's branch
-    /// for the order's products, and returns their units by product, to be preferred.
-    /// </summary>
-    private static async Task<Dictionary<int, List<int>>> ConvertHoldsAsync(
-        OrderActionContext context, Order order, OrderBranchInfo branch, IReadOnlyList<Guid> groupIds, DateTimeOffset now)
-    {
-        if (groupIds.Count == 0)
-        {
-            return [];
-        }
+    internal static Task<IReadOnlyList<string>> TagsAsync(OrderActionContext context, Order order) =>
+        context.Booking.TagsAsync(order, context.Ct);
 
-        var userId = context.CurrentUser.UserId;
-        var products = order.Lines.Select(l => l.ProductId).ToList();
-        var ids = groupIds.Distinct().ToList();
-        var holds = await (
-            from b in context.Db.Bookings()
-            join a in context.Db.Assets() on b.AssetId equals a.Id
-            where ids.Contains(b.GroupId)
-                && b.Kind == BookingKind.Hold
-                && b.Status == BookingStatus.Active
-                && b.ExpiresAt > now
-                && b.CreatedBy == userId
-                && a.BranchId == branch.Id
-                && products.Contains(a.ProductId)
-            select new { b.GroupId, AssetId = a.Id, a.ProductId }).ToListAsync(context.Ct);
-        foreach (var group in holds.Select(h => h.GroupId).Distinct())
-        {
-            await context.Availability.ReleaseAsync(group, context.Ct);
-        }
-
-        return holds.GroupBy(h => h.ProductId).ToDictionary(g => g.Key, g => g.Select(h => h.AssetId).ToList());
-    }
-
-    /// <summary>
-    /// Saves the order, so new lines have IDs, then allocates every line's units for the order's
-    /// period, preferring <paramref name="preferred"/>. Returns 409 <c>NOT_AVAILABLE</c> for the
-    /// first line that cannot have its units; the caller's transaction is then rolled back.
-    /// </summary>
-    private static async Task<ProblemHttpResult?> AllocateAsync(
-        OrderActionContext context, Order order, OrderBranchInfo branch, Dictionary<int, List<int>> preferred)
-    {
-        await context.Db.SaveChangesAsync(context.Ct);
-        foreach (var line in order.Lines.OrderBy(l => l.Id))
-        {
-            var result = await context.Availability.AllocateAsync(
-                new AllocationRequest(branch.Id, line.ProductId, line.Quantity, order.PickupAt, order.ReturnAt)
-                {
-                    Preferred = preferred.GetValueOrDefault(line.ProductId) ?? [],
-                    OrderLineId = line.Id,
-                },
-                BookingKind.Order,
-                context.Ct);
-            switch (result)
-            {
-                case AllocationResult.Allocated allocated:
-                    line.Assets.AddRange(allocated.Assets.Select(a => new OrderLineAsset { AssetId = a.AssetId, BookingId = a.BookingId }));
-                    break;
-                case AllocationResult.NotAvailable notAvailable:
-                    var sku = await context.Db.Products().Where(p => p.Id == line.ProductId).Select(p => p.Sku).SingleAsync(context.Ct);
-                    return NotAvailable(sku, line.ProductId, line.Quantity, notAvailable.Free);
-                default:
-                    throw new InvalidOperationException("Unknown allocation result.");
-            }
-        }
-
-        return null;
-    }
-
-    internal static async Task<IReadOnlyList<string>> TagsAsync(OrderActionContext context, Order order)
-    {
-        var ids = order.Lines.SelectMany(l => l.Assets).Select(a => a.AssetId).ToList();
-        return await context.Db.Assets().Where(a => ids.Contains(a.Id)).OrderBy(a => a.AssetTag).Select(a => a.AssetTag).ToListAsync(context.Ct);
-    }
+    internal static ProblemHttpResult NotAvailable(UnitsShort unitsShort) =>
+        NotAvailable(unitsShort.Sku, unitsShort.ProductId, unitsShort.Wanted, unitsShort.Free);
 
     internal static ProblemHttpResult NotAvailable(string sku, int productId, int wanted, int free) =>
         TypedResults.Problem(
@@ -265,13 +187,14 @@ public static class OrderActionEndpoints
 /// What every order action needs, as one scoped service, and the way every action runs: in one
 /// transaction, retried as a whole when SQL Server reports a transient failure.
 /// </summary>
-public sealed class OrderActionContext(
+internal sealed class OrderActionContext(
     AppDbContext db,
     IAvailabilityService availability,
     IPricingService pricing,
     IBranchCalendar calendar,
     IAuthorizationService authorization,
     IAssetRepairs repairs,
+    IOrderBooking booking,
     ICurrentUser currentUser,
     TimeProvider time,
     IHttpContextAccessor accessor)
@@ -287,6 +210,8 @@ public sealed class OrderActionContext(
     internal IBranchCalendar Calendar => calendar;
 
     internal IAssetRepairs Repairs => repairs;
+
+    internal IOrderBooking Booking => booking;
 
     internal ICurrentUser CurrentUser => currentUser;
 

@@ -9,6 +9,13 @@ public enum ReturnCondition
     Damaged,
 }
 
+/// <summary>Where an order was placed (M13): by staff in the back office, or by a customer on the storefront.</summary>
+public enum OrderSource
+{
+    BackOffice,
+    Online,
+}
+
 public enum OrderEventType
 {
     Created,
@@ -37,6 +44,9 @@ public sealed class Order : AuditableEntity
     public int CustomerId { get; set; }
 
     public OrderStatus Status { get; set; }
+
+    /// <summary>Where the order was placed (M13); orders from before M13 are <see cref="OrderSource.BackOffice"/>.</summary>
+    public OrderSource Source { get; set; }
 
     public DateTimeOffset PickupAt { get; set; }
 
