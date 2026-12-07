@@ -313,6 +313,19 @@ export const default2026: PriceListSummary = {
   rateCount: 60,
 };
 
+/** Harbour Builders' own list, for a dozen products. */
+export const harbour2026: PriceListSummary = {
+  id: 9,
+  name: 'Harbour 2026',
+  regionId: null,
+  regionName: null,
+  customerId: harbourBuilders.id,
+  customerName: harbourBuilders.name,
+  currency: 'NZD',
+  validFrom: '2026-01-01',
+  rateCount: 12,
+};
+
 export function priceListSummaryOf(list: PriceListResponse): PriceListSummary {
   const { id, name, regionId, regionName, customerId, customerName, currency, validFrom } = list;
   return {

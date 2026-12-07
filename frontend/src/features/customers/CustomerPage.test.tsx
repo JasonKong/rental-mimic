@@ -1,16 +1,33 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { CustomerResponse } from '../../api/model';
-import { admin, aucklandStaff, harbourBuilders, northManager } from '../../test/fixtures';
+import type { CreatePriceListRequest, CustomerResponse, PriceListResponse } from '../../api/model';
+import {
+  admin,
+  aucklandStaff,
+  harbour2026,
+  harbourBuilders,
+  north2026,
+  northManager,
+} from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
 
-/** GET /api/customers/42 answers with whatever `current` holds at the time. */
+/**
+ * GET /api/customers/42 answers with whatever `current` holds at the time, and its price lists
+ * with Harbour Builders' own list.
+ */
 function serveHarbour(current: { customer: CustomerResponse } = { customer: harbourBuilders }) {
   server.use(
     http.get(`/api/customers/${harbourBuilders.id}`, () => HttpResponse.json(current.customer)),
+    http.get('/api/price-lists', ({ request }) =>
+      HttpResponse.json(
+        new URL(request.url).searchParams.get('customerId') === String(harbourBuilders.id)
+          ? [harbour2026]
+          : [],
+      ),
+    ),
   );
   return current;
 }
@@ -46,6 +63,111 @@ async function chooseType(user: UserEvent, label: 'Walk-in' | 'Account') {
 }
 
 describe('customer page', () => {
+  it("lists an account customer's own price lists, which staff only read", async () => {
+    serveHarbour();
+    server.use(signedInAs(aucklandStaff));
+    renderApp(`/customers/${harbourBuilders.id}`);
+
+    const lists = await screen.findByRole('region', { name: 'Price lists' });
+    expect(await within(lists).findByRole('link', { name: 'Harbour 2026' })).toHaveAttribute(
+      'href',
+      '/price-lists/9',
+    );
+    expect(within(lists).getAllByRole('row')[1]).toHaveTextContent('Harbour 2026NZD1 Jan 202612');
+    expect(screen.queryByRole('button', { name: /Start a price list/ })).not.toBeInTheDocument();
+  });
+
+  it('has no price lists for a walk-in customer', async () => {
+    serveHarbour({
+      customer: {
+        ...harbourBuilders,
+        type: 'WalkIn',
+        discountPercent: 0,
+        email: null,
+        phone: '021 555 0100',
+      },
+    });
+    server.use(signedInAs(admin));
+    renderApp(`/customers/${harbourBuilders.id}`);
+
+    expect(await screen.findByText('Walk-in customer')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Price lists' })).not.toBeInTheDocument();
+  });
+
+  it('lets an admin start a price list for the customer and opens it', async () => {
+    serveHarbour();
+    const created: PriceListResponse = {
+      ...north2026,
+      id: 11,
+      name: 'Harbour AUD 2027',
+      regionId: null,
+      regionName: null,
+      customerId: harbourBuilders.id,
+      customerName: harbourBuilders.name,
+      currency: 'AUD',
+      validFrom: '2027-04-01',
+      rows: north2026.rows.map((row) => ({ ...row, rates: null })),
+    };
+    const sent: { body?: CreatePriceListRequest } = {};
+    server.use(
+      signedInAs(admin),
+      http.post('/api/price-lists', async ({ request }) => {
+        sent.body = (await request.json()) as CreatePriceListRequest;
+        return HttpResponse.json(created, { status: 201 });
+      }),
+      http.get('/api/price-lists/11', () => HttpResponse.json(created)),
+    );
+    const { user } = renderApp(`/customers/${harbourBuilders.id}`);
+
+    await user.click(await screen.findByRole('button', { name: /Start a price list/ }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'New price list for Harbour Builders Ltd',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Create list' }));
+    expect(await within(dialog).findByText('Enter a name.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Choose a date.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Name'), 'Harbour AUD 2027');
+    await user.click(within(dialog).getByLabelText('Currency'));
+    await user.click(await screen.findByTitle('AUD'));
+    await user.type(within(dialog).getByLabelText('Valid from'), '2027-04-01');
+    await user.click(within(dialog).getByRole('button', { name: 'Create list' }));
+
+    expect(await screen.findByRole('heading', { name: 'Harbour AUD 2027' })).toBeInTheDocument();
+    expect(sent.body).toEqual({
+      name: 'Harbour AUD 2027',
+      currency: 'AUD',
+      validFrom: '2027-04-01',
+      customerId: harbourBuilders.id,
+    });
+    expect(screen.getByText(/Own list of/)).toHaveTextContent(
+      'Own list of Harbour Builders Ltd, AUD, valid from 1 Apr 2027',
+    );
+  });
+
+  it("shows the API's refusal of a date on its field", async () => {
+    serveHarbour();
+    server.use(
+      signedInAs(admin),
+      http.post('/api/price-lists', () =>
+        problem(400, 'VALIDATION_FAILED', 'One or more fields are invalid.', {
+          validFrom: ['Another NZD list for this customer starts on this date.'],
+        }),
+      ),
+    );
+    const { user } = renderApp(`/customers/${harbourBuilders.id}`);
+
+    await user.click(await screen.findByRole('button', { name: /Start a price list/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Name'), 'Harbour 2026 again');
+    await user.type(within(dialog).getByLabelText('Valid from'), '2026-01-01');
+    await user.click(within(dialog).getByRole('button', { name: 'Create list' }));
+
+    expect(
+      await within(dialog).findByText('Another NZD list for this customer starts on this date.'),
+    ).toBeInTheDocument();
+  });
+
   it('saves with the version that was loaded', async () => {
     serveHarbour();
     server.use(signedInAs(admin));

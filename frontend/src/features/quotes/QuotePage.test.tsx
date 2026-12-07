@@ -168,6 +168,7 @@ describe('quote calculator', () => {
     ).toEqual([
       'EXC-17 Mini excavator',
       '2',
+      'North 2026',
       '1 day',
       '1 × day at 168.00',
       '168.00',
@@ -183,6 +184,7 @@ describe('quote calculator', () => {
     ).toEqual([
       'PMS-5 Submersible pump',
       '1',
+      'North 2026',
       'Half day',
       '1 × half day at 30.00',
       '30.00',
@@ -194,6 +196,68 @@ describe('quote calculator', () => {
     expect(screen.getByText('Tax at 15%')).toBeInTheDocument();
     expect(screen.getByText('NZD 49.35')).toBeInTheDocument();
     expect(screen.getByText('NZD 378.35')).toBeInTheDocument();
+  });
+
+  it("names each line's price list and the rate that applied, and why a line from the customer's own list has no discount", async () => {
+    const own = {
+      id: 9,
+      name: 'Harbour 2026',
+      regionId: null,
+      validFrom: '2026-01-01',
+      customerId: harbourBuilders.id,
+    };
+    const [excavator, pumpLine] = quote.lines;
+    server.use(signedInAs(aucklandStaff));
+    serveQuote(() =>
+      HttpResponse.json({
+        ...quote,
+        lines: [
+          {
+            ...excavator!,
+            priceList: own,
+            chargeableDays: 3,
+            rate: 'Weekend',
+            units: [{ unit: 'Weekend', count: 1, rate: nzd('300.00'), amount: nzd('300.00') }],
+            rentalCharge: nzd('300.00'),
+            gross: nzd('600.00'),
+            discount: nzd('0.00'),
+            net: nzd('600.00'),
+          },
+          pumpLine!,
+        ],
+      } satisfies QuoteResponse),
+    );
+
+    renderApp(quotePath);
+
+    const link = await screen.findByRole('link', { name: 'Harbour 2026' });
+    expect(link).toHaveAttribute('href', '/price-lists/9');
+    const row = link.closest('tr');
+    if (row === null) {
+      throw new Error('No row for the excavator.');
+    }
+
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      'EXC-17 Mini excavator',
+      '2',
+      'Harbour 2026Own rates',
+      '3 days',
+      'Weekend rate1 × weekend at 300.00',
+      '300.00',
+      '0.00',
+      '600.00',
+      "0.00None on the customer's own rates",
+      '600.00',
+    ]);
+    expect(screen.getByRole('link', { name: 'North 2026' })).toHaveAttribute(
+      'href',
+      '/price-lists/3',
+    );
+    expect(screen.getAllByText("None on the customer's own rates")).toHaveLength(1);
   });
 
   it('keeps the quantities, the products and the customer in the URL', async () => {

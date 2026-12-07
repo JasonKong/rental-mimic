@@ -49,9 +49,23 @@ function PriceList({ id }: { id: number }) {
         )}
       </Flex>
       <Typography.Paragraph>
-        {data.regionName === null ? 'Default list' : `${data.regionName} region`}, {data.currency},
-        valid from {formatCalendarDate(data.validFrom)}
+        {data.customerId !== null ? (
+          <>
+            Own list of <Link to={`/customers/${data.customerId}`}>{data.customerName}</Link>
+          </>
+        ) : data.regionName === null ? (
+          'Default list'
+        ) : (
+          `${data.regionName} region`
+        )}
+        , {data.currency}, valid from {formatCalendarDate(data.validFrom)}
       </Typography.Paragraph>
+      {data.customerId !== null && (
+        <Typography.Paragraph type="secondary">
+          It prices only the products it lists, before the regional or default list and without the
+          customer&apos;s discount. Leave a product empty to price it from those lists.
+        </Typography.Paragraph>
+      )}
       {isAdmin(me) ? (
         // A new version (saved here, or reloaded after a conflict) starts the grid afresh.
         <RateEditor key={data.version} list={data} />

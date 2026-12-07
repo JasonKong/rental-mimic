@@ -6,6 +6,7 @@ import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
 import {
+  nzd,
   partlyReturnedOrder,
   quoteOrder,
   reservedEvents,
@@ -144,6 +145,37 @@ describe('order page', () => {
     expect(await screen.findByText('Actual return')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Priced in parts' })).not.toBeInTheDocument();
     expect(section('Units').queryByText('Still out')).not.toBeInTheDocument();
+  });
+
+  it("names each line's list, a line's own rates and the long-term rate that applied", async () => {
+    const [line] = reservedOrder.lines;
+    serveOrder({
+      ...reservedOrder,
+      lines: [
+        {
+          ...line!,
+          priceList: { id: 9, name: 'Harbour 2026', validFrom: '2026-01-01', customerId: 42 },
+          rate: 'LongTerm',
+          units: [
+            { unit: 'LongTermMonth', count: 3, rate: nzd('1500.00'), amount: nzd('4500.00') },
+          ],
+          discount: nzd('0.00'),
+        },
+      ],
+    });
+    renderApp(path);
+
+    const link = await screen.findByRole('link', { name: 'Harbour 2026' });
+    const row = link.closest('tr');
+    if (row === null) {
+      throw new Error('No row for the line.');
+    }
+
+    expect(within(row).getByText('Own rates')).toBeInTheDocument();
+    expect(within(row).getByText('Long-term rate')).toBeInTheDocument();
+    expect(within(row).getByText('3 × long-term months at 1500.00')).toBeInTheDocument();
+    expect(within(row).getByText("None on the customer's own rates")).toBeInTheDocument();
+    expect(screen.getByText('North 2026, from 1 Jan 2026')).toBeInTheDocument();
   });
 
   it('says when an order on rent is overdue', async () => {

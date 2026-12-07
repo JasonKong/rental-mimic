@@ -6,6 +6,7 @@ import {
   admin,
   aucklandStaff,
   default2026,
+  harbour2026,
   north2026,
   priceListSummaryOf,
 } from '../../test/fixtures';
@@ -16,7 +17,7 @@ async function openLists(me: MeResponse) {
   server.use(
     signedInAs(me),
     http.get('/api/price-lists', () =>
-      HttpResponse.json([default2026, priceListSummaryOf(north2026)]),
+      HttpResponse.json([default2026, priceListSummaryOf(north2026), harbour2026]),
     ),
   );
   const app = renderApp('/price-lists');
@@ -25,14 +26,24 @@ async function openLists(me: MeResponse) {
 }
 
 describe('price lists', () => {
-  it('shows every list with its region, currency, start and size', async () => {
+  it('shows every list with its region or customer, currency, start and size', async () => {
     await openLists(aucklandStaff);
 
-    const rows = screen.getAllByRole('row').slice(1);
-    expect(rows.map((row) => row.textContent)).toEqual([
+    const [shared, customers] = screen.getAllByRole('table');
+    const rowsOf = (table: HTMLElement) =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent);
+    expect(rowsOf(shared!)).toEqual([
       'Default 2026DefaultNZD1 Jan 202660',
       'North 2026NorthNZD1 Jan 20262',
     ]);
+    expect(rowsOf(customers!)).toEqual(['Harbour 2026Harbour Builders LtdNZD1 Jan 202612']);
+    expect(screen.getByRole('link', { name: 'Harbour Builders Ltd' })).toHaveAttribute(
+      'href',
+      '/customers/42',
+    );
     expect(screen.getByRole('link', { name: 'Default 2026' })).toHaveAttribute(
       'href',
       '/price-lists/1',
