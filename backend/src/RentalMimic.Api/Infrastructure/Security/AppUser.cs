@@ -13,6 +13,9 @@ public sealed class AppUser : IdentityUser<int>
     public int? HomeBranchId { get; set; }
 
     public int? RegionId { get; set; }
+
+    /// <summary>A disabled user cannot sign in, and their sessions stop at their next request (M10).</summary>
+    public bool IsActive { get; set; } = true;
 }
 
 public enum UserRole

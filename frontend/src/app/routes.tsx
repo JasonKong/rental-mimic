@@ -226,6 +226,25 @@ export const routes: RouteObject[] = [
                 lazy: () =>
                   import('../features/quotes/QuotePage').then((m) => ({ Component: m.QuotePage })),
               },
+              {
+                path: 'users',
+                lazy: () =>
+                  import('../features/users/UserListPage').then((m) => ({
+                    Component: m.UserListPage,
+                  })),
+              },
+              {
+                path: 'users/:id',
+                lazy: () =>
+                  import('../features/users/UserPage').then((m) => ({ Component: m.UserPage })),
+              },
+              {
+                path: 'account',
+                lazy: () =>
+                  import('../features/account/AccountPage').then((m) => ({
+                    Component: m.AccountPage,
+                  })),
+              },
               { path: 'forbidden', element: <ForbiddenPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],

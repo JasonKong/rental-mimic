@@ -16,6 +16,24 @@ public static class ETags
     public static void Write(HttpResponse response, byte[] rowVersion) =>
         response.Headers.ETag = Format(rowVersion);
 
+    /// <summary>A user's version is Identity's concurrency stamp, a GUID that changes with each update (M10).</summary>
+    public static void Write(HttpResponse response, string stamp) =>
+        response.Headers.ETag = $"\"{stamp}\"";
+
+    /// <summary>As <see cref="CheckIfMatch(HttpRequest, byte[])"/>, for a concurrency stamp.</summary>
+    public static ProblemHttpResult? CheckIfMatch(HttpRequest request, string? current)
+    {
+        var values = request.Headers.IfMatch;
+        if (values.Count == 0 || string.IsNullOrWhiteSpace(values.ToString()))
+        {
+            return ApiProblem.VersionRequired();
+        }
+
+        return values.Count == 1 && string.Equals(values[0]?.Trim(), $"\"{current}\"", StringComparison.Ordinal)
+            ? null
+            : ApiProblem.StaleVersion();
+    }
+
     /// <summary>
     /// Checks If-Match against the version that was just loaded. Returns a problem result
     /// (428 when the header is missing, 412 when it does not match), or null when it matches.

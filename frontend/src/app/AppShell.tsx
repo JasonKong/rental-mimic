@@ -12,11 +12,14 @@ import {
   SwapOutlined,
   TeamOutlined,
   ToolOutlined,
+  UserOutlined,
+  UsergroupAddOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Layout, Menu, Space, Tag, Typography, type MenuProps } from 'antd';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLogout } from '../api/endpoints/auth/auth';
+import { isAdmin } from './permissions';
 import { roleLabels, useSession } from './session';
 
 const navigation: NonNullable<MenuProps['items']> = [
@@ -32,6 +35,11 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/customers', icon: <TeamOutlined />, label: 'Customers' },
   { key: '/price-lists', icon: <DollarOutlined />, label: 'Price lists' },
   { key: '/quote', icon: <CalculatorOutlined />, label: 'Quote' },
+];
+
+/** Only admins manage users. */
+const adminNavigation: NonNullable<MenuProps['items']> = [
+  { key: '/users', icon: <UsergroupAddOutlined />, label: 'Users' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */
@@ -59,7 +67,7 @@ export function AppShell() {
         <Menu
           mode="inline"
           selectedKeys={[selected]}
-          items={navigation}
+          items={isAdmin(me) ? [...navigation, ...adminNavigation] : navigation}
           onClick={({ key }) => void navigate(key)}
           aria-label="Main navigation"
         />
@@ -69,7 +77,12 @@ export function AppShell() {
           style={{ background: 'transparent', display: 'flex', justifyContent: 'flex-end' }}
         >
           <Space>
-            <Typography.Text strong>{me.displayName}</Typography.Text>
+            <Link to="/account" aria-label="Your account">
+              <Space size={4}>
+                <UserOutlined />
+                <Typography.Text strong>{me.displayName}</Typography.Text>
+              </Space>
+            </Link>
             <Tag color="blue">{roleLabels[me.role]}</Tag>
             <Button
               icon={<LogoutOutlined />}

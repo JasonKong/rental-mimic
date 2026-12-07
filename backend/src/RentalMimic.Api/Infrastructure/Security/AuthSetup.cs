@@ -24,10 +24,15 @@ public static class AuthSetup
             })
             .AddRoles<IdentityRole<int>>()
             .AddEntityFrameworkStores<AppDbContext>()
-            .AddSignInManager()
+            .AddSignInManager<AppSignInManager>()
             .AddClaimsPrincipalFactory<AppUserClaimsFactory>();
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+
+        // Every request checks the cookie against the user's security stamp and reads its claims
+        // again (M10): a disabled user or a new password ends sessions at once, and a new role,
+        // branch or region applies at the next request.
+        services.AddScoped<ISecurityStampValidator, AppSecurityStampValidator>();
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.Name = CookieName;
@@ -63,16 +68,31 @@ public static class AuthSetup
     }
 }
 
-/// <summary>Adds the home branch and region to the cookie, next to Identity's id, name and role claims.</summary>
-public sealed class AppUserClaimsFactory(
-    UserManager<AppUser> userManager,
-    RoleManager<IdentityRole<int>> roleManager,
-    IOptions<IdentityOptions> options)
-    : UserClaimsPrincipalFactory<AppUser, IdentityRole<int>>(userManager, roleManager, options)
+/// <summary>
+/// The cookie's claims: Identity's id, name, email, security stamp and role, plus the home branch
+/// and region. The request's check reads them again each time, so they come from one read of the
+/// user's roles and none of Identity's user or role claims, which the app does not use.
+/// </summary>
+public sealed class AppUserClaimsFactory(UserManager<AppUser> userManager, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<AppUser>(userManager, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
     {
-        var identity = await base.GenerateClaimsAsync(user);
+        var types = Options.ClaimsIdentity;
+        var identity = new ClaimsIdentity(IdentityConstants.ApplicationScheme, types.UserNameClaimType, types.RoleClaimType);
+        identity.AddClaim(new Claim(types.UserIdClaimType, user.Id.ToString(CultureInfo.InvariantCulture)));
+        identity.AddClaim(new Claim(types.UserNameClaimType, user.UserName ?? string.Empty));
+        if (user.Email is { } email)
+        {
+            identity.AddClaim(new Claim(types.EmailClaimType, email));
+        }
+
+        identity.AddClaim(new Claim(types.SecurityStampClaimType, user.SecurityStamp ?? string.Empty));
+        foreach (var role in await UserManager.GetRolesAsync(user))
+        {
+            identity.AddClaim(new Claim(types.RoleClaimType, role));
+        }
+
         if (user.HomeBranchId is { } branch)
         {
             identity.AddClaim(new Claim(AppClaims.HomeBranch, branch.ToString(CultureInfo.InvariantCulture)));
