@@ -42,6 +42,27 @@ export const test = base.extend<{ signIn: (email: string) => Promise<void> }>({
   },
 });
 
+/** The storefront's image, which scripts/e2e.sh starts beside the app. */
+export const storefrontUrl = process.env.E2E_STOREFRONT_URL ?? 'http://localhost:8280';
+
+/**
+ * The storefront's pages, with the same check as the back office's: nothing may be blocked by the
+ * content security policy. The browser keeps its own clock: the storefront shows nothing that
+ * depends on the browser's day.
+ */
+export const storefrontTest = base.extend({
+  page: async ({ page }, use) => {
+    const blocked: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error' && message.text().includes('Content Security Policy')) {
+        blocked.push(message.text());
+      }
+    });
+    await use(page);
+    expect(blocked, 'Nothing is blocked by the content security policy').toEqual([]);
+  },
+});
+
 /** Signs the API context in as `email`; its later requests carry the session cookie. */
 export async function signInApi(request: APIRequestContext, email: string) {
   const response = await request.post('/api/auth/login', { data: { email, password: password() } });
