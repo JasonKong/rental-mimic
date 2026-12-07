@@ -2,7 +2,7 @@
 
 Updated 2026-12-07 · Chinese version: [design.zh-CN.md](design.zh-CN.md). This English version is the source of truth.
 
-Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders) and M6 (hardening and demo) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md) and [M6](reports/M6.md). M7 (performance and upkeep) is in progress.
+Status: M1 (foundations and branches), M2 (catalogue), M3 (availability), M4 (customers and pricing), M5 (orders) and M6 (hardening and demo) are built; see their delivery reports for [M1](reports/M1.md), [M2](reports/M2.md), [M3](reports/M3.md), [M4](reports/M4.md), [M5](reports/M5.md) and [M6](reports/M6.md). M7 (performance and upkeep) and M8 (transfers and partial returns) are in progress.
 
 ## Overview
 
@@ -50,6 +50,7 @@ The company, branches, products, customers and prices are all made up. Nothing c
 | Chargeable days | The number of days a hire is billed for, after the grace and rounding rules |
 | Order | A customer's rental: lines of products for a period, moving from Quote to Closed |
 | Branch board | A branch's view of today's pickups, returns due, overdue returns and conflicts |
+| Transfer | A move of assets from one branch to another, booked from its dispatch until they are received |
 
 ## Architecture
 
@@ -62,6 +63,9 @@ flowchart LR
       OR --> PR[Pricing]
       OR --> CU[Customers]
       OR --> CAT
+      TR[Transfers] --> AV
+      TR --> CAT
+      TR --> BR
       PR --> CU
       PR --> BR[Branches]
       PR --> CAT
@@ -115,7 +119,8 @@ rental-mimic/
 │   │       ├── Availability/
 │   │       ├── Customers/
 │   │       ├── Pricing/
-│   │       └── Orders/
+│   │       ├── Orders/
+│   │       └── Transfers/
 │   └── tests/
 │       ├── RentalMimic.UnitTests/         # pure logic, no database
 │       └── RentalMimic.IntegrationTests/  # the API against SQL Server in a container
@@ -693,6 +698,95 @@ stateDiagram-v2
 
 **Exit criteria**: each change is measured on the larger seed before and after, and the design records the numbers; the board and the searches return what they did before, with tests; `pnpm audit` reports nothing; CI is green.
 
+## M8 Transfers and partial returns
+
+**Goal**: move units between branches, take an order's units back one at a time, and allocate units so that long free stretches stay intact.
+
+**Transfers**
+
+A transfer moves 1 to 20 assets from one branch to another, and is the only way an asset changes branch. It belongs to a new module, Transfers, which books the units through Availability, moves the assets through Catalogue and reads the calendars of Branches.
+
+| Table | Columns |
+| --- | --- |
+| Transfers | Id, Number, FromBranchId, ToBranchId, Status (`Requested`, `InTransit`, `Received`, `Cancelled`), DispatchAt, ArriveAt, DispatchDate, ArriveDate, DispatchedAt, DispatchedBy, ReceivedAt, ReceivedBy, CancelledAt, CancelledBy, CancelReason, Note, RowVersion, audit columns |
+| TransferAssets | Id, TransferId, AssetId, BookingId |
+
+- `Number` is `TRF-` and the ID padded to five digits, computed by the database as customer codes are. `DispatchDate` is the planned dispatch's date at the source, and `ArriveDate` the planned arrival's at the destination, for the lists and the board. Indexes: (FromBranchId, Status, DispatchDate) and (ToBranchId, Status, ArriveDate).
+- Check constraints hold the rules the database can see: the status names; two different branches; the arrival after the dispatch; the actual times, with who recorded them, only in the statuses that record them, and the receipt after the dispatch.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested
+    Requested --> InTransit: dispatch
+    Requested --> Cancelled: cancel
+    InTransit --> Received: receive
+```
+
+| Action | From → to | Rules |
+| --- | --- | --- |
+| request | → Requested | Two different active branches. Each asset is at the source and not retired. The dispatch is a time on the source's clock and the arrival one on the destination's, as rule 6 of M3 has them; the dispatch falls in the source's opening hours as a start, and the arrival in the destination's as an end. The dispatch is not in the past and at most 365 days ahead; the arrival is after it and at most 30 days later. Books each unit from the dispatch on; a unit with a live booking that blocks it after the dispatch, turnaround included, is refused with 409 `CONFLICT`, its tag in `detail` |
+| dispatch | Requested → InTransit | Not before the dispatch date at the source. Every unit is still at the source and not on an order on rent. A unit sent before the planned time must have no other live booking that is not over, and its booking then starts at the actual dispatch. Records the actual dispatch |
+| receive | InTransit → Received | Records the actual receipt. Moves the assets to the destination and ends their bookings there. A unit under repair stays under repair |
+| cancel | Requested → Cancelled | Releases the bookings; an optional reason of up to 200 characters is kept |
+
+`TransferStateMachine` is pure, as `OrderStateMachine` is: given the status, the action and today and the dispatch date at the source, it returns the new status or the reason for refusing (409 `INVALID_TRANSITION`), and lists the actions allowed now. Every action needs `If-Match`, accepts `Idempotency-Key` and gives the transfer a new version. A transfer response includes `allowedActions`: the actions its status allows that the user may take.
+
+**Units in transit**
+
+- A transfer books each unit with a booking of a new kind, `Transfer`, from the planned dispatch. Until the unit is received the booking has no end: `EndAt` is the planned arrival and `BlockedUntil` is 31 December 9999. So after the dispatch no hold, order or maintenance block can take the unit at the source, and the destination cannot book it before it is there: a unit in transit can be booked at neither branch.
+- Requesting a transfer locks its assets as a maintenance block does, so a transfer and a hold for one unit never both succeed. Bookings that end before the dispatch stay as they are: a unit can go out on hire up to its dispatch.
+- At receipt the booking ends at the actual receipt, with no turnaround, and the asset moves to the destination in the same transaction, through `IAssetMoves` in Catalogue. From then on it is a candidate at the destination.
+- Cancelling releases the bookings.
+- The availability queries count bookings, so they need no change: a unit in transit is in service at the source and never free. The timeline draws a transfer's bar to the edge of its range, with its number and destination.
+- Dispatch reads the order units' table to find a unit on hire, and the branch board reads the transfers' table, as queries may; neither module calls the other.
+
+**Authorization**
+
+| Action | Who |
+| --- | --- |
+| List and read | Anyone who works at either branch: staff at their home branch, region managers in their region, admins everywhere. Anyone else gets 404 |
+| Request and cancel | Region managers when both branches are in their region, and admins for any two branches. Anyone else gets 403 |
+| Dispatch | Anyone who works at the source |
+| Receive | Anyone who works at the destination |
+
+**API**
+
+- `GET /api/transfers?branchId&direction&status&page&pageSize`: the latest dispatch first. With `branchId`, `direction` is `out`, `in` or both; only transfers in the user's scope are listed.
+- `POST /api/transfers` with `Idempotency-Key`: the two branches, `dispatchAt` and `arriveAt` on each branch's clock in whole minutes, the asset IDs, and an optional note of up to 200 characters. It answers 201 with the transfer.
+- `GET /api/transfers/{id}`, and `POST /api/transfers/{id}/dispatch`, `/receive` and `/cancel` (with an optional `reason`), each with `If-Match` and `Idempotency-Key`, answering with the transfer.
+- `GET /api/transfers/candidates?branchId&productId&dispatchAt`: the product's units at the branch that are not retired, each with whether it can go at that time, or the booking that stops it, for the request form.
+- A transfer response carries both branches, the planned and actual times as instants at each branch's offset, who recorded the actual ones, the units with their tags and products, `allowedActions` and `version`.
+
+**Partial returns**
+
+- Check-in takes some of an order's units, each once and at least one, with its condition as before. The order stays on rent until its last unit is back; then it becomes Returned, and its actual return is the last unit's. Each unit's booking ends at its own return.
+- For `OrderStateMachine`, check-in keeps an order on rent while units are still out, and makes it Returned with the last ones; the caller says which. Each check-in writes an event with the units that came back.
+- Each unit is priced from the actual pickup to its own return, with the order's rates snapshot. A unit still out is priced to the planned return until it comes back, so the total is provisional until then. A line's units that share a period are priced together: a line has one part per period, each with its units, chargeable time, working and rental charge for one unit. The minimum charge applies per unit, a line's gross is the sum of its parts, and the discount and the tax are as before. A line priced for one period has one part, so the calculator's results for whole orders do not change. A breakdown stored before M8 reads as one part.
+- The order response gives each unit's return. An order with units still out after its return time is overdue. The board's conflicts look at each unit: one still out is `Overdue`, one back late is `LateReturn`.
+
+**Best-fit allocation**
+
+- Rule 7 of M3 changes: after the units the caller prefers, allocation takes the free unit whose free stretch around the period is shortest. A unit's stretch runs from the end of its previous live booking, turnaround included, or from now, to the start of its next live booking. A stretch with no next booking has no end, and comes after every stretch that has one, the shortest lead first. The asset tag breaks ties.
+- `BestFit` is a pure ranking of the free units, given each one's neighbouring bookings; allocation reads them for the free candidates in its transaction, under the locks it already takes.
+- Property tests (FsCheck): only free units are ranked, each once; for one unit, the longest free stretch left among the units is at least as long as after any other choice.
+
+**UI**
+
+- Transfers in the menu, for everyone: the list, with its filters in the URL; a transfer page with its units, its times on each branch's clock and the buttons from `allowedActions`; and, for region managers and admins, a form at `/transfers/new`: the two branches, the dispatch and the arrival on each branch's clock with its opening hours, then the units, by product, from the candidates.
+- The branch board lists the requested transfers to dispatch on the date or before, and the transfers in transit to the branch, each linking to its transfer.
+- The check-in dialog lists the units still out, each with a tick for coming back, all ticked at first, and its condition. The order page shows each unit's return, and a line's parts when it has more than one.
+
+**Seed**: each region gets four transfers between two of its branches, one in each status, with units free for them, and each branch an order on rent with two units, one of them back. `seed-large` adds about one asset in twenty that arrived by a transfer received before its first booking, and one in a hundred with a transfer requested after its last.
+
+**Tests**
+
+- Unit: `TransferStateMachine` in one table test; the best-fit ranking in a table and in properties; pricing a line whose units come back at different times.
+- Integration: every transfer action, its rules and its authorization failures; a unit in transit free at neither branch, and free at the destination once received; parallel holds and a transfer for the last free unit, of which exactly one succeeds; a return in two steps, with its prices, bookings, events and status; the board's transfer lists and per-unit conflicts.
+- Frontend: the transfer form and page, the check-in dialog with some units ticked, and the board's lists.
+- End to end: a transfer requested by a region manager, dispatched by the source's staff and received by the destination's.
+
+**Exit criteria**: every rule above has a test that names it; the transfer concurrency test passes in 10 CI runs in a row; holds and confirmations on the larger seed are measured before and after best-fit, and the design records the numbers; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -704,6 +798,7 @@ stateDiagram-v2
 | M5 | Orders | A state machine, transactions, ETags, resource-based authorization |
 | M6 | Hardening and demo | Containers, end-to-end tests, performance, observability |
 | M7 | Performance and upkeep | Query plans and statistics at volume, automated dependency updates |
+| M8 | Transfers and partial returns | A second state machine, authorization at both ends of a move, pricing per unit, property tests for allocation |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
@@ -711,10 +806,7 @@ When a milestone ends, a delivery report goes into `docs/reports/M<n>.md`, with 
 
 ## Later ideas
 
-- Moving assets between branches.
-- Best-fit allocation that keeps long free stretches intact.
 - Weekend and long-term rates; price lists for individual customers.
-- Partial returns.
 - A live branch board with SignalR.
 - A user management screen and two-factor sign-in.
 - Deploying the container to a cloud service.
