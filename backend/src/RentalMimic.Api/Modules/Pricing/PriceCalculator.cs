@@ -1,11 +1,18 @@
 namespace RentalMimic.Api.Modules.Pricing;
 
 /// <summary>
-/// One product's rates from a price list, excluding tax. <paramref name="WeekendRate"/> is
-/// optional (M9): a hire inside one weekend window costs at most this per unit.
+/// One product's rates from a price list, excluding tax. Two are optional (M9): a hire inside one
+/// weekend window costs at most <paramref name="WeekendRate"/> per unit, and
+/// <paramref name="LongTermRate"/> is a rate per 28 days for hires of 84 days or more.
 /// </summary>
 public sealed record ProductRateCard(
-    decimal? HalfDayRate, decimal DayRate, decimal WeekRate, decimal MonthRate, decimal MinimumCharge, decimal? WeekendRate = null);
+    decimal? HalfDayRate,
+    decimal DayRate,
+    decimal WeekRate,
+    decimal MonthRate,
+    decimal MinimumCharge,
+    decimal? WeekendRate = null,
+    decimal? LongTermRate = null);
 
 /// <summary>Some of a line's units that come back together: how many, and when, on the branch's clock.</summary>
 public sealed record PricingPart(int Quantity, DateTime ReturnLocal);
@@ -34,6 +41,9 @@ public enum ChargeUnit
 
     /// <summary>One weekend window, at the weekend rate (M9).</summary>
     Weekend,
+
+    /// <summary>28 days at the long-term rate, for a hire of 84 days or more (M9).</summary>
+    LongTermMonth,
 }
 
 /// <summary>Which of a product's rates gave a line or a part its rental charge (M9).</summary>
@@ -43,6 +53,8 @@ public enum AppliedRate
     Standard,
 
     Weekend,
+
+    LongTerm,
 }
 
 /// <summary>Part of a line's breakdown, such as <c>2 × day at 180.00</c>.</summary>
@@ -122,6 +134,9 @@ public static class PriceCalculator
     /// <summary>The window closes this many days after it opens: at 12:00 on the Monday.</summary>
     public const int DaysPerWeekend = 3;
 
+    /// <summary>The shortest hire the long-term rate is for: three months of 28 days (M9).</summary>
+    public const int LongTermDays = 3 * DaysPerMonth;
+
     /// <summary>Ten years; the API allows far less, and this bounds the work.</summary>
     public const int MaxChargeableDays = 3660;
 
@@ -178,7 +193,20 @@ public static class PriceCalculator
     /// combinations that cost the same, the one with fewer units wins; a tie after that goes to
     /// the smaller unit. Listed months first.
     /// </summary>
-    public static IReadOnlyList<ChargeUnitCount> CheapestUnits(int days, ProductRateCard rates)
+    public static IReadOnlyList<ChargeUnitCount> CheapestUnits(int days, ProductRateCard rates) =>
+        CheapestUnits(days, rates, ChargeUnit.Month, rates.MonthRate);
+
+    /// <summary>
+    /// The long-term working (M9): the cheapest combination of days, weeks and long-term months
+    /// for <paramref name="days"/>, or for 84 days when that is longer, so a shorter hire never
+    /// costs more than 84 days at the long-term rate. Null without a long-term rate.
+    /// </summary>
+    public static IReadOnlyList<ChargeUnitCount>? LongTermUnits(int days, ProductRateCard rates) =>
+        rates.LongTermRate is { } longTerm
+            ? CheapestUnits(Math.Max(days, LongTermDays), rates, ChargeUnit.LongTermMonth, longTerm)
+            : null;
+
+    private static IReadOnlyList<ChargeUnitCount> CheapestUnits(int days, ProductRateCard rates, ChargeUnit monthUnit, decimal monthRate)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(days, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(days, MaxChargeableDays);
@@ -191,7 +219,7 @@ public static class PriceCalculator
             cost[n] = decimal.MaxValue;
             Consider(n, ChargeUnit.Day, n - 1, rates.DayRate);
             Consider(n, ChargeUnit.Week, Math.Max(0, n - DaysPerWeek), rates.WeekRate);
-            Consider(n, ChargeUnit.Month, Math.Max(0, n - DaysPerMonth), rates.MonthRate);
+            Consider(n, monthUnit, Math.Max(0, n - DaysPerMonth), monthRate);
         }
 
         var counts = new Dictionary<ChargeUnit, int>();
@@ -201,13 +229,13 @@ public static class PriceCalculator
             counts[unit] = counts.GetValueOrDefault(unit) + 1;
             n = unit switch
             {
-                ChargeUnit.Month => Math.Max(0, n - DaysPerMonth),
+                ChargeUnit.Month or ChargeUnit.LongTermMonth => Math.Max(0, n - DaysPerMonth),
                 ChargeUnit.Week => Math.Max(0, n - DaysPerWeek),
                 _ => n - 1,
             };
         }
 
-        return [.. new[] { ChargeUnit.Month, ChargeUnit.Week, ChargeUnit.Day }
+        return [.. new[] { monthUnit, ChargeUnit.Week, ChargeUnit.Day }
             .Where(counts.ContainsKey)
             .Select(unit => new ChargeUnitCount(unit, counts[unit], RateOf(unit, rates)))];
 
@@ -241,9 +269,14 @@ public static class PriceCalculator
         return pickupLocal < closes && returnLocal - GracePeriod <= closes;
     }
 
-    /// <summary>The rate a working was charged at: the weekend when it has a weekend unit.</summary>
-    public static AppliedRate RateOf(IEnumerable<ChargeUnit> units) =>
-        units.Contains(ChargeUnit.Weekend) ? AppliedRate.Weekend : AppliedRate.Standard;
+    /// <summary>The rate a working was charged at, from its units.</summary>
+    public static AppliedRate RateOf(IEnumerable<ChargeUnit> units)
+    {
+        var list = units as IReadOnlyCollection<ChargeUnit> ?? [.. units];
+        return list.Contains(ChargeUnit.Weekend) ? AppliedRate.Weekend
+            : list.Contains(ChargeUnit.LongTermMonth) ? AppliedRate.LongTerm
+            : AppliedRate.Standard;
+    }
 
     /// <summary>
     /// Totals, steps 1 to 3, for one line: each part priced for its own period, with the minimum
@@ -282,7 +315,9 @@ public static class PriceCalculator
             ? [new ChargeUnitCount(ChargeUnit.HalfDay, 1, rates.HalfDayRate!.Value)]
             : CheapestUnits(time.Days, rates);
 
-        // The weekend rate competes with chargeable days only, and wins only when it is cheaper.
+        // The weekend and long-term rates compete with chargeable days only, each winning only
+        // when it is cheaper than what came before: on a tie the standard working stays, and a
+        // weekend stays over a long-term working.
         if (!time.IsHalfDay
             && rates.WeekendRate is { } weekend
             && weekend < units.Sum(u => u.Amount)
@@ -290,6 +325,14 @@ public static class PriceCalculator
         {
             units = [new ChargeUnitCount(ChargeUnit.Weekend, 1, weekend)];
         }
+
+        if (!time.IsHalfDay
+            && LongTermUnits(time.Days, rates) is { } longTerm
+            && longTerm.Sum(u => u.Amount) < units.Sum(u => u.Amount))
+        {
+            units = longTerm;
+        }
+
         var rentalCharge = units.Sum(u => u.Amount);
         var charged = rentalCharge * part.Quantity;
         var minimum = rates.MinimumCharge * part.Quantity;
@@ -302,6 +345,7 @@ public static class PriceCalculator
         ChargeUnit.Week => rates.WeekRate,
         ChargeUnit.Day => rates.DayRate,
         ChargeUnit.Weekend => rates.WeekendRate ?? throw new ArgumentOutOfRangeException(nameof(unit), unit, "No weekend rate."),
+        ChargeUnit.LongTermMonth => rates.LongTermRate ?? throw new ArgumentOutOfRangeException(nameof(unit), unit, "No long-term rate."),
         _ => rates.HalfDayRate ?? throw new ArgumentOutOfRangeException(nameof(unit), unit, "No half-day rate."),
     };
 

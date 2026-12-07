@@ -6083,7 +6083,8 @@
       "AppliedRate": {
         "enum": [
           "Standard",
-          "Weekend"
+          "Weekend",
+          "LongTerm"
         ]
       },
       "AssetResponse": {
@@ -6983,7 +6984,8 @@
           "Day",
           "Week",
           "Month",
-          "Weekend"
+          "Weekend",
+          "LongTermMonth"
         ]
       },
       "CheckInRequest": {
@@ -8201,7 +8203,8 @@
           "weekRate",
           "monthRate",
           "minimumCharge",
-          "weekendRate"
+          "weekendRate",
+          "longTermRate"
         ],
         "type": "object",
         "properties": {
@@ -8228,6 +8231,16 @@
             "$ref": "#/components/schemas/Money"
           },
           "weekendRate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ]
+          },
+          "longTermRate": {
             "oneOf": [
               {
                 "type": "null"
@@ -8866,6 +8879,12 @@
               "null",
               "string"
             ]
+          },
+          "longTermRate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8949,7 +8968,8 @@
           "weekRate",
           "monthRate",
           "minimumCharge",
-          "weekendRate"
+          "weekendRate",
+          "longTermRate"
         ],
         "type": "object",
         "properties": {
@@ -8972,6 +8992,12 @@
             "type": "string"
           },
           "weekendRate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "longTermRate": {
             "type": [
               "null",
               "string"

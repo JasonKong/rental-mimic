@@ -6,13 +6,14 @@ export const rateFields = [
   'weekRate',
   'monthRate',
   'weekendRate',
+  'longTermRate',
   'minimumCharge',
 ] as const;
 
 export type RateField = (typeof rateFields)[number];
 
 /** Rates a product may be priced without. */
-const optionalFields: readonly RateField[] = ['halfDayRate', 'weekendRate'];
+const optionalFields: readonly RateField[] = ['halfDayRate', 'weekendRate', 'longTermRate'];
 
 export const rateLabels: Record<RateField, string> = {
   halfDayRate: 'Half day',
@@ -20,6 +21,7 @@ export const rateLabels: Record<RateField, string> = {
   weekRate: 'Week',
   monthRate: 'Month',
   weekendRate: 'Weekend',
+  longTermRate: 'Long-term',
   minimumCharge: 'Minimum',
 };
 
@@ -38,6 +40,7 @@ const blankDraft: RateDraft = {
   weekRate: '',
   monthRate: '',
   weekendRate: '',
+  longTermRate: '',
   minimumCharge: '',
 };
 
@@ -53,6 +56,7 @@ export function draftOf(rates: ProductRates | PriceRateInput | null): RateDraft 
     weekRate: rates.weekRate,
     monthRate: rates.monthRate,
     weekendRate: rates.weekendRate ?? '',
+    longTermRate: rates.longTermRate ?? '',
     minimumCharge: rates.minimumCharge,
   };
 }
@@ -136,6 +140,7 @@ export function toRateInput(productId: number, draft: RateDraft): PriceRateInput
     weekRate: canonicalAmount(draft.weekRate),
     monthRate: canonicalAmount(draft.monthRate),
     weekendRate: optional(draft.weekendRate),
+    longTermRate: optional(draft.longTermRate),
     minimumCharge: canonicalAmount(draft.minimumCharge),
   };
 }

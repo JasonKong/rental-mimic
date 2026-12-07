@@ -179,7 +179,8 @@ public static class QuoteEndpoints
                     Amounts.ParseOrNull(rate.WeekRate)!.Value,
                     Amounts.ParseOrNull(rate.MonthRate)!.Value,
                     Amounts.ParseOrNull(rate.MinimumCharge)!.Value,
-                    Amounts.ParseOrNull(rate.WeekendRate)),
+                    Amounts.ParseOrNull(rate.WeekendRate),
+                    Amounts.ParseOrNull(rate.LongTermRate)),
                 request.Percent);
             return new PriceRateInput(
                 rate.ProductId,
@@ -188,7 +189,8 @@ public static class QuoteEndpoints
                 Amounts.Format(adjusted.MonthRate),
                 Amounts.Format(adjusted.MinimumCharge),
                 adjusted.HalfDayRate is { } halfDay ? Amounts.Format(halfDay) : null,
-                adjusted.WeekendRate is { } weekend ? Amounts.Format(weekend) : null);
+                adjusted.WeekendRate is { } weekend ? Amounts.Format(weekend) : null,
+                adjusted.LongTermRate is { } longTerm ? Amounts.Format(longTerm) : null);
         })]));
 
     private static QuoteResponse ToResponse(PricedQuote priced)

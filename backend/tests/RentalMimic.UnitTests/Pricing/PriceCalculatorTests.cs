@@ -244,6 +244,7 @@ public sealed class PriceCalculatorTests
     private static string Name(ChargeUnit unit) => unit switch
     {
         ChargeUnit.HalfDay => "half day",
+        ChargeUnit.LongTermMonth => "long-term month",
         _ => unit.ToString().ToLowerInvariant(),
     };
 
@@ -253,6 +254,7 @@ public sealed class PriceCalculatorTests
         ChargeUnit.Week => PriceCalculator.DaysPerWeek,
         ChargeUnit.Day => 1,
         ChargeUnit.Weekend => PriceCalculator.DaysPerWeekend,
+        ChargeUnit.LongTermMonth => PriceCalculator.DaysPerMonth,
         _ => 0,
     };
 

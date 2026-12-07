@@ -37,7 +37,8 @@ internal sealed class PriceRateConfiguration : IEntityTypeConfiguration<PriceRat
             "CK_PriceRates_Amounts",
             "[DayRate] > 0 AND [WeekRate] > 0 AND [MonthRate] > 0 AND [MinimumCharge] >= 0"
             + " AND ([HalfDayRate] IS NULL OR ([HalfDayRate] > 0 AND [HalfDayRate] <= [DayRate]))"
-            + " AND ([WeekendRate] IS NULL OR [WeekendRate] >= [DayRate])"));
+            + " AND ([WeekendRate] IS NULL OR [WeekendRate] >= [DayRate])"
+            + " AND ([LongTermRate] IS NULL OR ([LongTermRate] > 0 AND [LongTermRate] <= [MonthRate]))"));
         rate.HasKey(r => new { r.PriceListId, r.ProductId });
         rate.HasOne<Product>().WithMany().HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Restrict);
         rate.HasIndex(r => r.ProductId);
@@ -47,5 +48,6 @@ internal sealed class PriceRateConfiguration : IEntityTypeConfiguration<PriceRat
         rate.Property(r => r.MonthRate).HasPrecision(19, 4);
         rate.Property(r => r.MinimumCharge).HasPrecision(19, 4);
         rate.Property(r => r.WeekendRate).HasPrecision(19, 4);
+        rate.Property(r => r.LongTermRate).HasPrecision(19, 4);
     }
 }

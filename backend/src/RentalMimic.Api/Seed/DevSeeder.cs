@@ -177,6 +177,7 @@ public sealed class DevSeeder(
                     MonthRate = r.Rates.MonthRate,
                     MinimumCharge = r.Rates.MinimumCharge,
                     WeekendRate = r.Rates.WeekendRate,
+                    LongTermRate = r.Rates.LongTermRate,
                 }));
             lists.Add(list);
         }

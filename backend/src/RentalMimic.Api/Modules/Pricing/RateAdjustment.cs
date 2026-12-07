@@ -3,8 +3,8 @@ namespace RentalMimic.Api.Modules.Pricing;
 /// <summary>
 /// The price list editor's "+x %": every rate times (1 + x / 100), rounded to cents half away
 /// from zero. From -50 % every rate above zero stays at least a cent, a half-day rate stays at
-/// most the day rate and a weekend rate at least the day rate, because rounding never reverses an
-/// order.
+/// most the day rate, a weekend rate at least the day rate and a long-term rate at most the month
+/// rate, because rounding never reverses an order.
 /// </summary>
 public static class RateAdjustment
 {
@@ -28,7 +28,8 @@ public static class RateAdjustment
             Adjust(rates.WeekRate),
             Adjust(rates.MonthRate),
             Adjust(rates.MinimumCharge),
-            rates.WeekendRate is { } weekend ? Adjust(weekend) : null);
+            rates.WeekendRate is { } weekend ? Adjust(weekend) : null,
+            rates.LongTermRate is { } longTerm ? Adjust(longTerm) : null);
 
         decimal Adjust(decimal amount) => PriceCalculator.RoundCents(amount * factor);
     }

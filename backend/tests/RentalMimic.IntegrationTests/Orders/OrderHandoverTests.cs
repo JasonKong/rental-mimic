@@ -325,7 +325,9 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
         var order = await CheckedInAsync(thursday, onRent);
 
         Assert.Equal(Nzd("540.00"), order.Subtotal);
-        Assert.Equal((AppliedRate.Standard, (Money?)null), (order.Lines.Single().Rate, order.Lines.Single().Rates.WeekendRate));
+        Assert.Equal(
+            (AppliedRate.Standard, (Money?)null, (Money?)null),
+            (order.Lines.Single().Rate, order.Lines.Single().Rates.WeekendRate, order.Lines.Single().Rates.LongTermRate));
     }
 
     [Fact]
@@ -343,6 +345,22 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
         Assert.Equal((AppliedRate.Weekend, Nzd("400.00"), Nzd("400.00")), (line.Rate, line.Rates.WeekendRate, line.RentalCharge));
         Assert.Equal(AppliedRate.Weekend, Assert.Single(line.Parts).Rate);
         Assert.Equal(Nzd("400.00"), order.Subtotal);
+    }
+
+    [Fact]
+    public async Task An_order_keeps_the_long_term_rate_in_its_snapshot_and_its_line_says_it_applied()
+    {
+        await Api.QueryAsync(db => db.Set<PriceRate>()
+            .Where(r => r.PriceListId == NorthList.Id && r.ProductId == Mini.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.LongTermRate, 1800m), Ct));
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+
+        // Tuesday 2 March 08:00 to Tuesday 1 June 09:00: 91 chargeable days.
+        var order = await CreateOrderAsync(staff, NewOrder(returnAt: "2027-06-01T09:00"));
+
+        var line = order.Lines.Single();
+        Assert.Equal((AppliedRate.LongTerm, Nzd("1800.00"), Nzd("6120.00")), (line.Rate, line.Rates.LongTermRate, line.RentalCharge));
+        Assert.Equal([ChargeUnit.LongTermMonth, ChargeUnit.Week], line.Units.Select(u => u.Unit));
     }
 
     [Fact]

@@ -106,6 +106,26 @@ public sealed class QuoteTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task A_long_hire_costs_the_long_term_rate_where_a_product_has_one_and_the_line_says_so()
+    {
+        var s = await StockAsync();
+        var mini = MiniRates(s.Mini);
+        mini.LongTermRate = 1800;
+        await Api.CreatePriceListAsync("North 2027", s.World.North, March, rates: [mini, LoaderRates(s.Loader)]);
+
+        // Tuesday 2 March 08:00 to Tuesday 1 June 09:00: 91 chargeable days.
+        var quote = await (await PostAsync(Quote(s.World.Auckland, "2027-03-02T08:00", "2027-06-01T09:00", null, (s.Mini, 1), (s.Loader, 1))))
+            .ReadOkJsonAsync<QuoteResponse>();
+
+        var line = quote.Lines[0];
+        Assert.Equal((91, AppliedRate.LongTerm, Nzd("6120.00")), (line.ChargeableDays, line.Rate, line.RentalCharge));
+        Assert.Equal(
+            [new QuoteUnit(ChargeUnit.LongTermMonth, 3, Nzd("1800.00"), Nzd("5400.00")), new QuoteUnit(ChargeUnit.Week, 1, Nzd("720.00"), Nzd("720.00"))],
+            line.Units);
+        Assert.Equal(AppliedRate.Standard, quote.Lines[1].Rate);
+    }
+
+    [Fact]
     public async Task Money_is_sent_as_an_amount_string_and_a_currency()
     {
         var s = await StockAsync();
@@ -321,7 +341,7 @@ public sealed class QuoteTests(ApiFactory api) : ApiTest(api)
                 rates = new object[]
                 {
                     new { productId = s.Loader.Id, dayRate = "99.99", weekRate = "600", monthRate = "1800", minimumCharge = "0", halfDayRate = "50" },
-                    new { productId = s.Mini.Id, dayRate = "180.00", weekRate = "720.00", monthRate = "2160.00", minimumCharge = "90.00", weekendRate = "359.99" },
+                    new { productId = s.Mini.Id, dayRate = "180.00", weekRate = "720.00", monthRate = "2160.00", minimumCharge = "90.00", weekendRate = "359.99", longTermRate = "1800" },
                 },
             }))
             .ReadOkJsonAsync<AdjustRatesResponse>();
@@ -329,7 +349,7 @@ public sealed class QuoteTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(
             [
                 new PriceRateInput(s.Loader.Id, "102.49", "615.00", "1845.00", "0.00", "51.25"),
-                new PriceRateInput(s.Mini.Id, "184.50", "738.00", "2214.00", "92.25", null, "368.99"),
+                new PriceRateInput(s.Mini.Id, "184.50", "738.00", "2214.00", "92.25", null, "368.99", "1845.00"),
             ],
             adjusted.Rates);
         Assert.Equal(0, await Api.QueryAsync(db => db.Set<PriceRate>().CountAsync(Ct)));

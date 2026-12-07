@@ -50,4 +50,7 @@ public sealed class PriceRate
 
     /// <summary>Optional (M9); a hire inside one weekend window costs at most this. At least the day rate.</summary>
     public decimal? WeekendRate { get; set; }
+
+    /// <summary>Optional (M9); a rate per 28 days for hires of 84 days or more. Above 0 and at most the month rate.</summary>
+    public decimal? LongTermRate { get; set; }
 }
