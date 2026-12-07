@@ -5,7 +5,13 @@ import type { OrderResponse } from '../../api/model';
 import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
-import { nzd, onRentOrder, reservedEvents, returnedOrder } from './orderTestData';
+import {
+  nzd,
+  onRentOrder,
+  partlyReturnedOrder,
+  reservedEvents,
+  returnedOrder,
+} from './orderTestData';
 
 const path = `/orders/${onRentOrder.id}`;
 
@@ -115,7 +121,7 @@ describe('check-in dialog', () => {
     acceptCheckIn(() =>
       problem(400, 'VALIDATION_FAILED', 'One or more values are not valid.', {
         'units[0].note': ['Use up to 200 characters.'],
-        units: ['Check in every unit: EXC-0002 is missing.'],
+        'units[1].assetId': ['EXC-0002 is already back.'],
       }),
     );
     const { user } = renderApp(`${path}/check-in`);
@@ -124,7 +130,68 @@ describe('check-in dialog', () => {
     await user.click(dialog().getByRole('button', { name: 'Check in' }));
 
     expect(await unit('EXC-0001').findByText('Use up to 200 characters.')).toBeInTheDocument();
-    expect(dialog().getByText('Check in every unit: EXC-0002 is missing.')).toBeInTheDocument();
+    expect(dialog().getByText('Some units were not accepted.')).toBeInTheDocument();
+    expect(dialog().getByText('EXC-0002 is already back.')).toBeInTheDocument();
+  });
+
+  it('sends only the units ticked as back, and says how many are still out', async () => {
+    serveOrder();
+    const sent = acceptCheckIn(() => HttpResponse.json(partlyReturnedOrder));
+    const { user } = renderApp(`${path}/check-in`);
+    await screen.findByText('Check in order AKL01-000123');
+
+    expect(unit('EXC-0001').getByRole('checkbox', { name: 'Came back' })).toBeChecked();
+    expect(unit('EXC-0002').getByRole('checkbox', { name: 'Came back' })).toBeChecked();
+    await user.click(unit('EXC-0002').getByRole('radio', { name: 'Damaged' }));
+    await user.click(unit('EXC-0002').getByRole('checkbox', { name: 'Came back' }));
+
+    expect(unit('EXC-0002').queryByRole('radio', { name: 'Damaged' })).not.toBeInTheDocument();
+    expect(
+      dialog().queryByText(
+        'Damaged units are sent for repair and cannot go out until they are back in service.',
+      ),
+    ).not.toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Check in' }));
+
+    expect(await screen.findByText('Units of order AKL01-000123 checked in.')).toBeInTheDocument();
+    expect(
+      screen.getByText('1 unit is still out. The total so far is NZD 845.25.'),
+    ).toBeInTheDocument();
+    expect(sent.body).toEqual({ units: [{ assetId: 70, condition: 'Good', note: null }] });
+  });
+
+  it('needs at least one unit ticked', async () => {
+    serveOrder();
+    const sent = acceptCheckIn();
+    const { user } = renderApp(`${path}/check-in`);
+    await screen.findByText('Check in order AKL01-000123');
+
+    await user.click(unit('EXC-0001').getByRole('checkbox', { name: 'Came back' }));
+    await user.click(unit('EXC-0002').getByRole('checkbox', { name: 'Came back' }));
+
+    expect(dialog().getByText('Tick at least one unit that came back.')).toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: 'Check in' })).toBeDisabled();
+    expect(sent.count).toBe(0);
+  });
+
+  it('lists only the units still out, and puts the API’s errors on them', async () => {
+    serveOrder(partlyReturnedOrder);
+    const sent = acceptCheckIn(() =>
+      problem(400, 'VALIDATION_FAILED', 'One or more values are not valid.', {
+        'units[0].note': ['Use up to 200 characters.'],
+      }),
+    );
+    const { user } = renderApp(`${path}/check-in`);
+    await screen.findByText('Check in order AKL01-000123');
+
+    expect(
+      screen.queryByRole('group', { name: 'EXC-0001 EXC-17 Mini excavator' }),
+    ).not.toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Check in' }));
+
+    expect(await unit('EXC-0002').findByText('Use up to 200 characters.')).toBeInTheDocument();
+    expect(sent.body).toEqual({ units: [{ assetId: 71, condition: 'Good', note: null }] });
+    expect(sent.ifMatch).toBe(`"${partlyReturnedOrder.version}"`);
   });
 
   it('shows a refusal in the dialog', async () => {

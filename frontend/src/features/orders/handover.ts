@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { getGetOrderQueryKey, getListOrderEventsQueryKey } from '../../api/endpoints/orders/orders';
 import type { OrderLineResponse, OrderResponse, OrderUnit } from '../../api/model';
 import { isSessionEnded, reportError } from '../../app/errorBus';
-import { applyFieldErrors, describeError } from '../../app/errors';
+import { applyFieldErrors, describeError, type FieldErrorOptions } from '../../app/errors';
 import { ApiError } from '../../app/http';
 
 /** The longest note the API keeps for a returned unit. */
@@ -37,9 +37,15 @@ export interface HandoverProblem {
  * What a check-out or check-in dialog does with an error. Field errors go on the units they name
  * and the rest show in the dialog; a stale version reloads the order and closes the dialog,
  * since the units may have changed; any other refusal shows in the dialog, and the order is
- * loaded again for its current actions.
+ * loaded again for its current actions. `options.mapField` turns the API's field names into the
+ * form's, when the form lists units the request leaves out.
  */
-export function useHandoverErrors(form: FormInstance, order: OrderResponse, onClose: () => void) {
+export function useHandoverErrors(
+  form: FormInstance,
+  order: OrderResponse,
+  onClose: () => void,
+  options: FieldErrorOptions = {},
+) {
   const queryClient = useQueryClient();
   const { notification } = App.useApp();
   const [problem, setProblem] = useState<HandoverProblem | null>(null);
@@ -66,7 +72,7 @@ export function useHandoverErrors(form: FormInstance, order: OrderResponse, onCl
       return;
     }
 
-    const leftover = applyFieldErrors(form, error);
+    const leftover = applyFieldErrors(form, error, options);
     if (leftover !== null) {
       setProblem(
         leftover.length > 0

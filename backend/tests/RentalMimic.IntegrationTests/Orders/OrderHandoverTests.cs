@@ -88,7 +88,7 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
             [OrderEventType.Created, OrderEventType.Confirmed, OrderEventType.CheckedOut, OrderEventType.CheckedIn, OrderEventType.Closed],
             events.Select(e => e.Type));
         Assert.Equal("""{"units":["EXC-0001"]}""", events[2].Data);
-        Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"}}""", events[3].Data);
+        Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"},"units":["EXC-0001"]}""", events[3].Data);
         Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"}}""", events[4].Data);
         var booking = Assert.Single(await BookingsAsync());
         Assert.Equal((BookingStatus.Active, returned.ActualReturnAt!.Value), (booking.Status, booking.EndAt));
@@ -242,7 +242,7 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
             (AucklandMinis[0].Id, AssetStatus.InService, AssetStatus.UnderRepair, $"Returned damaged on {order.Number}: Bent bucket teeth"),
             (change.AssetId, change.FromStatus, change.ToStatus, change.Reason));
         Assert.Equal(
-            """{"total":{"amount":"621.00","currency":"NZD"},"damaged":["EXC-0001"]}""",
+            """{"total":{"amount":"621.00","currency":"NZD"},"units":["EXC-0001"],"damaged":["EXC-0001"]}""",
             (await EventsAsync(order.Id))[^1].Data);
     }
 
@@ -319,15 +319,91 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
         using var thursday = await LaterAsync(ToReturn);
         var (first, second) = (AucklandMinis[0].Id, AucklandMinis[1].Id);
 
-        var missing = await CheckInAsync(thursday, onRent, (first, ReturnCondition.Good, null));
+        var none = await CheckInAsync(thursday, onRent);
         var stranger = await CheckInAsync(
             thursday, onRent, (first, ReturnCondition.Good, null), (second, ReturnCondition.Good, null), (AucklandLoader.Id, ReturnCondition.Good, null));
         var twice = await CheckInAsync(thursday, onRent, (first, ReturnCondition.Good, null), (first, ReturnCondition.Good, null));
+        var partly = await (await CheckInAsync(thursday, onRent, (first, ReturnCondition.Good, null))).ReadOkJsonAsync<OrderResponse>();
+        var again = await CheckInAsync(thursday, partly, (second, ReturnCondition.Good, null), (first, ReturnCondition.Good, null));
 
-        Assert.Equal("Check in every unit: EXC-0002 is missing.", await FieldErrorAsync(missing, "units"));
+        await AssertFieldError(none, "units");
         Assert.Equal("This unit is not on the order.", await FieldErrorAsync(stranger, "units[2].assetId"));
         Assert.Equal("This unit is already listed.", await FieldErrorAsync(twice, "units[1].assetId"));
-        Assert.Equal(OrderStatus.OnRent, (await GetOrderAsync(thursday, reserved.Id)).Status);
+        Assert.Equal("EXC-0001 is already back.", await FieldErrorAsync(again, "units[1].assetId"));
+        var order = await GetOrderAsync(thursday, reserved.Id);
+        Assert.Equal((OrderStatus.OnRent, (DateTimeOffset?)null), (order.Status, order.ActualReturnAt));
+        Assert.Equal([true, false], order.Lines.Single().Assets.Select(a => a.ReturnedAt is not null));
+    }
+
+    [Fact]
+    public async Task A_return_in_two_steps_keeps_the_order_on_rent_until_the_last_unit_is_back()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var reserved = await ReservedAsync(staff, NewOrder(lines: (Mini.Id, 2)));
+        Assert.Equal(Nzd("1242.00"), reserved.Total);
+        using var tuesday = await LaterAsync(ToPickup);
+        var onRent = await CheckedOutAsync(tuesday, reserved);
+        var (first, second) = (AucklandMinis[0].Id, AucklandMinis[1].Id);
+        using var wednesday = await LaterAsync(TimeSpan.FromHours(28)); // Wednesday 12:00.
+        var noon = new DateTimeOffset(2027, 3, 3, 12, 0, 0, Auckland);
+
+        var partly = await (await CheckInAsync(wednesday, onRent, (first, ReturnCondition.Good, null))).ReadOkJsonAsync<OrderResponse>();
+
+        Assert.Equal((OrderStatus.OnRent, (DateTimeOffset?)null), (partly.Status, partly.ActualReturnAt));
+        Assert.Equal([OrderAction.CheckIn], partly.AllowedActions);
+        var units = partly.Lines.Single().Assets;
+        Assert.Equal([noon, null], units.Select(u => u.ReturnedAt));
+        Assert.Equal([ReturnCondition.Good, null], units.Select(u => u.ReturnCondition));
+        var line = partly.Lines.Single();
+        Assert.Equal(2, line.Parts.Count);
+        Assert.Equal((1, "EXC-0001", noon), (line.Parts[0].Quantity, line.Parts[0].AssetTags.Single(), line.Parts[0].ReturnedAt));
+        Assert.Equal((1, "EXC-0002", (DateTimeOffset?)null), (line.Parts[1].Quantity, line.Parts[1].AssetTags.Single(), line.Parts[1].ReturnedAt));
+        Assert.Equal((false, 2, Nzd("360.00")), (line.Parts[0].IsHalfDay, line.Parts[0].ChargeableDays, line.Parts[0].Gross));
+        Assert.Equal((false, 3, Nzd("540.00")), (line.Parts[1].IsHalfDay, line.Parts[1].ChargeableDays, line.Parts[1].Gross));
+        Assert.Equal((3, Nzd("180.00"), Nzd("900.00")), (line.ChargeableDays, line.Rates.DayRate, line.Gross));
+        Assert.Equal((Nzd("900.00"), Nzd("1035.00")), (partly.Subtotal, partly.Total));
+        var bookings = await BookingsAsync();
+        Assert.Equal([first, second], bookings.Select(b => b.AssetId));
+        Assert.Equal((noon, noon.AddHours(1)), (bookings[0].EndAt, bookings[0].BlockedUntil));
+        Assert.Equal(reserved.ReturnAt, bookings[1].EndAt);
+        Assert.All(bookings, b => Assert.Equal(BookingStatus.Active, b.Status));
+
+        using var thursday = await LaterAsync(ToReturn - TimeSpan.FromHours(28));
+        var returned = await (await CheckInAsync(thursday, partly, (second, ReturnCondition.Good, null))).ReadOkJsonAsync<OrderResponse>();
+
+        Assert.Equal((OrderStatus.Returned, reserved.ReturnAt), (returned.Status, returned.ActualReturnAt));
+        Assert.Equal([OrderAction.Close], returned.AllowedActions);
+        Assert.Equal([noon, reserved.ReturnAt], returned.Lines.Single().Assets.Select(u => u.ReturnedAt));
+        Assert.Equal([Nzd("360.00"), Nzd("540.00")], returned.Lines.Single().Parts.Select(p => p.Gross));
+        Assert.Equal((Nzd("900.00"), Nzd("1035.00")), (returned.Subtotal, returned.Total));
+        Assert.Equal(reserved.ReturnAt, (await BookingsAsync())[1].EndAt);
+        var events = (await EventsAsync(returned.Id)).Where(e => e.Type == OrderEventType.CheckedIn).ToList();
+        Assert.Equal(
+            [(OrderStatus.OnRent, OrderStatus.OnRent), (OrderStatus.OnRent, OrderStatus.Returned)],
+            events.Select(e => (e.FromStatus!.Value, e.ToStatus)));
+        Assert.Equal(
+            [
+                """{"total":{"amount":"1035.00","currency":"NZD"},"units":["EXC-0001"]}""",
+                """{"total":{"amount":"1035.00","currency":"NZD"},"units":["EXC-0002"]}""",
+            ],
+            events.Select(e => e.Data));
+    }
+
+    [Fact]
+    public async Task A_unit_still_out_after_the_return_time_is_priced_to_its_check_in()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var reserved = await ReservedAsync(staff, NewOrder(lines: (Mini.Id, 2)));
+        using var tuesday = await LaterAsync(ToPickup);
+        var onRent = await CheckedOutAsync(tuesday, reserved);
+        using var friday = await LaterAsync(ToReturn + TimeSpan.FromHours(17)); // Friday 10:00, 17 hours late.
+
+        var partly = await (await CheckInAsync(friday, onRent, (AucklandMinis[1].Id, ReturnCondition.Good, null))).ReadOkJsonAsync<OrderResponse>();
+
+        var line = partly.Lines.Single();
+        Assert.Equal(["EXC-0002", "EXC-0001"], line.Parts.Select(p => p.AssetTags.Single()));
+        Assert.Equal([4, 4], line.Parts.Select(p => p.ChargeableDays));
+        Assert.Equal((Nzd("1440.00"), OrderStatus.OnRent), (partly.Subtotal, partly.Status));
     }
 
     [Fact]

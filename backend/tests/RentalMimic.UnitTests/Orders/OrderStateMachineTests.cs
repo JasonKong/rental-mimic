@@ -57,6 +57,12 @@ public sealed class OrderStateMachineTests
         }
     }
 
+    [Theory]
+    [InlineData(true, OrderStatus.OnRent)]
+    [InlineData(false, OrderStatus.Returned)]
+    public void Check_in_keeps_an_order_on_rent_while_units_are_still_out(bool unitsStillOut, OrderStatus to) =>
+        Assert.Equal(new OrderTransition.Allowed(to), OrderStateMachine.Decide(OrderStatus.OnRent, OrderAction.CheckIn, Open, unitsStillOut));
+
     [Fact]
     public void A_refusal_names_the_status_and_the_action()
     {

@@ -123,8 +123,26 @@ public sealed record OrderUnit(
     string? ReturnNote);
 
 /// <summary>
-/// A line with its working, as the quote API shows it, and its units. <c>rentalCharge</c> is for
-/// one unit; <c>gross</c> is for the quantity, raised to the minimum charge when that is more.
+/// Units of a line priced together (M8): those that came back at the same moment, or those still
+/// out, priced to the planned return (<c>returnedAt</c> null). <c>rentalCharge</c> is for one
+/// unit; <c>gross</c> is for the part's units, each raised to the minimum charge when that is
+/// more. A line priced for one period has one part, with all its units.
+/// </summary>
+public sealed record OrderLinePart(
+    int Quantity,
+    IReadOnlyList<string> AssetTags,
+    DateTimeOffset? ReturnedAt,
+    bool IsHalfDay,
+    int ChargeableDays,
+    IReadOnlyList<QuoteUnit> Units,
+    Money RentalCharge,
+    bool MinimumChargeApplied,
+    Money Gross);
+
+/// <summary>
+/// A line with its working, as the quote API shows it, its parts and its units. <c>rentalCharge</c>
+/// is for one unit; <c>gross</c> is for the quantity, raised to the minimum charge when that is
+/// more. A line priced in parts shows its last part's time and working, and the sum of its parts.
 /// </summary>
 public sealed record OrderLineResponse(
     int Id,
@@ -141,6 +159,7 @@ public sealed record OrderLineResponse(
     Money Gross,
     Money Discount,
     Money Net,
+    IReadOnlyList<OrderLinePart> Parts,
     IReadOnlyList<OrderUnit> Assets);
 
 /// <summary>

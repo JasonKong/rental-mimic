@@ -599,7 +599,7 @@ stateDiagram-v2
 | edit | Quote → Quote | Re-priced with the current list; valid for 14 days again. An expired quote is edited to price it again |
 | edit | Reserved → Reserved | Re-priced with the current list; the order gives up its units and is allocated again, preferring the same units, in one transaction; if any line cannot be allocated, nothing changes |
 | check out | Reserved → OnRent | Not before the pickup date (branch-local). Staff send the tag of each unit that goes out, every unit once; tags are read in capitals without surrounding spaces. The allocated tag confirms the unit. Another tag swaps in that unit, which must be the same product, at the branch, in service and free for the order's period; a unit under repair or retired must be swapped. Records the actual pickup |
-| check in | OnRent → Returned | Every unit once, with its condition; a damaged unit needs a note and goes to `UnderRepair`. Records the actual return, which comes after the check-out. Re-priced from the actual pickup to the actual return with the rates snapshot. Each booking ends at the actual return |
+| check in | OnRent → Returned | Every unit once, with its condition; a damaged unit needs a note and goes to `UnderRepair`. Records the actual return, which comes after the check-out. Re-priced from the actual pickup to the actual return with the rates snapshot. Each booking ends at the actual return. From M8 a check-in may take some of the units, and the order stays on rent until the last is back: see Partial returns in M8 |
 | close | Returned → Closed | Totals become final |
 | cancel | Quote or Reserved → Cancelled | Releases the bookings; an optional reason is kept in the event |
 
@@ -620,8 +620,8 @@ stateDiagram-v2
 - Overdue: orders on rent after their return time, as of now, whatever the date.
 - Expiring quotes: quotes whose last valid day is the date or one of the next two.
 - Conflicts, as of now:
-  - `Overdue`: a unit on an overdue order, with another live booking of it that starts within 24 hours or has started.
-  - `LateReturn`: a unit returned late that is still in turnaround over another live booking of it.
+  - `Overdue`: a unit still out on an overdue order, with another live booking of it that starts within 24 hours or has started.
+  - `LateReturn`: a unit returned late that is still in turnaround over another live booking of it, also when other units of its order are still out (from M8).
   - `OutOfService`: a unit of a reserved order that is under repair or retired, which must be swapped at check-out.
 - Transfers (from M8): requested transfers leaving the branch whose dispatch date is the date or before, by planned dispatch, and transfers in transit to the branch, as of now, by planned arrival.
 - Each order carries its customer, times, total and unit tags; each conflict names the unit, its order and, for a late unit, the booking it runs into; each transfer its number, both branches, its planned times at each branch's offset and its unit tags.
@@ -632,7 +632,7 @@ stateDiagram-v2
 
 - `GET /api/orders?branchId&status&customerId&from&to&q&page&pageSize`: latest pickup first. `from` and `to` are branch-local pickup dates; `q` matches part of the order number or the customer's code or name. Only orders in the user's scope are listed.
 - `POST /api/orders` (creates a quote), `GET /api/orders/{id}`, `PUT /api/orders/{id}` (edits a quote or a reserved order: the customer, the period, the lines and the notes; the branch stays).
-- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`. `confirm` takes optional `holdGroupIds`, the holds to convert; `cancel` takes an optional `reason` of up to 200 characters. `check-out` takes `units`, each allocated `assetId` with the `assetTag` that went out; `check-in` takes `units`, each `assetId` with its `condition` (`Good` or `Damaged`) and a `note` of up to 200 characters; `close` has no body. A problem with the units is a field error under `units`. Each answers with the order.
+- `POST /api/orders/{id}/confirm`, `/check-out`, `/check-in`, `/close` and `/cancel`. `confirm` takes optional `holdGroupIds`, the holds to convert; `cancel` takes an optional `reason` of up to 200 characters. `check-out` takes `units`, each allocated `assetId` with the `assetTag` that went out; `check-in` takes `units`, each `assetId` with its `condition` (`Good` or `Damaged`) and a `note` of up to 200 characters, from M8 for some or all of the units still out; `close` has no body. A problem with the units is a field error under `units`. Each answers with the order.
 - `GET /api/orders/{id}/events`: oldest first, with who did each and, where it applies, the new total, the units, swaps, damaged units or a reason.
 - `GET /api/orders/{id}/availability?productId&from&to`: what `GET /api/availability` answers at the order's branch, with the order's own units counted as free, since saving an edit gives them up and allocates again. Added in M6, after the M5 walkthrough found the edit form's counts left them out.
 - An order response carries the branch, the customer, the price list, each line with its rates, working and units, the totals as money, `allowedActions` and `version`. Times are instants at the branch's offset.
@@ -762,8 +762,8 @@ stateDiagram-v2
 
 - Check-in takes some of an order's units, each once and at least one, with its condition as before. The order stays on rent until its last unit is back; then it becomes Returned, and its actual return is the last unit's. Each unit's booking ends at its own return.
 - For `OrderStateMachine`, check-in keeps an order on rent while units are still out, and makes it Returned with the last ones; the caller says which. Each check-in writes an event with the units that came back.
-- Each unit is priced from the actual pickup to its own return, with the order's rates snapshot. A unit still out is priced to the planned return until it comes back, so the total is provisional until then. A line's units that share a period are priced together: a line has one part per period, each with its units, chargeable time, working and rental charge for one unit. The minimum charge applies per unit, a line's gross is the sum of its parts, and the discount and the tax are as before. A line priced for one period has one part, so the calculator's results for whole orders do not change. A breakdown stored before M8 reads as one part.
-- The order response gives each unit's return. An order with units still out after its return time is overdue. The board's conflicts look at each unit: one still out is `Overdue`, one back late is `LateReturn`.
+- Each unit is priced from the actual pickup to its own return, with the order's rates snapshot. A unit still out is priced to the planned return, or to the latest check-in once the planned return has passed, until it comes back, so the total is provisional until then. A line's units that share a period are priced together: a line has one part per period, each with its units, chargeable time, working and rental charge for one unit. The minimum charge applies per unit, a line's gross is the sum of its parts, and the discount and the tax are as before. A line priced for one period has one part, so the calculator's results for whole orders do not change. A breakdown stored before M8 reads as one part.
+- The order response gives each unit's return, and each line's `parts`: their quantity, tags and `returnedAt` (null for the units still out), with the chargeable time, working, rental charge and gross. A unit not on the order, or already back, is a field error under `units[i].assetId`. An order with units still out after its return time is overdue. The board's conflicts look at each unit: one still out is `Overdue`, one back late is `LateReturn`.
 
 **Best-fit allocation**
 

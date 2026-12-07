@@ -72,6 +72,19 @@ export const reservedOrder: OrderResponse = {
       gross: nzd('1008.00'),
       discount: nzd('126.00'),
       net: nzd('882.00'),
+      parts: [
+        {
+          quantity: 2,
+          assetTags: ['EXC-0001', 'EXC-0002'],
+          returnedAt: null,
+          isHalfDay: false,
+          chargeableDays: 3,
+          units: [{ unit: 'Day', count: 3, rate: nzd('168.00'), amount: nzd('504.00') }],
+          rentalCharge: nzd('504.00'),
+          minimumChargeApplied: false,
+          gross: nzd('1008.00'),
+        },
+      ],
       assets: [unit(70, 'EXC-0001'), unit(71, 'EXC-0002')],
     },
   ],
@@ -173,6 +186,42 @@ export const onRentOrder: OrderResponse = {
   })),
   allowedActions: ['CheckIn'],
   version: 'AAAAAAAAG9K=',
+};
+
+/** The same order on Wednesday afternoon: EXC-0001 came back at noon, EXC-0002 is still out. */
+export const partlyReturnedOrder: OrderResponse = {
+  ...onRentOrder,
+  lines: onRentOrder.lines.map((line) => ({
+    ...line,
+    gross: nzd('840.00'),
+    discount: nzd('105.00'),
+    net: nzd('735.00'),
+    parts: [
+      {
+        quantity: 1,
+        assetTags: ['EXC-0001'],
+        returnedAt: '2027-03-03T12:00:00+13:00',
+        isHalfDay: false,
+        chargeableDays: 2,
+        units: [{ unit: 'Day', count: 2, rate: nzd('168.00'), amount: nzd('336.00') }],
+        rentalCharge: nzd('336.00'),
+        minimumChargeApplied: false,
+        gross: nzd('336.00'),
+      },
+      { ...line.parts[0]!, quantity: 1, assetTags: ['EXC-0002'], gross: nzd('504.00') },
+    ],
+    assets: line.assets.map((asset, index) =>
+      index === 0
+        ? { ...asset, returnedAt: '2027-03-03T12:00:00+13:00', returnCondition: 'Good' }
+        : asset,
+    ),
+  })),
+  gross: nzd('840.00'),
+  discount: nzd('105.00'),
+  subtotal: nzd('735.00'),
+  tax: nzd('110.25'),
+  total: nzd('845.25'),
+  version: 'AAAAAAAAG9P=',
 };
 
 /** What POST /api/pricing/quote answers for the reserved order's draft. */

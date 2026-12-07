@@ -22,7 +22,7 @@ public sealed record CheckOutRequest(IReadOnlyList<CheckOutUnit> Units);
 /// <summary>A unit coming back and its condition. A damaged unit needs a note.</summary>
 public sealed record CheckInUnit(int AssetId, ReturnCondition Condition, string? Note = null);
 
-/// <summary>Every unit of an order on rent, as it comes back.</summary>
+/// <summary>Some or all of an order's units still out, as they come back (M8): each once, and at least one.</summary>
 public sealed record CheckInRequest(IReadOnlyList<CheckInUnit> Units);
 
 public static class HandoverRules
@@ -251,9 +251,12 @@ public static class OrderHandoverEndpoints
         });
 
     /// <summary>
-    /// Takes back every unit of an order on rent, with its condition. Records the actual return,
-    /// prices the actual period with the rates the order was last priced with, and ends each
-    /// booking at the actual return. A damaged unit goes under repair.
+    /// Takes back some or all of the units still out on an order on rent, each with its condition,
+    /// and ends their bookings now. The order stays on rent while units are out; with the last
+    /// ones it is returned, and its actual return is now. Each unit is priced from the actual
+    /// pickup to its own return with the rates the order was last priced with; units still out
+    /// are priced to the planned return, or to now once that has passed, until they come back. A
+    /// damaged unit goes under repair.
     /// </summary>
     private static Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> CheckInAsync(
         int id, CheckInRequest request, OrderActionContext context) =>
@@ -271,29 +274,49 @@ public static class OrderHandoverEndpoints
                 .Where(a => unitIds.Contains(a.Id))
                 .Select(a => new UnitInfo(a.Id, a.AssetTag, a.ProductId, a.BranchId, a.Status))
                 .ToDictionaryAsync(a => a.Id, context.Ct);
-            if (CoverageErrors(unitIds, [.. request.Units.Select(u => u.AssetId)], byId, "Check in") is { } coverage)
+            var errors = new Dictionary<string, string[]>();
+            for (var i = 0; i < request.Units.Count; i++)
             {
-                return ApiProblem.Validation(coverage);
+                var unit = units.SingleOrDefault(u => u.AssetId == request.Units[i].AssetId);
+                if (unit is null)
+                {
+                    errors[$"units[{i}].assetId"] = ["This unit is not on the order."];
+                }
+                else if (unit.ReturnedAt is not null)
+                {
+                    errors[$"units[{i}].assetId"] = [$"{byId[unit.AssetId].AssetTag} is already back."];
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                return ApiProblem.Validation(errors);
             }
 
             var sent = request.Units.ToDictionary(u => u.AssetId);
-            foreach (var unit in units)
+            var back = units.Where(u => sent.ContainsKey(u.AssetId)).ToList();
+            foreach (var unit in back)
             {
                 unit.ReturnedAt = now;
                 unit.ReturnCondition = sent[unit.AssetId].Condition;
                 unit.ReturnNote = OrderEndpoints.NotesOf(sent[unit.AssetId].Note);
             }
 
-            // Together, as the database requires: the services below save the order along the way.
-            order.ActualReturnAt = now;
-            order.Status = OrderStatus.Returned;
-            OrderPricing.SetAmounts(order, OrderPricing.PriceWithSnapshot(
-                order,
-                BranchTime.AtBranch(pickedUpAt, branch.TimeZoneId).DateTime,
-                BranchTime.AtBranch(now, branch.TimeZoneId).DateTime));
-            await context.Availability.EndBookingsAsync([.. units.Select(u => u.BookingId)], now, context.Ct);
+            var stillOut = units.Any(u => u.ReturnedAt is null);
+            var to = ((OrderTransition.Allowed)OrderStateMachine.Decide(
+                order.Status, OrderAction.CheckIn, OrderViews.DatesOf(order, branch, now), stillOut)).To;
 
-            var damaged = units.Where(u => u.ReturnCondition == ReturnCondition.Damaged).ToList();
+            // Together, as the database requires: the services below save the order along the way.
+            if (!stillOut)
+            {
+                order.ActualReturnAt = now;
+            }
+
+            order.Status = to;
+            OrderPricing.PriceByReturn(order, branch.TimeZoneId, now);
+            await context.Availability.EndBookingsAsync([.. back.Select(u => u.BookingId)], now, context.Ct);
+
+            var damaged = back.Where(u => u.ReturnCondition == ReturnCondition.Damaged).ToList();
             await context.Repairs.SendForRepairAsync(
                 [.. damaged.Select(u => new AssetRepair(u.AssetId, $"Returned damaged on {order.Number}: {u.ReturnNote}"))], context.Ct);
 
@@ -301,7 +324,11 @@ public static class OrderHandoverEndpoints
                 ? null
                 : [.. damaged.Select(u => byId[u.AssetId].AssetTag).Order(StringComparer.Ordinal)];
             order.Events.Add(context.Event(
-                OrderEventType.CheckedIn, OrderStatus.OnRent, OrderStatus.Returned, now, new(Total: OrderPricing.TotalOf(order), Damaged: damagedTags)));
+                OrderEventType.CheckedIn,
+                OrderStatus.OnRent,
+                to,
+                now,
+                new(Total: OrderPricing.TotalOf(order), Units: [.. back.Select(u => byId[u.AssetId].AssetTag).Order(StringComparer.Ordinal)], Damaged: damagedTags)));
             return null;
         });
 

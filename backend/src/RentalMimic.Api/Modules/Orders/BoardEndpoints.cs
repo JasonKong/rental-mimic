@@ -31,7 +31,7 @@ public sealed record BoardOrder(
 
 public enum BoardConflictKind
 {
-    /// <summary>The unit is on an overdue order, and another booking of it starts within 24 hours or has started.</summary>
+    /// <summary>The unit is still out on an overdue order, and another booking of it starts within 24 hours or has started.</summary>
     Overdue,
 
     /// <summary>The unit came back late and is still in turnaround over another booking of it.</summary>
@@ -273,10 +273,11 @@ public static class BoardEndpoints
     }
 
     /// <summary>
-    /// The branch's units in conflict now. A unit on an overdue order is still out, so any other
-    /// live booking of it that starts within <see cref="ConflictWindow"/>, or has started, is in
-    /// its way. A unit returned late is blocked until its turnaround ends, which may overlap a
-    /// later booking. A reserved unit that is not in service cannot go out.
+    /// The branch's units in conflict now, unit by unit (M8). A unit still out on an overdue order
+    /// is in the way of any other live booking of it that starts within
+    /// <see cref="ConflictWindow"/>, or has started. A unit back after the order's return time is
+    /// blocked until its turnaround ends, which may overlap a later booking, whether or not the
+    /// order's other units are back. A reserved unit that is not in service cannot go out.
     /// </summary>
     private static async Task<List<BoardConflict>> ConflictsAsync(AppDbContext db, OrderBranchInfo branch, DateTimeOffset now, CancellationToken ct)
     {
@@ -306,8 +307,11 @@ public static class BoardEndpoints
                 from l in o.Lines
                 from u in l.Assets
                 join b in db.Bookings() on u.BookingId equals b.Id
-                where b.Status == BookingStatus.Active && (o.Status == OrderStatus.OnRent || b.BlockedUntil > now)
-                select new { OrderId = o.Id, o.Number, o.Status, u.AssetId, BookingId = b.Id, b.StartAt, b.BlockedUntil }).ToListAsync(ct);
+                where b.Status == BookingStatus.Active
+                    && (u.ReturnedAt == null
+                        ? o.Status == OrderStatus.OnRent
+                        : u.ReturnedAt > o.ReturnAt && b.BlockedUntil > now)
+                select new { OrderId = o.Id, o.Number, StillOut = u.ReturnedAt == null, u.AssetId, BookingId = b.Id, b.StartAt, b.BlockedUntil }).ToListAsync(ct);
 
         // Units are reserved from the order's branch, and an asset never changes branch.
         var unitsOutOfService = await db.Assets()
@@ -355,7 +359,7 @@ public static class BoardEndpoints
         var horizon = now + ConflictWindow;
         var found =
             from unit in late
-            let kind = unit.Status == OrderStatus.OnRent ? BoardConflictKind.Overdue : BoardConflictKind.LateReturn
+            let kind = unit.StillOut ? BoardConflictKind.Overdue : BoardConflictKind.LateReturn
             from other in others
             where other.AssetId == unit.AssetId
                 && (kind == BoardConflictKind.Overdue

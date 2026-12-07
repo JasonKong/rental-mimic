@@ -3,8 +3,15 @@ namespace RentalMimic.Api.Modules.Pricing;
 /// <summary>One product's rates from a price list, excluding tax.</summary>
 public sealed record ProductRateCard(decimal? HalfDayRate, decimal DayRate, decimal WeekRate, decimal MonthRate, decimal MinimumCharge);
 
-/// <summary>A product to price: how many units, at which rates.</summary>
-public sealed record PricingLine(int ProductId, int Quantity, ProductRateCard Rates);
+/// <summary>Some of a line's units that come back together: how many, and when, on the branch's clock.</summary>
+public sealed record PricingPart(int Quantity, DateTime ReturnLocal);
+
+/// <summary>
+/// A product to price: how many units, at which rates. Without <paramref name="Parts"/> every unit
+/// comes back at the input's return; with them, each part's units come back at its own (M8), and
+/// the parts' quantities add up to <paramref name="Quantity"/>.
+/// </summary>
+public sealed record PricingLine(int ProductId, int Quantity, ProductRateCard Rates, IReadOnlyList<PricingPart>? Parts = null);
 
 /// <summary>
 /// Everything a price depends on. The times are the branch's local wall clock, so a day across a
@@ -37,8 +44,25 @@ public sealed record ChargeableTime(bool IsHalfDay, int Days)
 }
 
 /// <summary>
+/// A priced part of a line: its units' chargeable time and working, and <see cref="RentalCharge"/>
+/// for one unit. <see cref="Gross"/> is for its units, each raised to the minimum charge when
+/// that is more.
+/// </summary>
+public sealed record PricedPart(
+    int Quantity,
+    DateTime ReturnLocal,
+    ChargeableTime Time,
+    IReadOnlyList<ChargeUnitCount> Units,
+    decimal RentalCharge,
+    bool MinimumChargeApplied,
+    decimal Gross);
+
+/// <summary>
 /// A priced line. <see cref="RentalCharge"/> is for one unit; <see cref="Gross"/> is for the
-/// quantity, raised to the minimum charge when that is more.
+/// quantity, raised to the minimum charge when that is more. A line priced in parts has the
+/// gross of its parts, and its time, working and rental charge are those of its last part, the
+/// one that comes back latest; <see cref="Parts"/> lists them all, in the order they were given. A
+/// line priced for one period has one part.
 /// </summary>
 public sealed record PricedLine(
     int ProductId,
@@ -49,7 +73,8 @@ public sealed record PricedLine(
     bool MinimumChargeApplied,
     decimal Gross,
     decimal Discount,
-    decimal Net);
+    decimal Net,
+    IReadOnlyList<PricedPart> Parts);
 
 /// <summary>
 /// The working and the totals. <see cref="Gross"/> and <see cref="Discount"/> add up the lines;
@@ -170,22 +195,46 @@ public static class PriceCalculator
         }
     }
 
-    /// <summary>Totals, steps 1 to 3, for one line.</summary>
+    /// <summary>
+    /// Totals, steps 1 to 3, for one line: each part priced for its own period, with the minimum
+    /// charge per unit, and the discount on the sum of the parts.
+    /// </summary>
     private static PricedLine PriceLine(PricingInput input, PricingLine line)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(line.Quantity, 1);
-        var rates = line.Rates;
-        var time = ChargeableTimeFor(input.PickupLocal, input.ReturnLocal, rates.HalfDayRate is not null);
+        var wanted = line.Parts ?? [new PricingPart(line.Quantity, input.ReturnLocal)];
+        if (wanted.Count == 0 || wanted.Any(p => p.Quantity < 1) || wanted.Sum(p => p.Quantity) != line.Quantity)
+        {
+            throw new ArgumentException("A line's parts have at least one unit each, and add up to its quantity.", nameof(line));
+        }
+
+        var parts = wanted.Select(part => PricePart(input.PickupLocal, part, line.Rates)).ToList();
+        var last = parts.MaxBy(p => p.ReturnLocal)!;
+        var gross = parts.Sum(p => p.Gross);
+        var discount = RoundCents(gross * input.DiscountPercent / 100);
+        return new PricedLine(
+            line.ProductId,
+            line.Quantity,
+            last.Time,
+            last.Units,
+            last.RentalCharge,
+            parts.Any(p => p.MinimumChargeApplied),
+            gross,
+            discount,
+            gross - discount,
+            parts);
+    }
+
+    private static PricedPart PricePart(DateTime pickupLocal, PricingPart part, ProductRateCard rates)
+    {
+        var time = ChargeableTimeFor(pickupLocal, part.ReturnLocal, rates.HalfDayRate is not null);
         IReadOnlyList<ChargeUnitCount> units = time.IsHalfDay
             ? [new ChargeUnitCount(ChargeUnit.HalfDay, 1, rates.HalfDayRate!.Value)]
             : CheapestUnits(time.Days, rates);
         var rentalCharge = units.Sum(u => u.Amount);
-
-        var charged = rentalCharge * line.Quantity;
-        var minimum = rates.MinimumCharge * line.Quantity;
-        var gross = Math.Max(charged, minimum);
-        var discount = RoundCents(gross * input.DiscountPercent / 100);
-        return new PricedLine(line.ProductId, line.Quantity, time, units, rentalCharge, minimum > charged, gross, discount, gross - discount);
+        var charged = rentalCharge * part.Quantity;
+        var minimum = rates.MinimumCharge * part.Quantity;
+        return new PricedPart(part.Quantity, part.ReturnLocal, time, units, rentalCharge, minimum > charged, Math.Max(charged, minimum));
     }
 
     private static decimal RateOf(ChargeUnit unit, ProductRateCard rates) => unit switch
