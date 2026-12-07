@@ -72,9 +72,12 @@ flowchart LR
       AV --> CAT[Catalogue]
       AV --> BR
       CAT --> BR
+      AU[Auth] --> BR
     end
     HOST --> DB[(SQL Server)]
 ```
+
+The Auth module holds sign-in, the users, two-factor sign-in and the audit log (M10). The live board's hub sits outside the modules: it only passes on which branches' boards changed (M10).
 
 In development, Vite serves the SPA and proxies `/api` to the API, so the browser sees one origin. In the M6 container, the API serves the built SPA itself. Either way there is no CORS, and the auth cookie stays first-party.
 
@@ -217,7 +220,7 @@ Requests that create bookings or orders, or that move an order to another status
 
 ### Audit
 
-A `SaveChanges` interceptor fills `CreatedAt`, `CreatedBy`, `UpdatedAt` and `UpdatedBy`. Orders also keep an insert-only list of events (M5).
+A `SaveChanges` interceptor fills `CreatedAt`, `CreatedBy`, `UpdatedAt` and `UpdatedBy`. Orders also keep an insert-only list of events (M5). Changes to users and their access, and every sign-in, go to an insert-only audit log (M10).
 
 ### API contract
 
@@ -856,6 +859,78 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 
 **Exit criteria**: every rule above has a test that names it; the property tests run in CI with the new generators; the quote calculator shows the same numbers as the API; CI is green.
 
+## M10 Users and real time
+
+**Goal**: let an admin manage the users the seed now creates, protect sign-in with a second factor, keep an insert-only record of who changed access and who signed in, and show a branch's board changing as it happens.
+
+**Data**
+
+| Table | Change |
+| --- | --- |
+| Users | IsActive (default true). Identity's `TwoFactorEnabled`, `SecurityStamp`, `AccessFailedCount` and `LockoutEnd` columns come into use |
+| UserTokens | Identity's table comes into use: each user's authenticator key and unused recovery codes, as Identity keeps them, in plain text |
+| AuditEntries | Id, At, Kind, ActorUserId (optional: nobody is signed in when a sign-in fails), SubjectUserId (optional), Email (as typed, for a sign-in), Details (a short English sentence), IpAddress |
+
+- `AuditEntries` is insert-only. A trigger refuses every `UPDATE` and `DELETE` with an error, and the app's `DbContext` refuses to save a changed or removed entry. Test resets switch the trigger off around their own delete.
+- An entry is written in the same transaction as the change it records, so a change that fails leaves no entry and an entry never records a change that did not happen.
+- The kinds are `UserCreated`, `UserChanged`, `UserDisabled`, `UserEnabled`, `PasswordSet` (by an admin), `PasswordChanged` (by the user), `TwoFactorEnabled`, `TwoFactorDisabled`, `TwoFactorReset` (by an admin), `RecoveryCodesRenewed`, `SignedIn`, `SignInFailed` and `SignedOut`. `UserChanged` names each field that changed, from what to what.
+
+**User management**
+
+- An admin lists the users, with search by name or email and filters by role and active, and opens one.
+- An admin creates a user with a name, email, role, a home branch for staff or a region for a region manager, and a first password. Email addresses are unique; an admin has neither a branch nor a region.
+- An admin changes a user's name, role, home branch and region, disables or enables the user, and sets a new password. An admin cannot disable themselves or change their own role, so an active admin always remains.
+- Every user changes their own password, giving the current one.
+- A disabled user cannot sign in: the answer is the same 401 as a wrong password.
+- The cookie is checked against the user's security stamp on every request, and its claims are read again from the user. Disabling a user or setting their password renews the stamp, so their sessions stop at their next request. A user whose role, branch or region changed gets the new claims at their next request, without signing in again.
+- Changing one's own password or two-factor sign-in renews the stamp too: one's other sessions stop, and the one that made the change is signed in again.
+- The check costs a few small reads on each request; the M10 report measures them.
+
+**Two-factor sign-in**
+
+- A user turns it on from their account page with an authenticator app (TOTP, RFC 6238, 30-second steps, six digits): the page shows a new key as a QR code and as text, and the user confirms with a code from the app. Turning it on gives ten recovery codes, shown once; the user can renew them, which ends the old ones.
+- Sign-in then takes two steps. The password step answers 200 with `twoFactorRequired` and sets a short-lived cookie for the second step, without signing in. The second step takes a code from the app, or a recovery code, which works once.
+- Wrong codes count towards the same lockout as wrong passwords, and the second step shares the sign-in rate limit.
+- A user turns it off with a code. An admin can turn it off for a user who has lost their device; the user then signs in with the password alone and can turn it on again.
+- Codes follow the real time, as the phone's do: Identity reads the system clock, not the app's `TimeProvider`, so the demo's and the end-to-end tests' clock moves only the app's dates.
+
+**Audit log**
+
+- An admin reads the log on its own page, newest first, filtered by user (as actor or subject), kind and date, and paged.
+- Each sign-in is recorded with the email as typed and the client's address; a failed one does not say whether the email exists, as the API's answer does not.
+
+**Live branch board**
+
+- A SignalR hub at `/api/hubs/board` tells the users watching a branch's board when the branch's orders, bookings or transfers change. A client joins a branch's board only if it may read that board (`work-at-branch`), and the hub checks again on each join.
+- The changes are collected as they are saved, from the orders, bookings and transfers in the unit of work, with the branches they touch (both ends of a transfer), and sent once the transaction commits. A background job's changes, such as expired holds, are sent the same way. A message carries only the branch id; the board reads itself again.
+- The board's page joins its branch's group and reads the board again on each message, at most once a second. Without a connection it keeps its refresh every minute, and it says whether it is live.
+
+**API**
+
+- `GET /api/users?q&role&active&page&pageSize`, `GET /api/users/{id}`, `POST /api/users`, `PUT /api/users/{id}` (name, role, branch, region, with `If-Match`), `POST /api/users/{id}/disable`, `POST /api/users/{id}/enable`, `POST /api/users/{id}/password`, `DELETE /api/users/{id}/two-factor`: admins only.
+- `PUT /api/auth/password` (current and new password). `GET /api/auth/two-factor`, `POST /api/auth/two-factor/key` (a new key), `POST /api/auth/two-factor` (turn on with a code), `DELETE /api/auth/two-factor` (turn off with a code), `POST /api/auth/two-factor/recovery-codes` (renew).
+- `POST /api/auth/login` answers `twoFactorRequired`; `POST /api/auth/login/two-factor` takes `code` or `recoveryCode`.
+- `GET /api/audit?userId&kind&from&to&page&pageSize`: admins only.
+- `/api/hubs/board`: `JoinBoard(branchId)` and `LeaveBoard(branchId)`; the server sends `BoardChanged(branchId)`.
+
+**UI**
+
+- Users: the list and a user's page, where an admin changes the user, disables or enables them, sets a password, and turns off two-factor sign-in.
+- Account: the signed-in user's own page, to change the password and to turn two-factor sign-in on or off, with the QR code and the recovery codes.
+- Sign-in asks for a code after the password when the account needs one, and takes a recovery code instead.
+- Audit log: the admin's page with its filters.
+- The board shows whether it is live.
+
+**Tests**
+
+- Integration: each user change and its authorization, the rules about one's own account, a disabled user's sign-in and their open session's next request, claims after a role change; two-factor setup, sign-in with a code and with a recovery code, a recovery code used twice, wrong codes and the lockout, the rate limit on the second step, and the admin's reset; an audit entry for each change, written in the change's transaction and absent when the change fails, and entries that cannot be changed or removed; the hub sending a branch's changes to that branch's users and not to others, refusing a branch outside the user's scope, and sending after commit, not on rollback.
+- Frontend: the user screens, the account page, the two sign-in steps, the audit log's filters, and the board reading itself again on a message.
+- End to end: a user signs in with two-factor sign-in; a board changes without reloading when another user changes an order.
+
+**Seed**: two more users at Auckland: a staff member who has left and is disabled, and a shift lead with two-factor sign-in, whose authenticator key is fixed in the seed so the end-to-end test can compute codes. The other seeded users keep signing in with a password alone. The audit log starts with an entry for each seeded user, by the admin.
+
+**Exit criteria**: every rule above has a test that names it; the two-factor and live board end-to-end tests pass in CI; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -869,6 +944,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 | M7 | Performance and upkeep | Query plans and statistics at volume, automated dependency updates |
 | M8 | Transfers and partial returns | A second state machine, authorization at both ends of a move, pricing per unit, property tests for allocation |
 | M9 | Pricing extensions | Rules that compete for the cheapest price, keeping invariants as rules are added, data that belongs to one customer |
+| M10 | Users and real time | Identity's security stamp and two-factor sign-in, an insert-only log the database enforces, pushing changes to the browser with SignalR |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
@@ -876,8 +952,6 @@ When a milestone ends, a delivery report goes into `docs/reports/M<n>.md`, with 
 
 ## Later ideas
 
-- A live branch board with SignalR.
-- A user management screen and two-factor sign-in.
 - Deploying the container to a cloud service.
 
 ## Open questions
