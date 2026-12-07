@@ -11,4 +11,5 @@ export type AppliedRate = (typeof AppliedRate)[keyof typeof AppliedRate];
 export const AppliedRate = {
   Standard: 'Standard',
   Weekend: 'Weekend',
+  LongTerm: 'LongTerm',
 } as const;

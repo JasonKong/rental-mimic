@@ -109,8 +109,9 @@ public sealed record OrderCustomer(int Id, string Code, string Name, CustomerTyp
 
 public sealed record OrderPriceList(int Id, string Name, DateOnly ValidFrom);
 
-/// <summary>The rates a line was priced at, excluding tax. Lines priced before M9 have no weekend rate.</summary>
-public sealed record OrderRates(Money? HalfDayRate, Money DayRate, Money WeekRate, Money MonthRate, Money MinimumCharge, Money? WeekendRate);
+/// <summary>The rates a line was priced at, excluding tax. Lines priced before M9 have no weekend or long-term rate.</summary>
+public sealed record OrderRates(
+    Money? HalfDayRate, Money DayRate, Money WeekRate, Money MonthRate, Money MinimumCharge, Money? WeekendRate, Money? LongTermRate);
 
 /// <summary>A unit allocated to a line. The times are instants at the branch's offset.</summary>
 public sealed record OrderUnit(

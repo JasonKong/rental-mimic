@@ -15,4 +15,6 @@ export interface ProductRates {
   minimumCharge: string;
   /** @nullable */
   weekendRate: string | null;
+  /** @nullable */
+  longTermRate: string | null;
 }

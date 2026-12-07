@@ -14,4 +14,5 @@ export const ChargeUnit = {
   Week: 'Week',
   Month: 'Month',
   Weekend: 'Weekend',
+  LongTermMonth: 'LongTermMonth',
 } as const;

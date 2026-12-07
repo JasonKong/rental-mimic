@@ -64,6 +64,7 @@ export const reservedOrder: OrderResponse = {
         monthRate: nzd('2016.00'),
         minimumCharge: nzd('0.00'),
         weekendRate: null,
+        longTermRate: null,
       },
       isHalfDay: false,
       chargeableDays: 3,

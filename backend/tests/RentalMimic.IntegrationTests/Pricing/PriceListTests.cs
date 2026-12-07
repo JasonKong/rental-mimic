@@ -39,8 +39,19 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         string month = "2160.00",
         string minimum = "90.00",
         string? halfDay = null,
-        string? weekend = null) =>
-        new { productId = product.Id, dayRate = day, weekRate = week, monthRate = month, minimumCharge = minimum, halfDayRate = halfDay, weekendRate = weekend };
+        string? weekend = null,
+        string? longTerm = null) =>
+        new
+        {
+            productId = product.Id,
+            dayRate = day,
+            weekRate = week,
+            monthRate = month,
+            minimumCharge = minimum,
+            halfDayRate = halfDay,
+            weekendRate = weekend,
+            longTermRate = longTerm,
+        };
 
     [Fact]
     public async Task An_admin_creates_an_empty_regional_list_that_shows_every_active_product()
@@ -171,7 +182,7 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
     {
         var s = await StockAsync();
         var list = await Api.CreatePriceListAsync(
-            "North 2027", s.World.North, March, rates: [Rate(s.Mini, 180.5m, halfDay: 110, minimum: 95.25m, weekend: 361), Rate(s.Retired, 50)]);
+            "North 2027", s.World.North, March, rates: [Rate(s.Mini, 180.5m, halfDay: 110, minimum: 95.25m, weekend: 361, longTerm: 1800), Rate(s.Retired, 50)]);
         using var client = await SignedInClientAsync(TestData.AucklandStaffEmail);
 
         var response = await client.SendJsonAsync(HttpMethod.Get, $"/api/price-lists/{list.Id}");
@@ -179,7 +190,7 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
 
         var read = await response.ReadOkJsonAsync<PriceListResponse>();
         Assert.Equal(["EXC-17", "EXC-55", "LDR-01", "LDR-10"], read.Rows.Select(r => r.Sku));
-        Assert.Equal(new ProductRates("110.00", "180.50", "722.00", "2166.00", "95.25", "361.00"), read.Rows[0].Rates);
+        Assert.Equal(new ProductRates("110.00", "180.50", "722.00", "2166.00", "95.25", "361.00", "1800.00"), read.Rows[0].Rates);
         Assert.Null(read.Rows[1].Rates);
         Assert.Equal((false, "50.00", (string?)null, (string?)null), (read.Rows[2].ProductIsActive, read.Rows[2].Rates?.DayRate, read.Rows[2].Rates?.HalfDayRate, read.Rows[2].Rates?.WeekendRate));
         Assert.Equal(HttpTestExtensions.ETagOf(list.RowVersion), response.Headers.ETag?.ToString());
@@ -197,13 +208,13 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         var response = await client.SendJsonAsync(
             HttpMethod.Put,
             $"/api/price-lists/{list.Id}/rates",
-            new { rates = new[] { RateInput(s.Loader, " 150 ", "600", "1800.5", "0", "95", " 300 "), RateInput(s.Mini, day: "185.00") } },
+            new { rates = new[] { RateInput(s.Loader, " 150 ", "600", "1800.5", "0", "95", " 300 ", "1500"), RateInput(s.Mini, day: "185.00") } },
             HttpTestExtensions.ETagOf(list.RowVersion));
 
         var saved = await response.ReadOkJsonAsync<PriceListResponse>();
-        Assert.Equal(new ProductRates(null, "185.00", "720.00", "2160.00", "90.00", null), saved.Rows.Single(r => r.Sku == "EXC-17").Rates);
+        Assert.Equal(new ProductRates(null, "185.00", "720.00", "2160.00", "90.00", null, null), saved.Rows.Single(r => r.Sku == "EXC-17").Rates);
         Assert.Null(saved.Rows.Single(r => r.Sku == "EXC-55").Rates);
-        Assert.Equal(new ProductRates("95.00", "150.00", "600.00", "1800.50", "0.00", "300.00"), saved.Rows.Single(r => r.Sku == "LDR-10").Rates);
+        Assert.Equal(new ProductRates("95.00", "150.00", "600.00", "1800.50", "0.00", "300.00", "1500.00"), saved.Rows.Single(r => r.Sku == "LDR-10").Rates);
         Assert.NotEqual(Convert.ToBase64String(list.RowVersion), saved.Version);
         Assert.Equal($"\"{saved.Version}\"", response.Headers.ETag?.ToString());
         var stored = await Api.QueryAsync(db => db.Set<PriceList>().Include(l => l.Rates).SingleAsync(l => l.Id == list.Id, Ct));
@@ -282,8 +293,12 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         await AssertFieldError(response, "rates[1].weekendRate");
     }
 
-    [Fact]
-    public async Task A_half_day_may_cost_as_much_as_a_day_and_a_minimum_charge_may_be_zero()
+    [Theory]
+    [InlineData("2160.01")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("1800.123")]
+    public async Task A_long_term_rate_is_an_amount_above_0_of_at_most_the_month_rate(string longTerm)
     {
         var s = await StockAsync();
         var list = await Api.CreatePriceListAsync("North 2027", s.World.North, March);
@@ -292,7 +307,23 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         var response = await client.SendJsonAsync(
             HttpMethod.Put,
             $"/api/price-lists/{list.Id}/rates",
-            new { rates = new[] { RateInput(s.Mini, day: "180", minimum: "0", halfDay: "180", weekend: "180") } },
+            new { rates = new[] { RateInput(s.Mini), RateInput(s.Midi, month: "2160", longTerm: longTerm) } },
+            HttpTestExtensions.ETagOf(list.RowVersion));
+
+        await AssertFieldError(response, "rates[1].longTermRate");
+    }
+
+    [Fact]
+    public async Task A_half_day_may_cost_as_much_as_a_day_a_weekend_a_day_a_long_term_month_a_month_and_a_minimum_charge_zero()
+    {
+        var s = await StockAsync();
+        var list = await Api.CreatePriceListAsync("North 2027", s.World.North, March);
+        using var client = await SignedInClientAsync(TestData.AdminEmail);
+
+        var response = await client.SendJsonAsync(
+            HttpMethod.Put,
+            $"/api/price-lists/{list.Id}/rates",
+            new { rates = new[] { RateInput(s.Mini, day: "180", minimum: "0", halfDay: "180", weekend: "180", longTerm: "2160") } },
             HttpTestExtensions.ETagOf(list.RowVersion));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -366,7 +397,7 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
     {
         var s = await StockAsync();
         var list = await Api.CreatePriceListAsync(
-            "Australia 2027", s.World.Australia, March, rates: [Rate(s.Mini, 210, halfDay: 120, minimum: 100, weekend: 420), Rate(s.Loader, 160)]);
+            "Australia 2027", s.World.Australia, March, rates: [Rate(s.Mini, 210, halfDay: 120, minimum: 100, weekend: 420, longTerm: 2100), Rate(s.Loader, 160)]);
         using var client = await SignedInClientAsync(TestData.AdminEmail);
 
         var response = await client.SendJsonAsync(
@@ -377,7 +408,7 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(
             ("Australia 2028", s.World.Australia.Id, "Australia", Currency.AUD, new DateOnly(2028, 1, 1)),
             (copy.Name, copy.RegionId, copy.RegionName, copy.Currency, copy.ValidFrom));
-        Assert.Equal(new ProductRates("120.00", "210.00", "840.00", "2520.00", "100.00", "420.00"), copy.Rows.Single(r => r.Sku == "EXC-17").Rates);
+        Assert.Equal(new ProductRates("120.00", "210.00", "840.00", "2520.00", "100.00", "420.00", "2100.00"), copy.Rows.Single(r => r.Sku == "EXC-17").Rates);
         Assert.Equal("160.00", copy.Rows.Single(r => r.Sku == "LDR-10").Rates?.DayRate);
         Assert.Equal($"/api/price-lists/{copy.Id}", response.Headers.Location?.ToString());
         Assert.Equal(2, await Api.QueryAsync(db => db.Set<PriceRate>().CountAsync(r => r.PriceListId == list.Id, Ct)));
@@ -414,6 +445,8 @@ public sealed class PriceListTests(ApiFactory api) : ApiTest(api)
         r => r.HalfDayRate = r.DayRate + 0.01m,
         r => r.WeekendRate = r.DayRate - 0.01m,
         r => r.WeekendRate = 0,
+        r => r.LongTermRate = 0,
+        r => r.LongTermRate = r.MonthRate + 0.01m,
     };
 
     [Theory]

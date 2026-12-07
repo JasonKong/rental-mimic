@@ -16,4 +16,6 @@ export interface PriceRateInput {
   halfDayRate?: string | null;
   /** @nullable */
   weekendRate?: string | null;
+  /** @nullable */
+  longTermRate?: string | null;
 }

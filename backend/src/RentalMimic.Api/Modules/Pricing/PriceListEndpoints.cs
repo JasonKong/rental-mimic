@@ -19,7 +19,7 @@ public sealed record PriceListSummary(
 
 /// <summary>One product's rates as amount strings, such as <c>"180.00"</c>, in the list's currency.</summary>
 public sealed record ProductRates(
-    string? HalfDayRate, string DayRate, string WeekRate, string MonthRate, string MinimumCharge, string? WeekendRate);
+    string? HalfDayRate, string DayRate, string WeekRate, string MonthRate, string MinimumCharge, string? WeekendRate, string? LongTermRate);
 
 /// <summary>
 /// A row of the price list editor: every active product, and every inactive one that still has
@@ -57,11 +57,18 @@ public sealed record UpdatePriceListRequest(string Name, DateOnly ValidFrom) : I
 public sealed record CopyPriceListRequest(string Name, DateOnly ValidFrom) : IPriceListDetails;
 
 /// <summary>
-/// One product's rates, as amount strings in whole cents. Leave out <c>halfDayRate</c> or
-/// <c>weekendRate</c> for none.
+/// One product's rates, as amount strings in whole cents. Leave out <c>halfDayRate</c>,
+/// <c>weekendRate</c> or <c>longTermRate</c> for none.
 /// </summary>
 public sealed record PriceRateInput(
-    int ProductId, string DayRate, string WeekRate, string MonthRate, string MinimumCharge, string? HalfDayRate = null, string? WeekendRate = null);
+    int ProductId,
+    string DayRate,
+    string WeekRate,
+    string MonthRate,
+    string MinimumCharge,
+    string? HalfDayRate = null,
+    string? WeekendRate = null,
+    string? LongTermRate = null);
 
 /// <summary>Every rate of a list at once: products left out lose their rates.</summary>
 public sealed record UpdatePriceRatesRequest(IReadOnlyList<PriceRateInput> Rates);
@@ -134,6 +141,12 @@ internal sealed class PriceRateInputValidator : AbstractValidator<PriceRateInput
             .Must((rate, text) => Amounts.ParseOrNull(rate.DayRate) is not { } day || Amounts.ParseOrNull(text) >= day)
             .WithMessage("A weekend costs at least a day.")
             .When(r => !string.IsNullOrWhiteSpace(r.WeekendRate));
+        RuleFor(r => r.LongTermRate).Cascade(CascadeMode.Stop)
+            .Must(text => Amounts.TryParse(text, out _)).WithMessage(Amounts.Example)
+            .Must(text => Amounts.ParseOrNull(text) > 0).WithMessage("Use an amount above 0, or leave it empty.")
+            .Must((rate, text) => Amounts.ParseOrNull(rate.MonthRate) is not { } month || Amounts.ParseOrNull(text) <= month)
+            .WithMessage("A long-term month costs no more than a month.")
+            .When(r => !string.IsNullOrWhiteSpace(r.LongTermRate));
     }
 
     private void Amount(Expression<Func<PriceRateInput, string>> field, bool aboveZero)
@@ -340,6 +353,7 @@ public static class PriceListEndpoints
 
             rate.HalfDayRate = Amounts.ParseOrNull(input.HalfDayRate);
             rate.WeekendRate = Amounts.ParseOrNull(input.WeekendRate);
+            rate.LongTermRate = Amounts.ParseOrNull(input.LongTermRate);
             rate.DayRate = Amounts.ParseOrNull(input.DayRate)!.Value;
             rate.WeekRate = Amounts.ParseOrNull(input.WeekRate)!.Value;
             rate.MonthRate = Amounts.ParseOrNull(input.MonthRate)!.Value;
@@ -400,6 +414,7 @@ public static class PriceListEndpoints
             ProductId = r.ProductId,
             HalfDayRate = r.HalfDayRate,
             WeekendRate = r.WeekendRate,
+            LongTermRate = r.LongTermRate,
             DayRate = r.DayRate,
             WeekRate = r.WeekRate,
             MonthRate = r.MonthRate,
@@ -462,5 +477,6 @@ public static class PriceListEndpoints
         Amounts.Format(rate.WeekRate),
         Amounts.Format(rate.MonthRate),
         Amounts.Format(rate.MinimumCharge),
-        rate.WeekendRate is { } weekend ? Amounts.Format(weekend) : null);
+        rate.WeekendRate is { } weekend ? Amounts.Format(weekend) : null,
+        rate.LongTermRate is { } longTerm ? Amounts.Format(longTerm) : null);
 }

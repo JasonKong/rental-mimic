@@ -1222,6 +1222,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<decimal?>("LongTermRate")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<decimal>("MinimumCharge")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
@@ -1244,7 +1248,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.ToTable("PriceRates", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PriceRates_Amounts", "[DayRate] > 0 AND [WeekRate] > 0 AND [MonthRate] > 0 AND [MinimumCharge] >= 0 AND ([HalfDayRate] IS NULL OR ([HalfDayRate] > 0 AND [HalfDayRate] <= [DayRate])) AND ([WeekendRate] IS NULL OR [WeekendRate] >= [DayRate])");
+                            t.HasCheckConstraint("CK_PriceRates_Amounts", "[DayRate] > 0 AND [WeekRate] > 0 AND [MonthRate] > 0 AND [MinimumCharge] >= 0 AND ([HalfDayRate] IS NULL OR ([HalfDayRate] > 0 AND [HalfDayRate] <= [DayRate])) AND ([WeekendRate] IS NULL OR [WeekendRate] >= [DayRate]) AND ([LongTermRate] IS NULL OR ([LongTermRate] > 0 AND [LongTermRate] <= [MonthRate]))");
                         });
                 });
 
