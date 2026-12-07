@@ -25,7 +25,9 @@ test('a branch board shows another user’s order as it is confirmed, without re
     code: string;
   }>;
   const auckland = branches.items.find((branch) => branch.code === 'AKL01')?.id ?? 0;
-  const customers = (await (await request.get('/api/customers?active=true&pageSize=1')).json()) as Paged<{
+  const customers = (await (
+    await request.get('/api/customers?active=true&pageSize=1')
+  ).json()) as Paged<{
     id: number;
   }>;
   const products = (await (
