@@ -121,6 +121,35 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # The public website (M11): the same checks as the back office's frontend.
+  storefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: storefront
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: storefront/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: storefront/.nvmrc
+          cache: pnpm
+          cache-dependency-path: storefront/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Every advisory is listed; moderate and above fail the job, low ones go in the milestone report.
+      - name: Audit the npm packages
+        run: pnpm audit --audit-level moderate
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
   # The demo image, built on every push and started with SQL Server and the dashboard as a fresh
   # clone starts it (docker compose --profile app up), then checked from outside: the SPA, the
   # API, a seeded user, and the request's trace in the dashboard.

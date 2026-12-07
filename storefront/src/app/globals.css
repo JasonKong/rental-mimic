@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+/* Mimic Hire's colours and type. The brand is made up. */
+@theme {
+  --color-brand-50: #eef6f3;
+  --color-brand-100: #d5e9e1;
+  --color-brand-600: #1f6b55;
+  --color-brand-700: #185645;
+  --color-brand-900: #0d2f26;
+  --color-accent-500: #e0a526;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent-500);
+  outline-offset: 2px;
+}

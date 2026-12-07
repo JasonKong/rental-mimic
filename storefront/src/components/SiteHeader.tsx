@@ -1,0 +1,36 @@
+import Link from 'next/link';
+
+const links = [
+  { href: '/equipment', label: 'Equipment' },
+  { href: '/branches', label: 'Branches' },
+];
+
+/** The brand, the main navigation, and a link that skips past them for keyboard users. */
+export function SiteHeader() {
+  return (
+    <header className="border-b border-brand-100 bg-white">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded focus:bg-white focus:px-3 focus:py-2"
+      >
+        Skip to content
+      </a>
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-4">
+        <Link href="/" className="text-xl font-bold tracking-tight text-brand-700">
+          Mimic Hire
+        </Link>
+        <nav aria-label="Main">
+          <ul className="flex gap-6 text-sm font-medium">
+            {links.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className="text-brand-900 hover:text-brand-600">
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </header>
+  );
+}
