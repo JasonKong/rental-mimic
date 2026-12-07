@@ -1,4 +1,4 @@
-import type { PublicAvailabilityBand, PublicBranch } from '@/api/model';
+import type { Money, PublicAvailabilityBand, PublicBranch } from '@/api/model';
 import { dayOfWeek, formatDate, formatTime } from './format';
 
 /** A branch-local date and time as the API takes them, such as `2027-03-02T08:00`. */
@@ -110,6 +110,7 @@ interface ProblemBody {
   code?: string;
   detail?: string | null;
   product?: string;
+  total?: Money;
 }
 
 /** A problem's detail, such as "Confirm your email address before you book.". */
@@ -120,6 +121,30 @@ export function problemDetail(data: unknown): string | undefined {
 /** The product a 409 `NOT_AVAILABLE` names, by its slug. */
 export function problemProduct(data: unknown): string | undefined {
   return (data as ProblemBody | undefined)?.product;
+}
+
+/** The total a 409 `PRICE_CHANGED` says the order would have now. */
+export function problemTotal(data: unknown): Money | undefined {
+  return (data as ProblemBody | undefined)?.total;
+}
+
+/**
+ * A new `Idempotency-Key`. `crypto.randomUUID` needs a secure page (https, or localhost); a page
+ * served over plain http elsewhere gets one from `getRandomValues`, which needs none.
+ */
+export function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+}
+
+/** Whole minutes left before an instant, rounded up; 0 once it has passed. */
+export function minutesLeft(until: string, now: number): number {
+  return Math.max(0, Math.ceil((Date.parse(until) - now) / 60_000));
 }
 
 /** A version from a response body as `If-Match` wants it. */
