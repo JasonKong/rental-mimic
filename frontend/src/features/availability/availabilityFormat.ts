@@ -57,12 +57,25 @@ export function freeLevel(free: number, inService: number): FreeLevel {
   return free === 0 ? 'none' : free < inService ? 'some' : 'all';
 }
 
-/** "Maintenance (Annual service): Tue 2 Mar, 8:00 am to Tue 2 Mar, 5:00 pm". */
+/** A transfer's booking before its units are received: it blocks them without end. */
+export function isUntilReceived(booking: Pick<TimelineBooking, 'kind' | 'blockedUntil'>): boolean {
+  return booking.kind === 'Transfer' && booking.blockedUntil.startsWith('9999-');
+}
+
+/**
+ * "Maintenance (Annual service): Tue 2 Mar, 8:00 am to Tue 2 Mar, 5:00 pm", or for a transfer
+ * on its way, "Transfer (TRF-00012 to HAM01): from Tue 2 Mar, 9:00 am, due Wed 3 Mar, 12:00 pm,
+ * until received".
+ */
 export function describeBooking(booking: TimelineBooking, timeZone: string): string {
   const what =
-    booking.kind === 'Maintenance' && booking.note
+    (booking.kind === 'Maintenance' || booking.kind === 'Transfer') && booking.note
       ? `${bookingKindLabels[booking.kind]} (${booking.note})`
       : bookingKindLabels[booking.kind];
+  if (isUntilReceived(booking)) {
+    return `${what}: from ${formatBranchTime(booking.startAt, timeZone)}, due ${formatBranchTime(booking.endAt, timeZone)}, until received`;
+  }
+
   const parts = [
     `${what}: ${formatBranchTime(booking.startAt, timeZone)} to ${formatBranchTime(booking.endAt, timeZone)}`,
   ];

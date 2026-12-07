@@ -11,6 +11,7 @@ using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Transfers;
 
 namespace RentalMimic.Api.Modules.Orders;
 
@@ -54,8 +55,25 @@ public sealed record BoardConflict(
     BoardBooking? Next);
 
 /// <summary>
-/// A branch's day. Pickups and returns are those due on <c>date</c>; overdue orders and conflicts
-/// are as of <c>at</c>, the moment the board was read, whatever the date.
+/// A transfer on the board, with the tags of its units. The planned dispatch is an instant at the
+/// source's offset, and the planned arrival at the destination's.
+/// </summary>
+public sealed record BoardTransfer(
+    int Id,
+    string Number,
+    TransferStatus Status,
+    string FromCode,
+    string FromName,
+    string ToCode,
+    string ToName,
+    DateTimeOffset DispatchAt,
+    DateTimeOffset ArriveAt,
+    IReadOnlyList<string> Units);
+
+/// <summary>
+/// A branch's day. Pickups and returns are those due on <c>date</c>, and the transfers to dispatch
+/// those requested for <c>date</c> or before; overdue orders, conflicts and the transfers in transit
+/// to the branch are as of <c>at</c>, the moment the board was read, whatever the date.
 /// </summary>
 public sealed record BranchBoard(
     OrderBranch Branch,
@@ -65,7 +83,9 @@ public sealed record BranchBoard(
     IReadOnlyList<BoardOrder> Returns,
     IReadOnlyList<BoardOrder> Overdue,
     IReadOnlyList<BoardOrder> ExpiringQuotes,
-    IReadOnlyList<BoardConflict> Conflicts);
+    IReadOnlyList<BoardConflict> Conflicts,
+    IReadOnlyList<BoardTransfer> TransfersToDispatch,
+    IReadOnlyList<BoardTransfer> TransfersInTransit);
 
 public static class BoardEndpoints
 {
@@ -88,8 +108,9 @@ public static class BoardEndpoints
     /// <summary>
     /// The branch's board for a branch-local date, today by default: reserved orders to pick up,
     /// orders on rent to come back that are not yet overdue, overdue orders, quotes whose last
-    /// valid day is within two days, and units in conflict. Staff see their home branch's board,
-    /// region managers their region's, admins every board.
+    /// valid day is within two days, units in conflict, requested transfers to dispatch on the
+    /// date or before, and transfers in transit to the branch. Staff see their home branch's
+    /// board, region managers their region's, admins every board.
     /// </summary>
     private static async Task<Results<Ok<BranchBoard>, ProblemHttpResult>> GetAsync(
         int id,
@@ -122,6 +143,10 @@ public static class BoardEndpoints
         var quotes = await OrdersAsync(
             db, orders.Where(o => o.Status == OrderStatus.Quote && o.QuoteValidUntil >= day && o.QuoteValidUntil <= lastDay), ct);
         var conflicts = await ConflictsAsync(db, branch, now, ct);
+        var toDispatch = await TransfersAsync(
+            db, db.Transfers().Where(t => t.FromBranchId == branch.Id && t.Status == TransferStatus.Requested && t.DispatchDate <= day), ct);
+        var inTransit = await TransfersAsync(
+            db, db.Transfers().Where(t => t.ToBranchId == branch.Id && t.Status == TransferStatus.InTransit), ct);
 
         var all = pickups.Concat(returns).Concat(overdue).Concat(quotes).ToList();
         var ids = all.Select(o => o.Id).Distinct().ToList();
@@ -157,7 +182,59 @@ public static class BoardEndpoints
             Board(returns.OrderBy(o => o.ReturnAt).ThenBy(o => o.Id)),
             Board(overdue.OrderBy(o => o.ReturnAt).ThenBy(o => o.Id)),
             Board(quotes.OrderBy(o => o.QuoteValidUntil).ThenBy(o => o.Id)),
-            conflicts));
+            conflicts,
+            [.. toDispatch.OrderBy(t => t.DispatchAt).ThenBy(t => t.Id)],
+            [.. inTransit.OrderBy(t => t.ArriveAt).ThenBy(t => t.Id)]));
+    }
+
+    /// <summary>The transfers that match, with both branches and their units' tags, read as queries may read another module's tables.</summary>
+    private static async Task<List<BoardTransfer>> TransfersAsync(AppDbContext db, IQueryable<Transfer> transfers, CancellationToken ct)
+    {
+        var branches = db.Set<Branch>().AsNoTracking();
+        var rows = await (
+            from t in transfers
+            join f in branches on t.FromBranchId equals f.Id
+            join d in branches on t.ToBranchId equals d.Id
+            select new
+            {
+                t.Id,
+                t.Number,
+                t.Status,
+                FromCode = f.Code,
+                FromName = f.Name,
+                FromZone = f.TimeZoneId,
+                ToCode = d.Code,
+                ToName = d.Name,
+                ToZone = d.TimeZoneId,
+                t.DispatchAt,
+                t.ArriveAt,
+            }).ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = rows.Select(t => t.Id).ToList();
+        var units = (await (
+                from u in db.TransferAssets()
+                where ids.Contains(u.TransferId)
+                join a in db.Assets() on u.AssetId equals a.Id
+                select new { u.TransferId, a.AssetTag }).ToListAsync(ct))
+            .ToLookup(u => u.TransferId, u => u.AssetTag);
+        return
+        [
+            .. rows.Select(t => new BoardTransfer(
+                t.Id,
+                t.Number,
+                t.Status,
+                t.FromCode,
+                t.FromName,
+                t.ToCode,
+                t.ToName,
+                BranchTime.AtBranch(t.DispatchAt, t.FromZone),
+                BranchTime.AtBranch(t.ArriveAt, t.ToZone),
+                [.. units[t.Id].Order(StringComparer.Ordinal)])),
+        ];
     }
 
     private sealed record OrderRow(

@@ -63,6 +63,27 @@ export const routes: RouteObject[] = [
                   })),
               },
               {
+                path: 'transfers',
+                lazy: () =>
+                  import('../features/transfers/TransferListPage').then((m) => ({
+                    Component: m.TransferListPage,
+                  })),
+              },
+              {
+                path: 'transfers/new',
+                lazy: () =>
+                  import('../features/transfers/NewTransferPage').then((m) => ({
+                    Component: m.NewTransferPage,
+                  })),
+              },
+              {
+                path: 'transfers/:id',
+                lazy: () =>
+                  import('../features/transfers/TransferPage').then((m) => ({
+                    Component: m.TransferPage,
+                  })),
+              },
+              {
                 path: 'board',
                 lazy: () =>
                   import('../features/board/BranchBoardPage').then((m) => ({

@@ -18,6 +18,7 @@ export * from './boardBooking';
 export * from './boardConflict';
 export * from './boardConflictKind';
 export * from './boardOrder';
+export * from './boardTransfer';
 export * from './bookedAsset';
 export * from './bookingKind';
 export * from './branchAvailability';

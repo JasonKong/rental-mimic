@@ -130,6 +130,34 @@ describe('branch board', () => {
     expect(quotes.getByText('Mon 8 Mar 2027, 8:30 am')).toBeInTheDocument();
   });
 
+  it('lists the transfers to dispatch and those on their way, each linking to its transfer', async () => {
+    serveBoard();
+    renderApp('/board');
+    await screen.findByText('AKL01 Auckland, Mon 1 Mar (today)');
+
+    const outgoing = section('Transfers to dispatch');
+    expect(
+      outgoing.getByRole('heading', { name: 'Transfers to dispatch (1)' }),
+    ).toBeInTheDocument();
+    expect(outgoing.getByRole('link', { name: 'TRF-00012' })).toHaveAttribute(
+      'href',
+      '/transfers/601',
+    );
+    expect(outgoing.getByText('Mon 1 Mar 2027, 9:00 am')).toBeInTheDocument();
+    expect(outgoing.getByRole('columnheader', { name: 'To' })).toBeInTheDocument();
+    expect(outgoing.getByText('HLZ01 Hamilton')).toBeInTheDocument();
+    expect(outgoing.getByText('EXC-0004, EXC-0005')).toBeInTheDocument();
+
+    const incoming = section('Transfers in transit');
+    expect(incoming.getByRole('link', { name: 'TRF-00013' })).toHaveAttribute(
+      'href',
+      '/transfers/602',
+    );
+    expect(incoming.getByRole('columnheader', { name: 'Due' })).toBeInTheDocument();
+    expect(incoming.getByText('Tue 2 Mar 2027, 10:00 am')).toBeInTheDocument();
+    expect(incoming.getByText('HLZ01 Hamilton')).toBeInTheDocument();
+  });
+
   it('says when a section has nothing in it', async () => {
     serveBoard(emptyBoard);
     renderApp('/board');
@@ -139,6 +167,8 @@ describe('branch board', () => {
     expect(screen.getByText('Nothing is overdue.')).toBeInTheDocument();
     expect(screen.getByText('No conflicts.')).toBeInTheDocument();
     expect(screen.getByText('No quotes expire in these three days.')).toBeInTheDocument();
+    expect(screen.getByText('No transfers to dispatch.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing is on its way.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Conflicts (0)' })).toBeInTheDocument();
   });
 

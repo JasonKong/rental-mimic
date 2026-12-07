@@ -5,7 +5,7 @@ import type { ColumnsType } from 'antd/es/table';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useGetBranchBoard } from '../../api/endpoints/orders/orders';
-import type { BoardConflict, BoardOrder } from '../../api/model';
+import type { BoardConflict, BoardOrder, BoardTransfer } from '../../api/model';
 import { ErrorResult } from '../../app/ErrorPages';
 import { formatCalendarDate } from '../../app/format';
 import { canWorkAt } from '../../app/permissions';
@@ -21,8 +21,9 @@ import { boardRefreshMs, conflictLabels } from './boardFormat';
 import { readBoardView, writeBoardView, type BoardView } from './boardParams';
 
 /**
- * A branch's day: the pickups and returns due on the date, and, as of now, overdue orders,
- * units in conflict and quotes about to expire. Each row links to its order. The branch and the
+ * A branch's day: the pickups and returns due on the date, the transfers to dispatch on it or
+ * before, and, as of now, overdue orders, units in conflict, transfers on their way to the branch
+ * and quotes about to expire. Each row links to its order or transfer. The branch and the
  * date are in the URL; without a date the board is for today at the branch. It is read again
  * every minute.
  */
@@ -185,6 +186,30 @@ export function BranchBoardPage() {
             detail="Units that need attention before their next order, as of now."
           >
             <ConflictTable conflicts={data.conflicts} />
+          </BoardSection>
+          <BoardSection
+            title="Transfers to dispatch"
+            count={data.transfersToDispatch.length}
+            detail="Requested transfers leaving the branch on this day or before."
+          >
+            <TransferTable
+              transfers={data.transfersToDispatch}
+              empty="No transfers to dispatch."
+              other="To"
+              time={{ title: 'Dispatch', show: (t) => formatOrderTime(t.dispatchAt) }}
+            />
+          </BoardSection>
+          <BoardSection
+            title="Transfers in transit"
+            count={data.transfersInTransit.length}
+            detail="Transfers on their way to the branch, as of now: receive them when they arrive."
+          >
+            <TransferTable
+              transfers={data.transfersInTransit}
+              empty="Nothing is on its way."
+              other="From"
+              time={{ title: 'Due', show: (t) => formatOrderTime(t.arriveAt) }}
+            />
           </BoardSection>
           <BoardSection
             title="Expiring quotes"
@@ -350,6 +375,47 @@ function ConflictTable({ conflicts }: { conflicts: BoardConflict[] }) {
               </>
             ),
         },
+      ]}
+    />
+  );
+}
+
+function TransferTable({
+  transfers,
+  empty,
+  other,
+  time,
+}: {
+  transfers: BoardTransfer[];
+  empty: string;
+  /** The branch at the other end: where they go, or where they come from. */
+  other: 'To' | 'From';
+  time: { title: string; show: (transfer: BoardTransfer) => string };
+}) {
+  return (
+    <Table<BoardTransfer>
+      rowKey="id"
+      size="small"
+      pagination={false}
+      dataSource={transfers}
+      locale={{ emptyText: empty }}
+      scroll={{ x: 'max-content' }}
+      columns={[
+        { key: 'time', title: time.title, render: (_, transfer) => time.show(transfer) },
+        {
+          key: 'transfer',
+          title: 'Transfer',
+          render: (_, transfer) => <Link to={`/transfers/${transfer.id}`}>{transfer.number}</Link>,
+        },
+        {
+          key: 'other',
+          title: other,
+          render: (_, transfer) =>
+            other === 'To'
+              ? `${transfer.toCode} ${transfer.toName}`
+              : `${transfer.fromCode} ${transfer.fromName}`,
+        },
+        { key: 'units', title: 'Units', render: (_, transfer) => transfer.units.join(', ') },
       ]}
     />
   );

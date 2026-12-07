@@ -6463,6 +6463,59 @@
           }
         }
       },
+      "BoardTransfer": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "fromCode",
+          "fromName",
+          "toCode",
+          "toName",
+          "dispatchAt",
+          "arriveAt",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransferStatus"
+          },
+          "fromCode": {
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "toCode": {
+            "type": "string"
+          },
+          "toName": {
+            "type": "string"
+          },
+          "dispatchAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "arriveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "BookedAsset": {
         "required": [
           "assetId",
@@ -6526,7 +6579,9 @@
           "returns",
           "overdue",
           "expiringQuotes",
-          "conflicts"
+          "conflicts",
+          "transfersToDispatch",
+          "transfersInTransit"
         ],
         "type": "object",
         "properties": {
@@ -6569,6 +6624,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BoardConflict"
+            }
+          },
+          "transfersToDispatch": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTransfer"
+            }
+          },
+          "transfersInTransit": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTransfer"
             }
           }
         }
