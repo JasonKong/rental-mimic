@@ -47,3 +47,13 @@ export function formatInstant(instant: string, timeZone: string): string {
   }).format(new Date(instant));
   return `${local} (${timeZone})`;
 }
+
+const localInstant = new Intl.DateTimeFormat('en-NZ', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+});
+
+/** An instant on the browser's own clock, for example "1 Mar 2027, 10:00:00 pm". */
+export function formatLocalInstant(instant: string): string {
+  return localInstant.format(new Date(instant));
+}

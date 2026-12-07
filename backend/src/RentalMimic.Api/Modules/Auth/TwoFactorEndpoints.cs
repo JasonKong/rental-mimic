@@ -138,7 +138,7 @@ public static class TwoFactorEndpoints
     }
 
     private static async Task<Results<Ok<RecoveryCodesResponse>, ProblemHttpResult, ValidationProblem>> EnableAsync(
-        TwoFactorCodeRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        TwoFactorCodeRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await users.GetUserAsync(http.User);
         if (user is null)
@@ -161,15 +161,23 @@ public static class TwoFactorEndpoints
             return ApiProblem.Validation("code", "The code is not right. Check the app shows this account's code.");
         }
 
-        Check(await users.SetTwoFactorEnabledAsync(user, true));
-        var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorCodes.RecoveryCodeCount) ?? [];
+        IEnumerable<string> codes = [];
+        Check(await audit.ChangeAsync(
+            async () =>
+            {
+                Check(await users.SetTwoFactorEnabledAsync(user, true));
+                codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorCodes.RecoveryCodeCount) ?? [];
+                return IdentityResult.Success;
+            },
+            () => new AuditDraft(AuditKind.TwoFactorEnabled, user.Id, "Turned on two-factor sign-in."),
+            ct));
         await signIn.RefreshSignInAsync(user);
         return TypedResults.Ok(new RecoveryCodesResponse([.. codes]));
     }
 
     /// <summary>Turning it off takes a code too; the key and the recovery codes stop working.</summary>
     private static async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> DisableAsync(
-        [FromBody] TwoFactorCodeRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        [FromBody] TwoFactorCodeRequest request, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit, CancellationToken ct)
     {
         var user = await users.GetUserAsync(http.User);
         if (user is null)
@@ -187,14 +195,21 @@ public static class TwoFactorEndpoints
             return ApiProblem.Validation("code", "The code is not right.");
         }
 
-        await TurnOffAsync(users, user);
+        Check(await audit.ChangeAsync(
+            async () =>
+            {
+                await TurnOffAsync(users, user);
+                return IdentityResult.Success;
+            },
+            () => new AuditDraft(AuditKind.TwoFactorDisabled, user.Id, "Turned off two-factor sign-in."),
+            ct));
         await signIn.RefreshSignInAsync(user);
         return TypedResults.NoContent();
     }
 
     /// <summary>Ten new recovery codes; the old ones stop working.</summary>
     private static async Task<Results<Ok<RecoveryCodesResponse>, ProblemHttpResult>> RenewRecoveryCodesAsync(
-        HttpContext http, UserManager<AppUser> users)
+        HttpContext http, UserManager<AppUser> users, AuditLog audit, CancellationToken ct)
     {
         var user = await users.GetUserAsync(http.User);
         if (user is null)
@@ -207,7 +222,15 @@ public static class TwoFactorEndpoints
             return ApiProblem.Conflict(TwoFactorOff, "Two-factor sign-in is off.", "Turn it on to get recovery codes.");
         }
 
-        var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorCodes.RecoveryCodeCount) ?? [];
+        IEnumerable<string> codes = [];
+        Check(await audit.ChangeAsync(
+            async () =>
+            {
+                codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorCodes.RecoveryCodeCount) ?? [];
+                return IdentityResult.Success;
+            },
+            () => new AuditDraft(AuditKind.RecoveryCodesRenewed, user.Id, "Got new recovery codes."),
+            ct));
         return TypedResults.Ok(new RecoveryCodesResponse([.. codes]));
     }
 

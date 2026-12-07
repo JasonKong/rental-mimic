@@ -73,7 +73,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             });
         }
 
-        await _respawner.ResetAsync(connection);
+        // The audit log's trigger refuses every delete; only the reset may empty it.
+        await ExecuteAsync(connection, "DISABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];");
+        try
+        {
+            await _respawner.ResetAsync(connection);
+        }
+        finally
+        {
+            await ExecuteAsync(connection, "ENABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];");
+        }
+    }
+
+    private static async Task ExecuteAsync(SqlConnection connection, string sql)
+    {
+        await using var command = new SqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

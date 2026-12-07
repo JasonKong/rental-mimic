@@ -256,7 +256,7 @@ public static class UserEndpoints
     }
 
     private static async Task<Results<Created<UserResponse>, ValidationProblem>> CreateAsync(
-        CreateUserRequest request, AppDbContext db, UserManager<AppUser> users, HttpResponse response, CancellationToken ct)
+        CreateUserRequest request, AppDbContext db, UserManager<AppUser> users, AuditLog audit, HttpResponse response, CancellationToken ct)
     {
         if (await CheckPlaceAsync(request, db, ct) is { } placeProblem)
         {
@@ -273,18 +273,23 @@ public static class UserEndpoints
             RegionId = request.RegionId,
         };
 
-        var created = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var result = await users.CreateAsync(user, request.Password);
-            if (result.Succeeded)
+        var place = await DescribePlaceAsync(db, request.HomeBranchId, request.RegionId, ct);
+        var created = await audit.ChangeAsync(
+            async () =>
             {
-                Check(await users.AddToRoleAsync(user, request.Role.ToString()));
-                await transaction.CommitAsync(ct);
-            }
+                var result = await users.CreateAsync(user, request.Password);
+                if (result.Succeeded)
+                {
+                    Check(await users.AddToRoleAsync(user, request.Role.ToString()));
+                }
 
-            return result;
-        });
+                return result;
+            },
+            () => new AuditDraft(
+                AuditKind.UserCreated,
+                user.Id,
+                $"Created {user.DisplayName} ({email}) as {DescribeRole(request.Role)}{(place is null ? string.Empty : $" at {place}")}."),
+            ct);
         if (!created.Succeeded)
         {
             return ToValidation(created);
@@ -304,6 +309,7 @@ public static class UserEndpoints
         UpdateUserRequest request,
         AppDbContext db,
         UserManager<AppUser> users,
+        AuditLog audit,
         HttpContext http,
         CancellationToken ct)
     {
@@ -329,26 +335,24 @@ public static class UserEndpoints
             return placeProblem;
         }
 
-        var updated = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            user.DisplayName = request.DisplayName.Trim();
-            user.HomeBranchId = request.HomeBranchId;
-            user.RegionId = request.RegionId;
-            var result = await users.UpdateAsync(user);
-            if (result.Succeeded)
+        var changes = await DescribeChangesAsync(db, user, Enum.Parse<UserRole>(role), request, ct);
+        var updated = await audit.ChangeAsync(
+            async () =>
             {
-                if (role != request.Role.ToString())
+                user.DisplayName = request.DisplayName.Trim();
+                user.HomeBranchId = request.HomeBranchId;
+                user.RegionId = request.RegionId;
+                var result = await users.UpdateAsync(user);
+                if (result.Succeeded && role != request.Role.ToString())
                 {
                     Check(await users.RemoveFromRoleAsync(user, role));
                     Check(await users.AddToRoleAsync(user, request.Role.ToString()));
                 }
 
-                await transaction.CommitAsync(ct);
-            }
-
-            return result;
-        });
+                return result;
+            },
+            () => changes.Count == 0 ? null : new AuditDraft(AuditKind.UserChanged, user.Id, string.Join(" ", changes)),
+            ct);
         if (!updated.Succeeded)
         {
             return updated.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
@@ -361,7 +365,7 @@ public static class UserEndpoints
 
     /// <summary>Disabling ends the user's sessions at their next request. A disabled user stays disabled.</summary>
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> DisableAsync(
-        int id, AppDbContext db, UserManager<AppUser> users, HttpContext http, CancellationToken ct)
+        int id, AppDbContext db, UserManager<AppUser> users, AuditLog audit, HttpContext http, CancellationToken ct)
     {
         var user = await FindAsync(users, id);
         if (user is null)
@@ -376,15 +380,21 @@ public static class UserEndpoints
 
         if (user.IsActive)
         {
-            user.IsActive = false;
-            Check(await users.UpdateSecurityStampAsync(user));
+            Check(await audit.ChangeAsync(
+                () =>
+                {
+                    user.IsActive = false;
+                    return users.UpdateSecurityStampAsync(user);
+                },
+                () => new AuditDraft(AuditKind.UserDisabled, user.Id, $"Disabled {user.DisplayName}."),
+                ct));
         }
 
         return await RespondAsync(db, user.Id, http.Response, ct);
     }
 
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> EnableAsync(
-        int id, AppDbContext db, UserManager<AppUser> users, HttpResponse response, CancellationToken ct)
+        int id, AppDbContext db, UserManager<AppUser> users, AuditLog audit, HttpResponse response, CancellationToken ct)
     {
         var user = await FindAsync(users, id);
         if (user is null)
@@ -394,8 +404,14 @@ public static class UserEndpoints
 
         if (!user.IsActive)
         {
-            user.IsActive = true;
-            Check(await users.UpdateAsync(user));
+            Check(await audit.ChangeAsync(
+                () =>
+                {
+                    user.IsActive = true;
+                    return users.UpdateAsync(user);
+                },
+                () => new AuditDraft(AuditKind.UserEnabled, user.Id, $"Enabled {user.DisplayName}."),
+                ct));
         }
 
         return await RespondAsync(db, user.Id, response, ct);
@@ -406,7 +422,7 @@ public static class UserEndpoints
     /// lockout. The password must pass the same rules as any other.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult, ValidationProblem>> SetPasswordAsync(
-        int id, SetPasswordRequest request, AppDbContext db, UserManager<AppUser> users, HttpResponse response, CancellationToken ct)
+        int id, SetPasswordRequest request, AppDbContext db, UserManager<AppUser> users, AuditLog audit, HttpResponse response, CancellationToken ct)
     {
         var user = await FindAsync(users, id);
         if (user is null)
@@ -426,10 +442,16 @@ public static class UserEndpoints
             return ToValidation(IdentityResult.Failed([.. errors]));
         }
 
-        user.PasswordHash = users.PasswordHasher.HashPassword(user, request.Password);
-        user.LockoutEnd = null;
-        user.AccessFailedCount = 0;
-        Check(await users.UpdateSecurityStampAsync(user));
+        Check(await audit.ChangeAsync(
+            () =>
+            {
+                user.PasswordHash = users.PasswordHasher.HashPassword(user, request.Password);
+                user.LockoutEnd = null;
+                user.AccessFailedCount = 0;
+                return users.UpdateSecurityStampAsync(user);
+            },
+            () => new AuditDraft(AuditKind.PasswordSet, user.Id, $"Set a new password for {user.DisplayName}."),
+            ct));
         return await RespondAsync(db, user.Id, response, ct);
     }
 
@@ -438,7 +460,7 @@ public static class UserEndpoints
     /// the password alone, and their open sessions end at their next request.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> ResetTwoFactorAsync(
-        int id, AppDbContext db, UserManager<AppUser> users, HttpResponse response, CancellationToken ct)
+        int id, AppDbContext db, UserManager<AppUser> users, AuditLog audit, HttpResponse response, CancellationToken ct)
     {
         var user = await FindAsync(users, id);
         if (user is null)
@@ -448,11 +470,63 @@ public static class UserEndpoints
 
         if (user.TwoFactorEnabled)
         {
-            await TwoFactorEndpoints.TurnOffAsync(users, user);
+            Check(await audit.ChangeAsync(
+                async () =>
+                {
+                    await TwoFactorEndpoints.TurnOffAsync(users, user);
+                    return IdentityResult.Success;
+                },
+                () => new AuditDraft(AuditKind.TwoFactorReset, user.Id, $"Turned off two-factor sign-in for {user.DisplayName}."),
+                ct));
         }
 
         return await RespondAsync(db, user.Id, response, ct);
     }
+
+    /// <summary>Each field an update changes, from what to what, as sentences for the audit log.</summary>
+    private static async Task<List<string>> DescribeChangesAsync(
+        AppDbContext db, AppUser user, UserRole role, UpdateUserRequest request, CancellationToken ct)
+    {
+        var changes = new List<string>();
+        var name = request.DisplayName.Trim();
+        if (name != user.DisplayName)
+        {
+            changes.Add($"Name: {user.DisplayName} to {name}.");
+        }
+
+        if (role != request.Role)
+        {
+            changes.Add($"Role: {DescribeRole(role)} to {DescribeRole(request.Role)}.");
+        }
+
+        if (user.HomeBranchId != request.HomeBranchId)
+        {
+            changes.Add($"Home branch: {await BranchCodeAsync(db, user.HomeBranchId, ct) ?? "none"} to {await BranchCodeAsync(db, request.HomeBranchId, ct) ?? "none"}.");
+        }
+
+        if (user.RegionId != request.RegionId)
+        {
+            changes.Add($"Region: {await RegionNameAsync(db, user.RegionId, ct) ?? "none"} to {await RegionNameAsync(db, request.RegionId, ct) ?? "none"}.");
+        }
+
+        return changes;
+    }
+
+    private static async Task<string?> DescribePlaceAsync(AppDbContext db, int? branchId, int? regionId, CancellationToken ct) =>
+        await BranchCodeAsync(db, branchId, ct) ?? await RegionNameAsync(db, regionId, ct);
+
+    private static async Task<string?> BranchCodeAsync(AppDbContext db, int? id, CancellationToken ct) =>
+        id is null ? null : await db.Branches().Where(b => b.Id == id).Select(b => b.Code).SingleOrDefaultAsync(ct);
+
+    private static async Task<string?> RegionNameAsync(AppDbContext db, int? id, CancellationToken ct) =>
+        id is null ? null : await db.Regions().Where(r => r.Id == id).Select(r => r.Name).SingleOrDefaultAsync(ct);
+
+    private static string DescribeRole(UserRole role) => role switch
+    {
+        UserRole.Admin => "admin",
+        UserRole.RegionManager => "region manager",
+        _ => "staff",
+    };
 
     /// <summary>Staff work at an active branch that exists; region managers manage a region that exists.</summary>
     private static async Task<ValidationProblem?> CheckPlaceAsync(IUserAccess request, AppDbContext db, CancellationToken ct)

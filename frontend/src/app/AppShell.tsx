@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  AuditOutlined,
   CalculatorOutlined,
   CalendarOutlined,
   DollarOutlined,
@@ -37,9 +38,10 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/quote', icon: <CalculatorOutlined />, label: 'Quote' },
 ];
 
-/** Only admins manage users. */
+/** Only admins manage users and read the audit log. */
 const adminNavigation: NonNullable<MenuProps['items']> = [
   { key: '/users', icon: <UsergroupAddOutlined />, label: 'Users' },
+  { key: '/audit', icon: <AuditOutlined />, label: 'Audit log' },
 ];
 
 /** The frame around every signed-in page: sidebar navigation, the user, and sign-out. */
