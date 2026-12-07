@@ -12,12 +12,14 @@ import type { OrderBranch } from './orderBranch';
 import type { OrderCustomer } from './orderCustomer';
 import type { OrderLineResponse } from './orderLineResponse';
 import type { OrderPriceList } from './orderPriceList';
+import type { OrderSource } from './orderSource';
 import type { OrderStatus } from './orderStatus';
 
 export interface OrderResponse {
   id: number;
   number: string;
   status: OrderStatus;
+  source: OrderSource;
   branch: OrderBranch;
   customer: OrderCustomer;
   pickupAt: string;

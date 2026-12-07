@@ -58,6 +58,7 @@ public static class OrderEndpoints
     private static async Task<Results<Ok<PagedResult<OrderSummary>>, ValidationProblem>> ListAsync(
         [Description("Only this branch's orders.")] int? branchId,
         [Description("Only orders in this status.")] OrderStatus? status,
+        [Description("Only orders placed by staff (BackOffice) or on the storefront (Online).")] OrderSource? source,
         [Description("Only this customer's orders.")] int? customerId,
         [Description("Only orders picked up on or after this branch-local date, yyyy-MM-dd.")] DateOnly? from,
         [Description("Only orders picked up on or before this branch-local date, yyyy-MM-dd.")] DateOnly? to,
@@ -82,6 +83,11 @@ public static class OrderEndpoints
         if (status is { } wanted)
         {
             orders = orders.Where(o => o.Status == wanted);
+        }
+
+        if (source is { } placed)
+        {
+            orders = orders.Where(o => o.Source == placed);
         }
 
         if (customerId is { } customer)
@@ -129,6 +135,7 @@ public static class OrderEndpoints
                 r.Order.Id,
                 r.Order.Number,
                 r.Order.Status,
+                r.Order.Source,
                 r.Order.BranchId,
                 r.BranchCode,
                 r.TimeZoneId,
@@ -148,6 +155,7 @@ public static class OrderEndpoints
                 o.Id,
                 o.Number,
                 o.Status,
+                o.Source,
                 o.BranchId,
                 o.BranchCode,
                 o.CustomerId,
@@ -244,7 +252,7 @@ public static class OrderEndpoints
             join u in db.Users on e.By equals u.Id
             where e.OrderId == id
             orderby e.At, e.Id
-            select new { Event = e, u.DisplayName }).ToListAsync(ct);
+            select new { Event = e, u.DisplayName, u.Kind }).ToListAsync(ct);
 
         return TypedResults.Ok(events.Select(e => new OrderEventResponse(
             e.Event.Id,
@@ -254,6 +262,7 @@ public static class OrderEndpoints
             BranchTime.AtBranch(e.Event.At, branch.TimeZoneId),
             e.Event.By,
             e.DisplayName,
+            e.Kind == UserKind.Customer,
             e.Event.Data is { } data ? OrderJson.Read<OrderEventData>(data) : null)).ToList());
     }
 

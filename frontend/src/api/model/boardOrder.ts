@@ -6,12 +6,14 @@
  * OpenAPI spec version: v1
  */
 import type { Money } from './money';
+import type { OrderSource } from './orderSource';
 import type { OrderStatus } from './orderStatus';
 
 export interface BoardOrder {
   id: number;
   number: string;
   status: OrderStatus;
+  source: OrderSource;
   customerId: number;
   customerCode: string;
   customerName: string;

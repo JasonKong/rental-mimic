@@ -119,6 +119,7 @@ export * from './orderPriceList';
 export * from './orderProductImagesRequest';
 export * from './orderRates';
 export * from './orderResponse';
+export * from './orderSource';
 export * from './orderStatus';
 export * from './orderSummary';
 export * from './orderUnit';

@@ -38,6 +38,7 @@ export const reservedOrder: OrderResponse = {
   id: 500,
   number: 'AKL01-000123',
   status: 'Reserved',
+  source: 'BackOffice',
   branch: {
     id: auckland.id,
     code: auckland.code,
@@ -158,6 +159,7 @@ export const reservedEvents: OrderEventResponse[] = [
     at: '2027-02-25T10:15:00+13:00',
     by: 3,
     byName: 'Sam Staff',
+    byCustomer: false,
     data: { total: nzd('1014.30') },
   },
   {
@@ -168,6 +170,7 @@ export const reservedEvents: OrderEventResponse[] = [
     at: '2027-02-26T09:00:00+13:00',
     by: 3,
     byName: 'Sam Staff',
+    byCustomer: false,
     data: { total: nzd('1014.30'), units: ['EXC-0001', 'EXC-0002'] },
   },
 ];
@@ -177,6 +180,7 @@ export function orderSummaryOf(order: OrderResponse): OrderSummary {
     id: order.id,
     number: order.number,
     status: order.status,
+    source: order.source,
     branchId: order.branch.id,
     branchCode: order.branch.code,
     customerId: order.customer.id,

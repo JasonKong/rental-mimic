@@ -171,6 +171,7 @@ internal static class OrderViews
             order.Id,
             order.Number,
             order.Status,
+            order.Source,
             branch.ToResponse(),
             customer,
             BranchTime.AtBranch(order.PickupAt, zone),

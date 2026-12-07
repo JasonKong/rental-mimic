@@ -20,6 +20,7 @@ public sealed record BoardOrder(
     int Id,
     string Number,
     OrderStatus Status,
+    OrderSource Source,
     int CustomerId,
     string CustomerCode,
     string CustomerName,
@@ -164,6 +165,7 @@ public static class BoardEndpoints
                 o.Id,
                 o.Number,
                 o.Status,
+                o.Source,
                 o.CustomerId,
                 o.CustomerCode,
                 o.CustomerName,
@@ -241,6 +243,7 @@ public static class BoardEndpoints
         int Id,
         string Number,
         OrderStatus Status,
+        OrderSource Source,
         int CustomerId,
         string CustomerCode,
         string CustomerName,
@@ -268,7 +271,7 @@ public static class BoardEndpoints
             where ids.Contains(o.Id)
             join c in db.Set<Customer>() on o.CustomerId equals c.Id
             select new OrderRow(
-                o.Id, o.Number, o.Status, o.CustomerId, c.Code, c.Name, o.PickupAt, o.ReturnAt, o.QuoteValidUntil, o.Total, o.Currency))
+                o.Id, o.Number, o.Status, o.Source, o.CustomerId, c.Code, c.Name, o.PickupAt, o.ReturnAt, o.QuoteValidUntil, o.Total, o.Currency))
             .ToListAsync(ct);
     }
 

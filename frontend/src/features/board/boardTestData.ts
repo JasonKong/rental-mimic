@@ -6,6 +6,7 @@ function boardOrder(
   order: Partial<BoardOrder> & Pick<BoardOrder, 'id' | 'number' | 'status'>,
 ): BoardOrder {
   return {
+    source: 'BackOffice',
     customerId: harbourBuilders.id,
     customerCode: harbourBuilders.code,
     customerName: harbourBuilders.name,

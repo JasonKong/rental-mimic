@@ -283,10 +283,20 @@ function timeColumn(
   return { key: title, title, render: (_, order) => show(order) };
 }
 
+/** The order, tagged when the customer placed it online (M13). */
 const orderColumn: ColumnsType<BoardOrder>[number] = {
   key: 'order',
   title: 'Order',
-  render: (_, order) => <Link to={`/orders/${order.id}`}>{order.number}</Link>,
+  render: (_, order) => (
+    <>
+      <Link to={`/orders/${order.id}`}>{order.number}</Link>
+      {order.source === 'Online' && (
+        <Tag color="geekblue" style={{ marginInlineStart: 8 }}>
+          Online
+        </Tag>
+      )}
+    </>
+  ),
 };
 
 const customerColumn: ColumnsType<BoardOrder>[number] = {

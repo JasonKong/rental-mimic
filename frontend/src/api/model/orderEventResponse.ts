@@ -17,5 +17,6 @@ export interface OrderEventResponse {
   at: string;
   by: number;
   byName: string;
+  byCustomer: boolean;
   data: null | OrderEventData;
 }

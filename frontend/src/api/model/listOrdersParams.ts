@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { OrderSource } from './orderSource';
 import type { OrderStatus } from './orderStatus';
 
 export type ListOrdersParams = {
@@ -12,6 +13,8 @@ export type ListOrdersParams = {
   branchId?: number;
   /** Only orders in this status. */
   status?: OrderStatus;
+  /** Only orders placed by staff (BackOffice) or on the storefront (Online). */
+  source?: OrderSource;
   /** Only this customer's orders. */
   customerId?: number;
   /** Only orders picked up on or after this branch-local date, yyyy-MM-dd. */

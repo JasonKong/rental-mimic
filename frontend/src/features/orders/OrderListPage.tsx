@@ -3,7 +3,7 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { Button, Card, Flex, Select, Table, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router';
 import { useListOrders } from '../../api/endpoints/orders/orders';
-import type { OrderStatus, OrderSummary } from '../../api/model';
+import type { OrderSource, OrderStatus, OrderSummary } from '../../api/model';
 import { DebouncedSearch } from '../../app/DebouncedSearch';
 import { pageSizes } from '../../app/listParams';
 import { BranchTimeInput } from '../availability/BranchTimeInput';
@@ -17,12 +17,13 @@ import {
   type OrderFilters,
 } from './orderFilters';
 import { formatOrderTime } from './orderFormat';
-import { orderStatusOptions } from './orderStatus';
+import { orderSourceOptions, orderStatusOptions } from './orderStatus';
 import { OrderStatusTag } from './OrderStatusTag';
 
 /**
  * The orders in the user's scope, latest pickup first, filtered by a search, branch, status,
- * customer and pickup dates, and paged on the server, with all of it kept in the URL.
+ * where they were placed (M13), customer and pickup dates, and paged on the server, with all of it
+ * kept in the URL. An order placed online is tagged so.
  */
 export function OrderListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,6 +72,15 @@ export function OrderListPage() {
           options={orderStatusOptions}
           onChange={(status?: OrderStatus) => change({ status })}
           style={{ width: 150 }}
+        />
+        <Select
+          aria-label="Placed"
+          placeholder="Placed anywhere"
+          allowClear
+          value={filters.source}
+          options={orderSourceOptions}
+          onChange={(source?: OrderSource) => change({ source })}
+          style={{ width: 160 }}
         />
         <CustomerPicker
           label="Customer"
