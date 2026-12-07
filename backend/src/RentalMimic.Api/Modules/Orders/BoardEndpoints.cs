@@ -173,12 +173,27 @@ public static class BoardEndpoints
         decimal Total,
         Currency Currency);
 
-    private static Task<List<OrderRow>> OrdersAsync(AppDbContext db, IQueryable<Order> orders, CancellationToken ct) =>
-        (from o in orders
-         join c in db.Set<Customer>() on o.CustomerId equals c.Id
-         select new OrderRow(
-             o.Id, o.Number, o.Status, o.CustomerId, c.Code, c.Name, o.PickupAt, o.ReturnAt, o.QuoteValidUntil, o.Total, o.Currency))
-        .ToListAsync(ct);
+    /// <summary>
+    /// The orders that match, with their customers. Their ids come first, from an index, and only
+    /// then are those orders read: in one query, SQL Server read every order of the branch to find
+    /// the overdue orders and the quotes (measured on the large seed in M7).
+    /// </summary>
+    private static async Task<List<OrderRow>> OrdersAsync(AppDbContext db, IQueryable<Order> orders, CancellationToken ct)
+    {
+        var ids = await orders.Select(o => o.Id).ToListAsync(ct);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await (
+            from o in db.Orders()
+            where ids.Contains(o.Id)
+            join c in db.Set<Customer>() on o.CustomerId equals c.Id
+            select new OrderRow(
+                o.Id, o.Number, o.Status, o.CustomerId, c.Code, c.Name, o.PickupAt, o.ReturnAt, o.QuoteValidUntil, o.Total, o.Currency))
+            .ToListAsync(ct);
+    }
 
     /// <summary>
     /// The branch's units in conflict now. A unit on an overdue order is still out, so any other
@@ -188,25 +203,51 @@ public static class BoardEndpoints
     /// </summary>
     private static async Task<List<BoardConflict>> ConflictsAsync(AppDbContext db, OrderBranchInfo branch, DateTimeOffset now, CancellationToken ct)
     {
-        var late = await (
-            from o in db.Orders()
-            where o.BranchId == branch.Id
-                && ((o.Status == OrderStatus.OnRent && o.ReturnAt < now)
-                    || ((o.Status == OrderStatus.Returned || o.Status == OrderStatus.Closed) && o.ActualReturnAt > o.ReturnAt))
-            from l in o.Lines
-            from u in l.Assets
-            join b in db.Bookings() on u.BookingId equals b.Id
-            where b.Status == BookingStatus.Active && (o.Status == OrderStatus.OnRent || b.BlockedUntil > now)
-            select new { OrderId = o.Id, o.Number, o.Status, u.AssetId, BookingId = b.Id, b.StartAt, b.BlockedUntil }).ToListAsync(ct);
+        // Each kind starts from the few rows that can be in conflict and only then reads their units:
+        // in one query, SQL Server joined every order line and unit of the branch's history to find
+        // them (measured on the large seed in M7).
+        //
+        // A late return blocks its units for their turnaround after they came back, and no
+        // turnaround is longer than a week, so older returns cannot be in the way any more. The two
+        // kinds of late order are two queries in one, each reading its own range of the index.
+        var returnedSince = now.AddMinutes(-CatalogueRules.MaxTurnaroundMinutes);
+        var orders = db.Orders().Where(o => o.BranchId == branch.Id);
+        var lateOrders = await orders
+            .Where(o => o.Status == OrderStatus.OnRent && o.ReturnAt < now)
+            .Select(o => o.Id)
+            .Concat(orders
+                .Where(o => (o.Status == OrderStatus.Returned || o.Status == OrderStatus.Closed)
+                    && o.ActualReturnAt > returnedSince
+                    && o.ActualReturnAt > o.ReturnAt)
+                .Select(o => o.Id))
+            .ToListAsync(ct);
+        var late = lateOrders.Count == 0
+            ? []
+            : await (
+                from o in db.Orders()
+                where lateOrders.Contains(o.Id)
+                from l in o.Lines
+                from u in l.Assets
+                join b in db.Bookings() on u.BookingId equals b.Id
+                where b.Status == BookingStatus.Active && (o.Status == OrderStatus.OnRent || b.BlockedUntil > now)
+                select new { OrderId = o.Id, o.Number, o.Status, u.AssetId, BookingId = b.Id, b.StartAt, b.BlockedUntil }).ToListAsync(ct);
 
-        var outOfService = await (
-            from o in db.Orders()
-            where o.BranchId == branch.Id && o.Status == OrderStatus.Reserved
-            from l in o.Lines
-            from u in l.Assets
-            join a in db.Assets() on u.AssetId equals a.Id
-            where a.Status != AssetStatus.InService
-            select new { OrderId = o.Id, o.Number, o.PickupAt, AssetId = a.Id, a.AssetTag, a.Status }).ToListAsync(ct);
+        // Units are reserved from the order's branch, and an asset never changes branch.
+        var unitsOutOfService = await db.Assets()
+            .Where(a => a.BranchId == branch.Id && a.Status != AssetStatus.InService)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        var outOfService = unitsOutOfService.Count == 0
+            ? []
+            : await (
+                from o in db.Orders()
+                where o.BranchId == branch.Id && o.Status == OrderStatus.Reserved
+                from l in o.Lines
+                from u in l.Assets
+                where unitsOutOfService.Contains(u.AssetId)
+                join a in db.Assets() on u.AssetId equals a.Id
+                where a.Status != AssetStatus.InService
+                select new { OrderId = o.Id, o.Number, o.PickupAt, AssetId = a.Id, a.AssetTag, a.Status }).ToListAsync(ct);
 
         var conflicts = outOfService
             .OrderBy(o => o.PickupAt)

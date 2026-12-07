@@ -263,6 +263,20 @@ public sealed class ProductTests(ApiFactory api) : ApiTest(api)
             "NOT_FOUND");
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(CatalogueRules.MaxTurnaroundMinutes + 1)]
+    public async Task The_database_refuses_a_turnaround_out_of_range(int minutes)
+    {
+        var (_, c) = await CatalogueAsync();
+        await Api.CreateProductAsync(c.Excavators, "EXC-7", "Longest turnaround", turnaroundMinutes: CatalogueRules.MaxTurnaroundMinutes);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(
+            () => Api.CreateProductAsync(c.Excavators, "EXC-17", "Mini excavator", turnaroundMinutes: minutes));
+
+        Assert.Contains("CK_Products_Turnaround", error.InnerException?.Message, StringComparison.Ordinal);
+    }
+
     internal sealed record Categories(Category Earthmoving, Category Excavators, Category Loaders, Category ScissorLifts);
 
     internal sealed record ProductRequest(

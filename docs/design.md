@@ -325,7 +325,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 
 - Categories are two levels deep, and products belong to a second-level category. A category's name is unique among the categories with the same parent, ignoring case.
 - `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
-- A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week).
+- A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week), and from M7 a check constraint holds the database to it too: the branch board relies on it.
 - `Retired` is final (409 `INVALID_TRANSITION`), and a status change must change the status (a field error otherwise).
 - From M5, a unit checked in damaged goes to `UnderRepair` through `IAssetRepairs`, with a status change that names the order and repeats the note. A unit already under repair or retired stays as it is.
 - An asset cannot have been acquired after today in its branch's time zone.
@@ -686,7 +686,7 @@ stateDiagram-v2
 **Goal**: close what M6 left open: the reads that grow with history or read every row, and keeping the dependencies up to date.
 
 - The first measurement on a database just built is no slower than the next. Updating the statistics when the larger seed finishes was tried and changed nothing: the slower first run came from .NET optimising an API just started, and from SQL Server compiling some plans again as it created statistics. `scripts/measure.sh` now sends every request as many times untimed first. On a new database and a new API, its first run is within a few milliseconds of a second one: the calendar 15.5 and 14.5 ms, where it had been 40.9 ms, and the board 137.1 and 132.6 ms.
-- The branch board's conflict queries read only what can still conflict: late returns within the longest turnaround (7 days), and the branch's units that are not in service.
+- The branch board reads only what it shows. Each list and each kind of conflict finds its orders or units in an index first, and only then reads them: the branch's orders on rent past their return, those returned in the last 7 days (no turnaround is longer), its quotes, and its units not in service. A new index on `Orders` (branch, status and actual return, with the planned return and the quote's last day) serves the first three. Before, the late units and the lists of overdue orders and expiring quotes read every order of the branch, and the units out of service every order line and unit. On the larger seed the board went from 132.6 ms to 23.6 ms, and the late units from 4,982 reads to 713 (29 for the orders, 684 for their units).
 - The searches that match any part of a value are measured at size, and a faster way is adopted where it finds the same results.
 - Dependabot proposes updates for npm, NuGet, GitHub Actions and the Docker images: weekly, grouped, and only for releases at least 7 days old.
 - minimatch moves past its low advisory once the fix is 7 days old.

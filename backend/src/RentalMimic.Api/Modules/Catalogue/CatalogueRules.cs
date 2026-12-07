@@ -17,6 +17,12 @@ public enum StatusChangeCheck
 /// <summary>The catalogue rules that need no database.</summary>
 public static partial class CatalogueRules
 {
+    /// <summary>
+    /// The longest turnaround, a week. A unit returned late is blocked for its turnaround after
+    /// it came back, so the branch board looks no further back than this for late returns.
+    /// </summary>
+    public const int MaxTurnaroundMinutes = 7 * 24 * 60;
+
     /// <summary>Like <c>EXC-17</c>: capital letters and digits, with single hyphens between them, up to 20 characters.</summary>
     public static bool IsSku(string? sku) => sku is { Length: <= 20 } && SkuPattern().IsMatch(sku);
 
