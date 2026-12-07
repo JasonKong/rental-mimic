@@ -16,6 +16,7 @@ public sealed class UserAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("POST /users/hamilton/disable",      [200, 403, 403, 403, 401]),
         ("POST /users/hamilton/enable",       [200, 403, 403, 403, 401]),
         ("POST /users/hamilton/password",     [200, 403, 403, 403, 401]),
+        ("DELETE /users/hamilton/two-factor", [200, 403, 403, 403, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -49,6 +50,7 @@ public sealed class UserAuthorizationTests(ApiFactory api) : ApiTest(api)
             "POST /users/hamilton/disable" => await client.SendJsonAsync(HttpMethod.Post, url + "/disable"),
             "POST /users/hamilton/enable" => await client.SendJsonAsync(HttpMethod.Post, url + "/enable"),
             "POST /users/hamilton/password" => await client.SendJsonAsync(HttpMethod.Post, url + "/password", new { password = "Long-enough-1" }),
+            "DELETE /users/hamilton/two-factor" => await client.SendJsonAsync(HttpMethod.Delete, url + "/two-factor"),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

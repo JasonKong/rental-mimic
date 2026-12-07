@@ -106,4 +106,29 @@ describe('user page', () => {
       expect(screen.queryByText('Locked out', { selector: '.ant-tag' })).not.toBeInTheDocument(),
     );
   });
+
+  it('turns off two-factor sign-in for a user who lost their device', async () => {
+    const current = serveUser({ user: { ...samStaff, twoFactorEnabled: true } });
+    let resets = 0;
+    server.use(
+      http.delete(`/api/users/${samStaff.id}/two-factor`, () => {
+        resets++;
+        current.user = { ...samStaff, twoFactorEnabled: false, version: 'next' };
+        return HttpResponse.json(current.user);
+      }),
+    );
+    const { user } = renderApp(`/users/${samStaff.id}`);
+    expect(await screen.findByText('On')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Turn off two-factor sign-in' }));
+    await user.click(
+      within(await screen.findByRole('tooltip')).getByRole('button', { name: 'Turn off' }),
+    );
+
+    expect(await screen.findByText('Off')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Turn off two-factor sign-in' }),
+    ).not.toBeInTheDocument();
+    expect(resets).toBe(1);
+  });
 });

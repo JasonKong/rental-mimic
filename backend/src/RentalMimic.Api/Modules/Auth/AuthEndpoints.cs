@@ -12,6 +12,26 @@ public sealed record LoginRequest(string Email, string Password);
 public sealed record MeResponse(
     int Id, string Email, string DisplayName, UserRole Role, int? HomeBranchId, int? RegionId);
 
+/// <summary>
+/// The password step's answer: the signed-in user, or, for an account with two-factor sign-in,
+/// <c>twoFactorRequired</c> and no user until the second step.
+/// </summary>
+public sealed record LoginResponse(bool TwoFactorRequired, MeResponse? User);
+
+/// <summary>The second step of a two-factor sign-in: a code from the authenticator app, or a recovery code.</summary>
+public sealed record TwoFactorLoginRequest(string? Code = null, string? RecoveryCode = null);
+
+public sealed class TwoFactorLoginRequestValidator : AbstractValidator<TwoFactorLoginRequest>
+{
+    public TwoFactorLoginRequestValidator()
+    {
+        RuleFor(r => r.Code).NotEmpty().WithMessage("Enter the code from your authenticator app.")
+            .When(r => string.IsNullOrWhiteSpace(r.RecoveryCode));
+        RuleFor(r => r.RecoveryCode).Empty().WithMessage("Send a code or a recovery code, not both.")
+            .When(r => !string.IsNullOrWhiteSpace(r.Code));
+    }
+}
+
 /// <summary>The signed-in user's current password and the new one.</summary>
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
@@ -38,6 +58,9 @@ public static class AuthEndpoints
 {
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
 
+    /// <summary>The second step of a two-factor sign-in came without its cookie, or after it expired.</summary>
+    public const string SignInAgain = "SIGN_IN_AGAIN";
+
     public static RouteGroupBuilder MapAuth(this RouteGroupBuilder api)
     {
         var auth = api.MapGroup("/auth").WithTags("Auth");
@@ -46,6 +69,14 @@ public static class AuthEndpoints
             .WithName("Login")
             .AllowAnonymous()
             .WithValidation<LoginRequest>()
+            .RequireRateLimiting(SignInRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        auth.MapPost("/login/two-factor", TwoFactorLoginAsync)
+            .WithName("LoginTwoFactor")
+            .AllowAnonymous()
+            .WithValidation<TwoFactorLoginRequest>()
             .RequireRateLimiting(SignInRateLimit.Policy)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -64,15 +95,18 @@ public static class AuthEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        auth.MapTwoFactor();
         api.MapUsers();
         return api;
     }
 
     /// <summary>
-    /// Signs in with a session cookie. A wrong email, a wrong password and a locked account all get
-    /// the same 401, so the answer does not reveal which accounts exist.
+    /// Signs in with a session cookie. A wrong email, a wrong password, a disabled account and a
+    /// locked one all get the same 401, so the answer does not reveal which accounts exist. For an
+    /// account with two-factor sign-in, the answer is <c>twoFactorRequired</c> and a short-lived
+    /// cookie for the second step, without signing in.
     /// </summary>
-    private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> LoginAsync(
+    private static async Task<Results<Ok<LoginResponse>, ProblemHttpResult>> LoginAsync(
         LoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
     {
         var user = await users.FindByEmailAsync(request.Email);
@@ -81,12 +115,61 @@ public static class AuthEndpoints
             var result = await signIn.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
             if (result.Succeeded)
             {
-                return TypedResults.Ok(await ToMeAsync(user, users));
+                return TypedResults.Ok(new LoginResponse(false, await ToMeAsync(user, users)));
+            }
+
+            if (result.RequiresTwoFactor)
+            {
+                return TypedResults.Ok(new LoginResponse(true, null));
             }
         }
 
         return ApiProblem.Create(
             StatusCodes.Status401Unauthorized, InvalidCredentials, "The email or password is not right.");
+    }
+
+    /// <summary>
+    /// The second step: a code from the authenticator app, or a recovery code, which works once.
+    /// Wrong codes of either kind count towards the same lockout as wrong passwords, and a locked
+    /// account gets the same 401 as a wrong code.
+    /// </summary>
+    private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> TwoFactorLoginAsync(
+        TwoFactorLoginRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    {
+        var user = await signIn.GetTwoFactorAuthenticationUserAsync();
+        if (user is null)
+        {
+            return ApiProblem.Create(
+                StatusCodes.Status401Unauthorized, SignInAgain, "Sign in with your password again.");
+        }
+
+        SignInResult result;
+        if (!string.IsNullOrWhiteSpace(request.RecoveryCode))
+        {
+            // Identity checks neither the lockout nor a disabled account before a recovery code,
+            // and does not count a wrong one.
+            if (await users.IsLockedOutAsync(user) || !await signIn.CanSignInAsync(user))
+            {
+                result = SignInResult.Failed;
+            }
+            else
+            {
+                result = await signIn.TwoFactorRecoveryCodeSignInAsync(TwoFactorCodes.NormalizeRecoveryCode(request.RecoveryCode));
+                if (!result.Succeeded)
+                {
+                    await users.AccessFailedAsync(user);
+                }
+            }
+        }
+        else
+        {
+            result = await signIn.TwoFactorAuthenticatorSignInAsync(
+                TwoFactorCodes.NormalizeCode(request.Code), isPersistent: false, rememberClient: false);
+        }
+
+        return result.Succeeded
+            ? TypedResults.Ok(await ToMeAsync(user, users))
+            : ApiProblem.Create(StatusCodes.Status401Unauthorized, InvalidCredentials, "The code is not right.");
     }
 
     private static async Task<NoContent> LogoutAsync(SignInManager<AppUser> signIn)

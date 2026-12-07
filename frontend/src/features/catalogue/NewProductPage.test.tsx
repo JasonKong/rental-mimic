@@ -65,9 +65,10 @@ describe('new product', () => {
         'Use capital letters and digits, with single hyphens between them, such as EXC-17.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Enter a name.')).toHaveLength(2);
-    expect(screen.getByText('Choose a subcategory.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a value.')).toBeInTheDocument();
+    // antd shows each field's error when its own check finishes, so wait for them all.
+    await waitFor(() => expect(screen.getAllByText('Enter a name.')).toHaveLength(2));
+    expect(await screen.findByText('Choose a subcategory.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a value.')).toBeInTheDocument();
   });
 
   it('puts the API field errors on their fields, specifications included', async () => {
