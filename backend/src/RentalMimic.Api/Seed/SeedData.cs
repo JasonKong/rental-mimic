@@ -27,7 +27,18 @@ public static class SeedData
     /// <summary>A closure for one branch, or for every branch of a region when <c>BranchCode</c> is null.</summary>
     public sealed record ClosureSeed(string RegionCode, string? BranchCode, DateOnly Date, string Reason);
 
-    public sealed record UserSeed(string Email, string DisplayName, UserRole Role, string? RegionCode = null, string? BranchCode = null);
+    /// <summary>
+    /// A seeded user. <paramref name="IsActive"/> false seeds a user who has left;
+    /// <paramref name="AuthenticatorKey"/> turns on two-factor sign-in with that key (base32).
+    /// </summary>
+    public sealed record UserSeed(
+        string Email,
+        string DisplayName,
+        UserRole Role,
+        string? RegionCode = null,
+        string? BranchCode = null,
+        bool IsActive = true,
+        string? AuthenticatorKey = null);
 
     public static readonly IReadOnlyList<RegionSeed> Regions =
     [
@@ -75,6 +86,18 @@ public static class SeedData
     /// <summary>The admin, who is recorded as having made the seeded asset status changes.</summary>
     public const string AdminEmail = "admin@example.test";
 
+    /// <summary>A staff member at Auckland who signs in with a code from an authenticator app (M10).</summary>
+    public const string ShiftLeadEmail = "akl.lead@example.test";
+
+    /// <summary>
+    /// The shift lead's authenticator key. It is fixed, and public like the demo password, so the
+    /// end-to-end test can compute codes and a visitor can add the account to an authenticator app.
+    /// </summary>
+    public const string ShiftLeadAuthenticatorKey = "SFW7NTZFHB5ITCQFLDQYNONHDX5BTK5D";
+
+    /// <summary>A staff member who has left Auckland: disabled, so they cannot sign in (M10).</summary>
+    public const string FormerStaffEmail = "akl.former@example.test";
+
     public static readonly IReadOnlyList<UserSeed> Users =
     [
         new(AdminEmail, "Avery Admin", UserRole.Admin),
@@ -89,5 +112,7 @@ public static class SeedData
         new("chc.staff@example.test", "Chris Christchurch", UserRole.Staff, BranchCode: "CHC01"),
         new("dud.staff@example.test", "Dana Dunedin", UserRole.Staff, BranchCode: "DUD01"),
         new("syd.staff@example.test", "Syd Sydney", UserRole.Staff, BranchCode: "SYD01"),
+        new(ShiftLeadEmail, "Kiri Auckland", UserRole.Staff, BranchCode: "AKL01", AuthenticatorKey: ShiftLeadAuthenticatorKey),
+        new(FormerStaffEmail, "Riley Auckland", UserRole.Staff, BranchCode: "AKL01", IsActive: false),
     ];
 }

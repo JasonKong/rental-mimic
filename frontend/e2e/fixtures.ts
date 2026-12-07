@@ -4,7 +4,7 @@ import { test as base, expect, type APIRequestContext, type Page } from '@playwr
 export const start = new Date('2027-03-02T09:00:00+13:00');
 
 /** Every seeded user's password, from compose.yaml; scripts/e2e.sh passes it on. */
-function password(): string {
+export function password(): string {
   const value = process.env.E2E_PASSWORD;
   if (!value) {
     throw new Error(

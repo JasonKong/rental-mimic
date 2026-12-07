@@ -927,7 +927,7 @@ When two of the month, weekend and long-term workings cost the same, the plain w
 - Frontend: the user screens, the account page, the two sign-in steps, the audit log's filters, and the board reading itself again on a message.
 - End to end: a user signs in with two-factor sign-in; a board changes without reloading when another user changes an order.
 
-**Seed**: two more users at Auckland: a staff member who has left and is disabled, and a shift lead with two-factor sign-in, whose authenticator key is fixed in the seed so the end-to-end test can compute codes. The other seeded users keep signing in with a password alone. The audit log starts with an entry for each seeded user, by the admin.
+**Seed**: two more users at Auckland: a staff member who has left and is disabled, and a shift lead with two-factor sign-in, whose authenticator key is fixed in the seed so the end-to-end test can compute codes. The other seeded users keep signing in with a password alone. The audit log starts with an entry for each seeded user, by the admin, then the admin's disabling of the one who left and the shift lead's turning on two-factor sign-in.
 
 **Exit criteria**: every rule above has a test that names it; the two-factor and live board end-to-end tests pass in CI; CI is green.
 
