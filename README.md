@@ -30,6 +30,7 @@ A simplified back office for an equipment rental company: branches, an equipment
 | M7 | Performance and upkeep: statistics after the large seed, the board's conflict queries, search at size, dependency updates |
 | M8 | Transfers and partial returns: moving assets between branches, returning some units first, best-fit allocation |
 | M9 | Pricing extensions: weekend and long-term rates, price lists for one customer |
+| M10 | Users and real time: user management, two-factor sign-in, an audit log, a live branch board |
 
 ## Stack
 
