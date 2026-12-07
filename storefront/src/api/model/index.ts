@@ -6,6 +6,11 @@
  * OpenAPI spec version: v1
  */
 
+export * from './addCartLineRequest';
+export * from './cartLinePrice';
+export * from './cartLineResponse';
+export * from './cartPrice';
+export * from './cartResponse';
 export * from './changeShopPasswordRequest';
 export * from './closeShopAccountRequest';
 export * from './currency';
@@ -31,6 +36,8 @@ export * from './publicProduct';
 export * from './publicProductSummary';
 export * from './publicSpec';
 export * from './publicSubcategory';
+export * from './setCartRequest';
+export * from './shopBranchRef';
 export * from './shopConfirmRequest';
 export * from './shopForgotRequest';
 export * from './shopLoginRequest';
@@ -38,4 +45,5 @@ export * from './shopMeResponse';
 export * from './shopRegisterRequest';
 export * from './shopResendRequest';
 export * from './shopResetRequest';
+export * from './updateCartLineRequest';
 export * from './updateShopMeRequest';

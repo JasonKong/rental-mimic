@@ -6,6 +6,8 @@
  * OpenAPI spec version: v1
  */
 import type {
+  AddCartLineRequest,
+  CartResponse,
   ChangeShopPasswordRequest,
   CloseShopAccountRequest,
   GetPublicAvailabilityParams,
@@ -18,6 +20,7 @@ import type {
   PublicBranchSummary,
   PublicCategory,
   PublicProduct,
+  SetCartRequest,
   ShopConfirmRequest,
   ShopForgotRequest,
   ShopLoginRequest,
@@ -25,6 +28,7 @@ import type {
   ShopRegisterRequest,
   ShopResendRequest,
   ShopResetRequest,
+  UpdateCartLineRequest,
   UpdateShopMeRequest,
 } from './model';
 
@@ -819,5 +823,387 @@ export const closeShopAccount = async (
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(closeShopAccountRequest),
+  });
+};
+
+export type getShopCartResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type getShopCartResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopCartResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getShopCartResponseSuccess = getShopCartResponse200 & {
+  headers: Headers;
+};
+export type getShopCartResponseError = (getShopCartResponse401 | getShopCartResponse403) & {
+  headers: Headers;
+};
+
+export type getShopCartResponse = getShopCartResponseSuccess | getShopCartResponseError;
+
+export const getGetShopCartUrl = () => {
+  return `/api/shop/cart`;
+};
+
+export const getShopCart = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopCartResponse> => {
+  return apiFetch<getShopCartResponse>(getGetShopCartUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type setShopCartResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type setShopCartResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type setShopCartResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type setShopCartResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type setShopCartResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type setShopCartResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type setShopCartResponse412 = {
+  data: ProblemDetails;
+  status: 412;
+};
+
+export type setShopCartResponse428 = {
+  data: ProblemDetails;
+  status: 428;
+};
+
+export type setShopCartResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type setShopCartResponseSuccess = setShopCartResponse200 & {
+  headers: Headers;
+};
+export type setShopCartResponseError = (
+  | setShopCartResponse400
+  | setShopCartResponse401
+  | setShopCartResponse403
+  | setShopCartResponse404
+  | setShopCartResponse409
+  | setShopCartResponse412
+  | setShopCartResponse428
+  | setShopCartResponse429
+) & {
+  headers: Headers;
+};
+
+export type setShopCartResponse = setShopCartResponseSuccess | setShopCartResponseError;
+
+export const getSetShopCartUrl = () => {
+  return `/api/shop/cart`;
+};
+
+export const setShopCart = async (
+  setCartRequest: SetCartRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<setShopCartResponse> => {
+  return apiFetch<setShopCartResponse>(getSetShopCartUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setCartRequest),
+  });
+};
+
+export type addShopCartLineResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type addShopCartLineResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type addShopCartLineResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type addShopCartLineResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type addShopCartLineResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type addShopCartLineResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type addShopCartLineResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type addShopCartLineResponseSuccess = addShopCartLineResponse200 & {
+  headers: Headers;
+};
+export type addShopCartLineResponseError = (
+  | addShopCartLineResponse400
+  | addShopCartLineResponse401
+  | addShopCartLineResponse403
+  | addShopCartLineResponse404
+  | addShopCartLineResponse409
+  | addShopCartLineResponse429
+) & {
+  headers: Headers;
+};
+
+export type addShopCartLineResponse = addShopCartLineResponseSuccess | addShopCartLineResponseError;
+
+export const getAddShopCartLineUrl = () => {
+  return `/api/shop/cart/lines`;
+};
+
+export const addShopCartLine = async (
+  addCartLineRequest: AddCartLineRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<addShopCartLineResponse> => {
+  return apiFetch<addShopCartLineResponse>(getAddShopCartLineUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addCartLineRequest),
+  });
+};
+
+export type updateShopCartLineResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type updateShopCartLineResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type updateShopCartLineResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type updateShopCartLineResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type updateShopCartLineResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type updateShopCartLineResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type updateShopCartLineResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type updateShopCartLineResponseSuccess = updateShopCartLineResponse200 & {
+  headers: Headers;
+};
+export type updateShopCartLineResponseError = (
+  | updateShopCartLineResponse400
+  | updateShopCartLineResponse401
+  | updateShopCartLineResponse403
+  | updateShopCartLineResponse404
+  | updateShopCartLineResponse409
+  | updateShopCartLineResponse429
+) & {
+  headers: Headers;
+};
+
+export type updateShopCartLineResponse =
+  updateShopCartLineResponseSuccess | updateShopCartLineResponseError;
+
+export const getUpdateShopCartLineUrl = (product: string) => {
+  return `/api/shop/cart/lines/${product}`;
+};
+
+export const updateShopCartLine = async (
+  product: string,
+  updateCartLineRequest: UpdateCartLineRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<updateShopCartLineResponse> => {
+  return apiFetch<updateShopCartLineResponse>(getUpdateShopCartLineUrl(product), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateCartLineRequest),
+  });
+};
+
+export type removeShopCartLineResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type removeShopCartLineResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type removeShopCartLineResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type removeShopCartLineResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type removeShopCartLineResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type removeShopCartLineResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type removeShopCartLineResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type removeShopCartLineResponseSuccess = removeShopCartLineResponse200 & {
+  headers: Headers;
+};
+export type removeShopCartLineResponseError = (
+  | removeShopCartLineResponse400
+  | removeShopCartLineResponse401
+  | removeShopCartLineResponse403
+  | removeShopCartLineResponse404
+  | removeShopCartLineResponse409
+  | removeShopCartLineResponse429
+) & {
+  headers: Headers;
+};
+
+export type removeShopCartLineResponse =
+  removeShopCartLineResponseSuccess | removeShopCartLineResponseError;
+
+export const getRemoveShopCartLineUrl = (product: string) => {
+  return `/api/shop/cart/lines/${product}`;
+};
+
+export const removeShopCartLine = async (
+  product: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<removeShopCartLineResponse> => {
+  return apiFetch<removeShopCartLineResponse>(getRemoveShopCartLineUrl(product), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export type holdShopCartResponse200 = {
+  data: CartResponse;
+  status: 200;
+};
+
+export type holdShopCartResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type holdShopCartResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type holdShopCartResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type holdShopCartResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type holdShopCartResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type holdShopCartResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type holdShopCartResponseSuccess = holdShopCartResponse200 & {
+  headers: Headers;
+};
+export type holdShopCartResponseError = (
+  | holdShopCartResponse400
+  | holdShopCartResponse401
+  | holdShopCartResponse403
+  | holdShopCartResponse404
+  | holdShopCartResponse409
+  | holdShopCartResponse429
+) & {
+  headers: Headers;
+};
+
+export type holdShopCartResponse = holdShopCartResponseSuccess | holdShopCartResponseError;
+
+export const getHoldShopCartUrl = () => {
+  return `/api/shop/cart/hold`;
+};
+
+export const holdShopCart = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<holdShopCartResponse> => {
+  return apiFetch<holdShopCartResponse>(getHoldShopCartUrl(), {
+    ...options,
+    method: 'POST',
   });
 };

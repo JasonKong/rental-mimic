@@ -29,6 +29,10 @@ public static class ShopModule
         services.AddSingleton<IInterceptor>(provider => provider.GetRequiredService<StorefrontNoticeInterceptor>());
         services.AddScoped<StorefrontNoticeSender>();
         services.AddScoped<ShopEmails>();
+        services.AddScoped<ShopCarts>();
+        services.AddOptions<CartLimitOptions>().BindConfiguration(CartLimitOptions.SectionName);
+        services.AddSingleton<CartLimiter>();
+        services.AddHostedService<CartCleanupService>();
         services.AddHostedService<StorefrontNoticeService>();
         services.AddHttpClient(StorefrontNoticeSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         return services;
@@ -49,7 +53,7 @@ public static class ShopModule
         publicApi.MapPublicBranches();
         publicApi.MapPublicAvailability();
 
-        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount();
+        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount().MapShopCart();
         return api;
     }
 }
