@@ -5,7 +5,8 @@ namespace RentalMimic.IntegrationTests.Customers;
 
 /// <summary>
 /// Every role against every customer endpoint. Customers belong to the whole company, so every
-/// signed-in user reads, adds and changes them; only admins give or change a discount.
+/// signed-in user reads, adds and changes them; only admins give or change a discount. Admins
+/// and region managers, of any region, lock and unlock a customer's online login (M12).
 /// </summary>
 public sealed class CustomerAuthorizationTests(ApiFactory api) : ApiTest(api)
 {
@@ -18,6 +19,8 @@ public sealed class CustomerAuthorizationTests(ApiFactory api) : ApiTest(api)
         ("POST /customers with a discount",   [201, 403, 403, 403, 401]),
         ("PUT /customers/harbour",            [200, 200, 200, 200, 401]),
         ("PUT /customers/harbour discount",   [200, 403, 403, 403, 401]),
+        ("POST /customers/harbour/login/lock",   [200, 200, 200, 403, 401]),
+        ("POST /customers/harbour/login/unlock", [200, 200, 200, 403, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -28,6 +31,7 @@ public sealed class CustomerAuthorizationTests(ApiFactory api) : ApiTest(api)
     {
         await Api.CreateWorldAsync();
         var harbour = await Api.CreateAccountAsync("Harbour Builders", "accounts@harbour.example", 10);
+        await Api.CreateCustomerLoginAsync("accounts@harbour.example", harbour.Id);
         using var client = await ClientForAsync(actor);
         var url = $"/api/customers/{harbour.Id}";
         var etag = HttpTestExtensions.ETagOf(harbour.RowVersion);
@@ -44,6 +48,8 @@ public sealed class CustomerAuthorizationTests(ApiFactory api) : ApiTest(api)
                 HttpMethod.Put, url, Update(harbour, discountPercent: 10), etag),
             "PUT /customers/harbour discount" => await client.SendJsonAsync(
                 HttpMethod.Put, url, Update(harbour, discountPercent: 0), etag),
+            "POST /customers/harbour/login/lock" => await client.SendJsonAsync(HttpMethod.Post, $"{url}/login/lock"),
+            "POST /customers/harbour/login/unlock" => await client.SendJsonAsync(HttpMethod.Post, $"{url}/login/unlock"),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };
 

@@ -71,6 +71,8 @@ export * from './createTransferHeaders';
 export * from './createTransferRequest';
 export * from './createUserRequest';
 export * from './currency';
+export * from './customerLoginStatus';
+export * from './customerOnlineLogin';
 export * from './customerResponse';
 export * from './customerSummary';
 export * from './customerType';

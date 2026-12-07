@@ -20,7 +20,7 @@ public sealed class CustomerTests(ApiFactory api) : ApiTest(api)
 
         var created = await response.ReadOkJsonAsync<CustomerResponse>(HttpStatusCode.Created);
         Assert.Equal(
-            new CustomerResponse(created.Id, CustomerCode.For(created.Id), "Ana Lee", CustomerType.WalkIn, 0, null, "021 555 0101", true, created.Version),
+            new CustomerResponse(created.Id, CustomerCode.For(created.Id), "Ana Lee", CustomerType.WalkIn, 0, null, "021 555 0101", true, created.Version, OnlineLogin: null),
             created);
         Assert.Equal($"/api/customers/{created.Id}", response.Headers.Location?.ToString());
         Assert.Equal($"\"{created.Version}\"", response.Headers.ETag?.ToString());
@@ -223,7 +223,7 @@ public sealed class CustomerTests(ApiFactory api) : ApiTest(api)
 
         var customer = await response.ReadOkJsonAsync<CustomerResponse>();
         Assert.Equal(
-            new CustomerResponse(harbour.Id, CustomerCode.For(harbour.Id), "Harbour Builders", CustomerType.Account, 7.25m, "accounts@harbour.example", "09 555 0120", true, Convert.ToBase64String(harbour.RowVersion)),
+            new CustomerResponse(harbour.Id, CustomerCode.For(harbour.Id), "Harbour Builders", CustomerType.Account, 7.25m, "accounts@harbour.example", "09 555 0120", true, Convert.ToBase64String(harbour.RowVersion), OnlineLogin: null),
             customer);
         Assert.Equal(HttpTestExtensions.ETagOf(harbour.RowVersion), response.Headers.ETag?.ToString());
         await AssertProblem(missing, HttpStatusCode.NotFound, "NOT_FOUND");

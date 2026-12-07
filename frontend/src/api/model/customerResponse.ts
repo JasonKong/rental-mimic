@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { CustomerOnlineLogin } from './customerOnlineLogin';
 import type { CustomerType } from './customerType';
 
 export interface CustomerResponse {
@@ -19,4 +20,5 @@ export interface CustomerResponse {
   phone: string | null;
   isActive: boolean;
   version: string;
+  onlineLogin: null | CustomerOnlineLogin;
 }

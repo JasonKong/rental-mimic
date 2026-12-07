@@ -86,6 +86,7 @@ public static class AuthSetup
             .SetFallbackPolicy(StaffPolicy())
             .SetDefaultPolicy(StaffPolicy())
             .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(UserRole.Admin)))
+            .AddPolicy(Policies.ManageCustomerLogins, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.RegionManager)))
             .AddPolicy(Policies.ManageBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageBranch)))
             .AddPolicy(Policies.ManageRegion, policy => policy.AddRequirements(new ScopeRequirement(Policies.ManageRegion)))
             .AddPolicy(Policies.WorkAtBranch, policy => policy.AddRequirements(new ScopeRequirement(Policies.WorkAtBranch)))

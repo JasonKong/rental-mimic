@@ -248,6 +248,7 @@ export const harbourBuilders: CustomerResponse = {
   phone: null,
   isActive: true,
   version: 'AAAAAAAAE9E=',
+  onlineLogin: null,
 };
 
 /** A walk-in customer, inactive. */

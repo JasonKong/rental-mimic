@@ -56,6 +56,9 @@ public static class Policies
     /// <summary>Admin only: regions, branch details, the catalogue, and later price lists.</summary>
     public const string Admin = "admin";
 
+    /// <summary>Locking and unlocking customers' online logins (M12): admins and region managers.</summary>
+    public const string ManageCustomerLogins = "manage-customer-logins";
+
     /// <summary>Opening hours and closures of one branch, and the status of its assets. Resource: <see cref="BranchRef"/>.</summary>
     public const string ManageBranch = "manage-branch";
 

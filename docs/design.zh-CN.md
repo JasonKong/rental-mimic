@@ -1115,8 +1115,8 @@ stateDiagram-v2
 
 **后台**
 
-- 客户页面显示它是否有在线登录、邮箱是否已确认，以及登录是否被锁定或已关闭。
-- 管理员和区域经理可以锁定和解锁客户的登录（`POST /api/customers/{id}/login/lock`、`/unlock`）；锁定会结束它的会话。解锁也会重新打开已关闭的账户。
+- 客户页面显示它的在线登录（如果有）：邮箱，以及它是正常、已锁定还是已关闭。登录在邮箱确认时才关联到客户，所以等待确认的登录不会出现在任何客户上。
+- 管理员和区域经理（任何区域的，因为客户属于整个公司）可以锁定和解锁客户的登录（`POST /api/customers/{id}/login/lock`、`/unlock`）。锁定会停用登录但不设置 `ClosedAt`，并更新它的安全戳，所以它的会话结束，已经发出的邮件链接也失效。解锁会启用被锁定或已关闭的登录，清除 `ClosedAt` 和密码错误导致的锁定，并更新安全戳。两者都返回客户；没有需要改变的就不做改变，有改变时写入 `CustomerLocked` 或 `CustomerUnlocked`。没有登录的客户返回 404。
 - 用户列表、用户页面和审计日志的用户筛选只显示员工。
 
 **前台**
@@ -1128,7 +1128,7 @@ stateDiagram-v2
 **API**
 
 - 如上所述的 `/api/shop/auth/*`，匿名可用；`/api/shop/me*` 在 `shop-customer` 策略之后。两者都标为 `Shop`；前台的客户端从 `Public` 和 `Shop` 两个标签生成。
-- `GET /api/customers/{id}` 增加 `onlineLogin`（无，或它的邮箱、是否确认、是否锁定、是否关闭）；`POST /api/customers/{id}/login/lock` 和 `/unlock`。
+- `GET /api/customers/{id}` 增加 `onlineLogin`：null，或登录的邮箱和状态 `Active`、`Locked` 或 `Closed`。`POST /api/customers/{id}/login/lock` 和 `/unlock` 返回客户，使用 `manage-customer-logins` 策略。
 
 **测试**
 

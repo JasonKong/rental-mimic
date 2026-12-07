@@ -16,6 +16,7 @@ import { useFormErrorHandler } from '../../app/useFormErrorHandler';
 import { CustomerPriceLists } from '../pricing/CustomerPriceLists';
 import { invalidateCustomerLists } from './customerCache';
 import { CustomerForm, type CustomerFormValues } from './CustomerForm';
+import { OnlineLogin } from './OnlineLogin';
 import { customerTypeLabels, optionalText } from './customerRules';
 
 /** One customer. Every signed-in user changes customers; only admins change the discount. */
@@ -55,6 +56,7 @@ function Customer({ id }: { id: number }) {
       </Typography.Paragraph>
       {/* A new version (saved here, or reloaded after a conflict) starts the form afresh. */}
       <EditCustomer key={data.version} customer={data} />
+      <OnlineLogin customer={data} />
       {data.type === 'Account' && <CustomerPriceLists customer={data} />}
     </Card>
   );

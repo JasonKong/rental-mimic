@@ -274,3 +274,72 @@ describe('customer page', () => {
     expect(await screen.findByText('Not found')).toBeInTheDocument();
   });
 });
+
+describe("customer page's online login", () => {
+  const login = { email: 'accounts@harbour-builders.example', status: 'Active' } as const;
+
+  it('says when the customer has none', async () => {
+    serveHarbour();
+    server.use(signedInAs(admin));
+    renderApp(`/customers/${harbourBuilders.id}`);
+
+    const section = await screen.findByRole('region', { name: 'Online login' });
+    expect(section).toHaveTextContent('This customer has no login on the storefront.');
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('lets a region manager lock it after confirming, then unlock it', async () => {
+    serveHarbour({ customer: { ...harbourBuilders, onlineLogin: login } });
+    const posted: string[] = [];
+    server.use(
+      signedInAs(northManager),
+      http.post(`/api/customers/${harbourBuilders.id}/login/:action`, ({ params }) => {
+        const action = String(params.action);
+        posted.push(action);
+        return HttpResponse.json({
+          ...harbourBuilders,
+          onlineLogin: { ...login, status: action === 'lock' ? 'Locked' : 'Active' },
+        });
+      }),
+    );
+    const { user } = renderApp(`/customers/${harbourBuilders.id}`);
+
+    const section = await screen.findByRole('region', { name: 'Online login' });
+    expect(within(section).getByText('Active')).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'Lock' }));
+    expect(posted).toEqual([]);
+    const confirm = await screen.findByRole('tooltip');
+    expect(confirm).toHaveTextContent('Lock this online login?');
+    await user.click(within(confirm).getByRole('button', { name: 'Lock' }));
+    expect(await screen.findByText('The online login is locked.')).toBeInTheDocument();
+    expect(posted).toEqual(['lock']);
+    expect(within(section).getByText('Locked')).toBeInTheDocument();
+    expect(section).toHaveTextContent('cannot sign in until it is unlocked');
+
+    await user.click(within(section).getByRole('button', { name: 'Unlock' }));
+
+    expect(await screen.findByText('The customer can sign in again.')).toBeInTheDocument();
+    expect(posted).toEqual(['lock', 'unlock']);
+    expect(within(section).getByText('Active')).toBeInTheDocument();
+  });
+
+  it('offers to open a closed account again', async () => {
+    serveHarbour({ customer: { ...harbourBuilders, onlineLogin: { ...login, status: 'Closed' } } });
+    server.use(signedInAs(admin));
+    renderApp(`/customers/${harbourBuilders.id}`);
+
+    const section = await screen.findByRole('region', { name: 'Online login' });
+    expect(within(section).getByText('Closed')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Open again' })).toBeInTheDocument();
+  });
+
+  it('shows staff the login without letting them lock it', async () => {
+    serveHarbour({ customer: { ...harbourBuilders, onlineLogin: login } });
+    server.use(signedInAs(aucklandStaff));
+    renderApp(`/customers/${harbourBuilders.id}`);
+
+    const section = await screen.findByRole('region', { name: 'Online login' });
+    expect(section).toHaveTextContent('accounts@harbour-builders.example');
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  });
+});
