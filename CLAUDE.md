@@ -19,7 +19,7 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | repo root | `docker compose up -d dashboard` | The Aspire dashboard alone; an API run with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` sends it traces and metrics |
 | `backend/` | `dotnet build` | Build the solution; also writes `openapi/rental-mimic.json` |
 | `backend/` | `dotnet test` | All backend tests; the integration tests start their own SQL Server container, so Docker must be running |
-| `backend/` | `dotnet tool restore` | Install the local tools (`dotnet-ef`) from `dotnet-tools.json` |
+| `backend/` | `dotnet tool restore` | Install the local tools (`dotnet-ef`) from `.config/dotnet-tools.json` |
 | `backend/` | `dotnet ef migrations add <Name> --project src/RentalMimic.Api --output-dir Infrastructure/Data/Migrations` | Add a migration; Development applies it on start |
 | `backend/` | `dotnet run --project src/RentalMimic.Api -- seed` | Development only: add the made-up company (regions, branches, users, the catalogue and its assets, customers and price lists) to the database; running it again adds nothing |
 | `backend/` | `dotnet run --project src/RentalMimic.Api -- seed-large` | Development only: build `RentalMimicLarge` from nothing (the migrations, the seed, then about 10,000 assets and 100,000 bookings) to measure queries at size; the configured database is not opened |
