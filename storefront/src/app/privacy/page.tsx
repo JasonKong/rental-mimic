@@ -18,13 +18,18 @@ export default function PrivacyPage() {
       <h2 className="mt-8 text-xl font-semibold">What we keep</h2>
       <p className="mt-2">
         Browsing the equipment and branches needs no account, and the site keeps nothing about you
-        while you do. From the next stage of the project, an account will keep your name, email
-        address and phone number, and the orders you place.
+        while you do. An account keeps your name, email address and phone number, and, from the next
+        stage of the project, the orders you place. The site emails you only about your account,
+        such as to confirm your address or to reset your password.
+      </p>
+      <p className="mt-2">
+        You can close your account on your account page. You can then no longer sign in with it; the
+        hire company keeps the customer record its staff use for hires already made.
       </p>
       <h2 className="mt-8 text-xl font-semibold">Cookies</h2>
       <p className="mt-2">
-        The site sets no cookies while you browse. Signing in, once accounts exist, will set one
-        cookie that keeps you signed in, and nothing else.
+        The site sets no cookies while you browse. Signing in sets one cookie that keeps you signed
+        in, and nothing else. Signing out removes it.
       </p>
     </article>
   );

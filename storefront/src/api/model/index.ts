@@ -6,7 +6,11 @@
  * OpenAPI spec version: v1
  */
 
+export * from './changeShopPasswordRequest';
+export * from './closeShopAccountRequest';
 export * from './dayOfWeek';
+export * from './httpValidationProblemDetails';
+export * from './httpValidationProblemDetailsErrors';
 export * from './listPublicProductsParams';
 export * from './pagedResultOfPublicProductSummary';
 export * from './problemDetails';
@@ -21,3 +25,11 @@ export * from './publicProduct';
 export * from './publicProductSummary';
 export * from './publicSpec';
 export * from './publicSubcategory';
+export * from './shopConfirmRequest';
+export * from './shopForgotRequest';
+export * from './shopLoginRequest';
+export * from './shopMeResponse';
+export * from './shopRegisterRequest';
+export * from './shopResendRequest';
+export * from './shopResetRequest';
+export * from './updateShopMeRequest';

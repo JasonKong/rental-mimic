@@ -3,8 +3,10 @@ import { apiToken, apiUrl, tokenHeader } from './api';
 /**
  * The generated client's fetch. On the server it calls the API directly with the storefront's
  * token, so the API does not count the storefront's own reads against one address; in the
- * browser it calls the storefront's origin, whose proxy passes /api/public on. Every status comes
- * back as `{ data, status, headers }`, so a caller can tell a 404 from a failure.
+ * browser it calls the storefront's origin, whose proxy passes /api/public and /api/shop on (M12).
+ * Every status comes back as `{ data, status, headers }`, so a caller can tell a 404 from a
+ * failure; in the browser a request that gets no answer at all comes back as status 0, so a form
+ * can say so instead of waiting for ever.
  */
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -23,7 +25,17 @@ export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<
     }
   }
 
-  const response = await fetch(target, { ...init, headers });
+  let response: Response;
+  try {
+    response = await fetch(target, { ...init, headers });
+  } catch (error) {
+    if (typeof window === 'undefined') {
+      throw error;
+    }
+
+    return { data: undefined, status: 0, headers: new Headers() } as T;
+  }
+
   const text = [204, 205, 304].includes(response.status) ? '' : await response.text();
   const data: unknown = text ? JSON.parse(text) : undefined;
   return { data, status: response.status, headers: response.headers } as T;
