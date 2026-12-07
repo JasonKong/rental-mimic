@@ -6,9 +6,11 @@
 #
 #   MEASURE_PASSWORD=<the seeded users' password> scripts/measure.sh [base-url] [runs]
 #
-# Each request is sent twice first, then <runs> times (default 20). The script prints the median
-# and the slowest time in milliseconds, as curl measures them from this machine. On a database just
-# built, run it twice: SQL Server updates its statistics during the first run, which is slower.
+# Every request is sent <runs> times (default 20) to warm up, then <runs> times again, timed. The
+# script prints the median and the slowest time in milliseconds, as curl measures them from this
+# machine. Without the warm-up the first run is slower: on an API just started, .NET is still
+# optimising the code it runs (the availability calendar took 2.7 times as long), and on a database
+# just built, SQL Server creates statistics during the first queries and compiles some plans again.
 set -euo pipefail
 
 base="${1:-http://localhost:5180}"
@@ -32,28 +34,42 @@ product="$(get "/api/availability/search?branchId=$branch&from=$from&to=$to&page
 order="$(get "/api/orders?branchId=$branch&status=OnRent&pageSize=1" | jq '.items[0].id')"
 customer="$(get "/api/orders/$order" | jq --raw-output '.customerName' | cut -d' ' -f1)"
 
+time_it() {
+  curl --silent --fail --cookie "$jar" --output /dev/null --write-out '%{time_total}' "$base$1"
+}
+
 measure() {
   local name="$1" path="$2" times=()
-  get "$path" > /dev/null
-  get "$path" > /dev/null
   for _ in $(seq 1 "$runs"); do
-    times+=("$(curl --silent --fail --cookie "$jar" --output /dev/null --write-out '%{time_total}' "$base$path")")
+    times+=("$(time_it "$path")")
   done
   printf '%s\n' "${times[@]}" | sort -n | awk -v name="$name" '
     { t[NR] = $1 * 1000 }
     END { printf "%-34s median %6.1f ms   slowest %6.1f ms\n", name, t[int((NR + 1) / 2)], t[NR] }'
 }
 
-echo "Branch $branch (AKL01), product $product, order $order, $runs runs each"
-measure "Availability search"             "/api/availability/search?branchId=$branch&from=$from&to=$to"
-measure "Availability search, 'loader'"   "/api/availability/search?branchId=$branch&q=loader&from=$from&to=$to"
-measure "Availability count"              "/api/availability?branchId=$branch&productId=$product&from=$from&to=$to"
-measure "Availability calendar"           "/api/availability/calendar?branchId=$branch&productId=$product&month=${today:0:7}"
-measure "Availability timeline, 14 days"  "/api/availability/timeline?branchId=$branch&productId=$product&from=${today}T00:00&to=$(day 14)T00:00"
-measure "Orders, all branches"            "/api/orders"
-measure "Orders, branch"                  "/api/orders?branchId=$branch"
-measure "Orders, branch, reserved"        "/api/orders?branchId=$branch&status=Reserved"
-measure "Orders, branch, page 50"         "/api/orders?branchId=$branch&page=50"
-measure "Orders, search by customer"      "/api/orders?q=$customer"
-measure "Order"                           "/api/orders/$order"
-measure "Branch board, today"             "/api/branches/$branch/board?date=$today"
+# Each request as "name|path".
+requests=(
+  "Availability search|/api/availability/search?branchId=$branch&from=$from&to=$to"
+  "Availability search, 'loader'|/api/availability/search?branchId=$branch&q=loader&from=$from&to=$to"
+  "Availability count|/api/availability?branchId=$branch&productId=$product&from=$from&to=$to"
+  "Availability calendar|/api/availability/calendar?branchId=$branch&productId=$product&month=${today:0:7}"
+  "Availability timeline, 14 days|/api/availability/timeline?branchId=$branch&productId=$product&from=${today}T00:00&to=$(day 14)T00:00"
+  "Orders, all branches|/api/orders"
+  "Orders, branch|/api/orders?branchId=$branch"
+  "Orders, branch, reserved|/api/orders?branchId=$branch&status=Reserved"
+  "Orders, branch, page 50|/api/orders?branchId=$branch&page=50"
+  "Orders, search by customer|/api/orders?q=$customer"
+  "Order|/api/orders/$order"
+  "Branch board, today|/api/branches/$branch/board?date=$today"
+)
+
+echo "Branch $branch (AKL01), product $product, order $order, $runs runs each after as many to warm up"
+for request in "${requests[@]}"; do
+  for _ in $(seq 1 "$runs"); do
+    time_it "${request#*|}" > /dev/null
+  done
+done
+for request in "${requests[@]}"; do
+  measure "${request%%|*}" "${request#*|}"
+done
