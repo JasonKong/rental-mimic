@@ -14,6 +14,7 @@ using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
+using RentalMimic.Api.Modules.Shop;
 using RentalMimic.Api.Modules.Transfers;
 using RentalMimic.Api.Seed;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -40,7 +41,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             new SeedResult(
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 14,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
-                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
+                MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, CustomerLogins: 1, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
                 Orders: 7 * OrderSeedData.Orders.Count, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60),
             result);
         var counts = await CountsAsync();
@@ -464,6 +465,25 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task Seeds_a_confirmed_storefront_login_for_the_discounted_account_customer_once()
+    {
+        await SeedAsync();
+        var again = await SeedAsync();
+        var seed = PricingSeedData.OnlineCustomer;
+        using var shop = Api.CreateShopClient();
+
+        var me = await (await shop.SendJsonAsync(
+            HttpMethod.Post, "/api/shop/auth/login", new { email = seed.Email, password = TestUsers.Password }))
+            .ReadOkJsonAsync<ShopMeResponse>();
+
+        Assert.Equal(0, again.CustomerLogins);
+        var customer = await Api.QueryAsync(db => db.Set<Customer>().SingleAsync(c => c.Name == seed.Name, Ct));
+        Assert.Equal((seed.Email, true, seed.Name, (int?)customer.Id), (me.Email, me.EmailConfirmed, me.Name, me.CustomerId));
+        Assert.True(customer.DiscountPercent > 0);
+        Assert.Single(await Api.QueryAsync(db => db.Users.Where(u => u.Kind == UserKind.Customer).ToListAsync(Ct)));
+    }
+
+    [Fact]
     public async Task The_audit_log_starts_with_the_seeded_users()
     {
         await SeedAsync();
@@ -577,7 +597,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             await db.Set<Branch>().CountAsync(Ct),
             await db.Set<BranchOpeningHours>().CountAsync(Ct),
             await db.Set<BranchClosure>().CountAsync(Ct),
-            await db.Users.CountAsync(Ct)));
+            await db.Users.CountAsync(u => u.Kind == UserKind.Staff, Ct)));
 
     /// <summary>Every row's identity and version, so any insert, update or delete shows.</summary>
     private Task<string> SnapshotAsync() =>

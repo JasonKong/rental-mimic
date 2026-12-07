@@ -1,9 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, type APIRequestContext } from '@playwright/test';
-import { expect, password, start } from './fixtures';
+import type { APIRequestContext } from '@playwright/test';
+import {
+  expect,
+  password,
+  start,
+  storefrontTest as test,
+  storefrontUrl as storefront,
+} from './fixtures';
 
-/** The storefront's image, which scripts/e2e.sh starts beside the app. */
-const storefront = process.env.E2E_STOREFRONT_URL ?? 'http://localhost:8280';
 const backOffice = process.env.E2E_BASE_URL ?? 'http://localhost:8180';
 
 interface PublicProductSummary {
@@ -12,24 +16,6 @@ interface PublicProductSummary {
   description: string;
   category: { slug: string; name: string };
 }
-
-/**
- * The storefront's pages, with the same check as the back office's: nothing may be blocked by the
- * content security policy. The browser keeps its own clock: the storefront shows nothing that
- * depends on the browser's day.
- */
-const test = base.extend({
-  page: async ({ page }, use) => {
-    const blocked: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error' && message.text().includes('Content Security Policy')) {
-        blocked.push(message.text());
-      }
-    });
-    await use(page);
-    expect(blocked, 'Nothing is blocked by the content security policy').toEqual([]);
-  },
-});
 
 test.use({ baseURL: storefront });
 

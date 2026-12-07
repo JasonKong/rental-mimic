@@ -74,7 +74,8 @@ In the app from [Try it](#try-it), on the day it first started: the seeded order
 7. Sign in as `hlz.staff@example.test`, at Hamilton. Auckland's orders are not in the list, and opening one by its address shows *Not found*.
 8. Sign in as `akl.lead@example.test`, who signs in with a code from an authenticator app: add the key from the table below to one, or compute the code from it.
 9. Sign in as `admin@example.test`: **Users** to change, disable or enable a user, and **Audit log** for who changed access and who signed in, including the sign-ins above.
-10. Open the Aspire dashboard on http://localhost:18888 to see those requests, each with the SQL it sent.
+10. On the storefront, http://localhost:8280, **Sign in** as `accounts@totara-earthworks.example`, the login of Totara Earthworks Ltd, an account customer with a discount; or open an account of your own, and confirm it from the email in Mailpit on http://localhost:8025. Back in the back office, the customer's page shows its online login, which an admin or a region manager can lock.
+11. Open the Aspire dashboard on http://localhost:18888 to see those requests, each with the SQL it sent.
 
 ## Run it for development
 
@@ -98,6 +99,7 @@ Sign in with any of the seeded users. In development they all share the password
 | Staff | `akl.staff@example.test`, also `hlz.`, `wlg.`, `pmr.`, `chc.`, `dud.` and `syd.staff@example.test` | Customers; holds, orders and the board at their home branch; read access to the rest |
 | Staff, with two-factor sign-in | `akl.lead@example.test` | As staff at Auckland. After the password, a code from an authenticator app with the key `SFW7 NTZF HB5I TCQF LDQY NONH DX5B TK5D`, made up and public like the password |
 | Staff who has left | `akl.former@example.test` | Nothing: the user is disabled and cannot sign in |
+| Customer, on the storefront | `accounts@totara-earthworks.example` | Its own account on the storefront; nothing in the back office |
 
 Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`; `scripts/e2e.sh` for the Playwright tests against the app image (once: `pnpm exec playwright install chromium` in `frontend/`).
 

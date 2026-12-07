@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
@@ -28,7 +29,7 @@ internal sealed class TransferSeeder(
             .Select(b => new BranchInfo(b.Id, b.Code, b.TimeZoneId, b.RegionId))
             .ToListAsync(ct);
         var withTransfers = await db.Transfers().Select(t => t.FromBranchId).Distinct().ToListAsync(ct);
-        var users = await db.Users.Select(u => new { u.Id, u.HomeBranchId, u.RegionId }).OrderBy(u => u.Id).ToListAsync(ct);
+        var users = await db.Users.Where(u => u.Kind == UserKind.Staff).Select(u => new { u.Id, u.HomeBranchId, u.RegionId }).OrderBy(u => u.Id).ToListAsync(ct);
         int StaffOf(BranchInfo branch) => users.FirstOrDefault(u => u.HomeBranchId == branch.Id)?.Id ?? adminId;
         int ManagerOf(int regionId) => users.FirstOrDefault(u => u.RegionId == regionId && u.HomeBranchId == null)?.Id ?? adminId;
 

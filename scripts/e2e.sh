@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Playwright tests against the app image and the storefront's: builds them, starts them
-# on a new RentalMimicE2E database with the clock in compose.e2e.yaml, runs the tests, and stops
-# them again.
+# on a new RentalMimicE2E database with the clock in compose.e2e.yaml, and with Mailpit, which the
+# app sends its emails to and the tests read them from, runs the tests, and stops them again.
 # Needs Docker, Node 24 with pnpm, and Playwright's Chromium (pnpm exec playwright install chromium).
 # Arguments go to Playwright, such as --headed or a test file.
 set -euo pipefail
@@ -46,4 +46,5 @@ curl --silent --fail --output /dev/null "http://localhost:$storefront_port/priva
 E2E_PASSWORD="$("${compose[@]}" config --format json | jq --raw-output '.services.app.environment.Seed__Password')" \
 E2E_BASE_URL="http://localhost:$port" \
 E2E_STOREFRONT_URL="http://localhost:$storefront_port" \
+E2E_MAILPIT_URL="http://localhost:8025" \
   pnpm --dir frontend exec playwright test "$@"

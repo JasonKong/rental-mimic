@@ -71,6 +71,13 @@ public static class PricingSeedData
     /// </summary>
     public static readonly IReadOnlyList<CustomerListSeed> CustomerLists = GenerateCustomerLists();
 
+    /// <summary>
+    /// The first active account customer with a discount, which has its own price list and, from
+    /// M12, a confirmed login on the storefront.
+    /// </summary>
+    public static CustomerSeed OnlineCustomer =>
+        Customers.First(c => c.Type == CustomerType.Account && c.IsActive && c.DiscountPercent > 0);
+
     public static IReadOnlyList<CustomerSeed> GenerateCustomers()
     {
         var random = new Randomizer(CatalogueSeedData.RandomSeed + 2);
@@ -133,7 +140,7 @@ public static class PricingSeedData
         var accounts = Customers.Where(c => c.Type == CustomerType.Account && c.IsActive).ToList();
         return
         [
-            List(accounts.First(c => c.DiscountPercent > 0), [.. Skus("Excavators"), .. Skus("Loaders").Take(4)], -10),
+            List(OnlineCustomer, [.. Skus("Excavators"), .. Skus("Loaders").Take(4)], -10),
             List(accounts.First(c => c.DiscountPercent == 0), Skus("Boom lifts"), -15),
         ];
 

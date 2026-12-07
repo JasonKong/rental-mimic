@@ -26,6 +26,7 @@ public sealed record SeedResult(
     int StatusChanges,
     int MaintenanceBlocks,
     int Customers,
+    int CustomerLogins,
     int PriceLists,
     int PriceRates,
     int Orders,
@@ -34,7 +35,7 @@ public sealed record SeedResult(
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks + Customers + PriceLists + PriceRates + Orders + Transfers + Images == 0;
+        + MaintenanceBlocks + Customers + CustomerLogins + PriceLists + PriceRates + Orders + Transfers + Images == 0;
 }
 
 /// <summary>
@@ -107,6 +108,7 @@ public sealed class DevSeeder(
         var pictures = await AddMissingPicturesAsync(ct);
         var maintenance = await AddMissingMaintenanceAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
+        var customerLogins = await AddMissingCustomerLoginAsync(password, ct);
         var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
         var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
@@ -126,6 +128,7 @@ public sealed class DevSeeder(
             catalogue.StatusChanges,
             maintenance,
             customers,
+            customerLogins,
             priceLists + customerLists,
             priceRates + customerRates,
             orders,
@@ -185,6 +188,36 @@ public sealed class DevSeeder(
         db.AddRange(added);
         await db.SaveChangesAsync(ct);
         return added.Count;
+    }
+
+    /// <summary>
+    /// A confirmed storefront login (M12) for <see cref="PricingSeedData.OnlineCustomer"/>, with the
+    /// customer's email and the seeded users' password, so the demo can sign in to the storefront.
+    /// Added only when the customer exists and neither it nor its email has a login yet.
+    /// </summary>
+    private async Task<int> AddMissingCustomerLoginAsync(string password, CancellationToken ct)
+    {
+        var seed = PricingSeedData.OnlineCustomer;
+        var email = seed.Email ?? throw new InvalidOperationException($"The seeded customer {seed.Name} has no email.");
+        var customerId = await db.Customers().Where(c => c.Name == seed.Name).Select(c => (int?)c.Id).SingleOrDefaultAsync(ct);
+        if (customerId is null
+            || await users.FindByEmailAsync(email) is not null
+            || await db.Users.AnyAsync(u => u.CustomerId == customerId, ct))
+        {
+            return 0;
+        }
+
+        var user = new AppUser
+        {
+            Kind = UserKind.Customer,
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            DisplayName = seed.Name,
+            CustomerId = customerId,
+        };
+        Check(await users.CreateAsync(user, password), email);
+        return 1;
     }
 
     /// <summary>
