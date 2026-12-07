@@ -411,10 +411,10 @@ export function CartPanel({ branches }: { branches: PublicBranchSummary[] }) {
         </h2>
         {cart.price ? (
           <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">
-            <dt>List price</dt>
-            <dd className="text-right">{formatMoney(cart.price.gross)}</dd>
             {Number(cart.price.discount.amount) > 0 ? (
               <>
+                <dt>List price</dt>
+                <dd className="text-right">{formatMoney(cart.price.gross)}</dd>
                 <dt>Your discount ({cart.price.discountPercent}%)</dt>
                 <dd className="text-right">−{formatMoney(cart.price.discount)}</dd>
               </>
