@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,9 @@ namespace RentalMimic.Api.Infrastructure.Security;
 public static class AuthSetup
 {
     public const string CookieName = "rm_auth";
+
+    /// <summary>The short-lived cookie between the password and the second step of a two-factor sign-in.</summary>
+    public const string TwoFactorCookieName = "rm_2fa";
 
     public static IServiceCollection AddAuth(this IServiceCollection services, IHostEnvironment environment)
     {
@@ -25,6 +29,7 @@ public static class AuthSetup
             .AddRoles<IdentityRole<int>>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddSignInManager<AppSignInManager>()
+            .AddTokenProvider<AuthenticatorTokenProvider<AppUser>>(TokenOptions.DefaultAuthenticatorProvider)
             .AddClaimsPrincipalFactory<AppUserClaimsFactory>();
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
@@ -33,16 +38,26 @@ public static class AuthSetup
         // again (M10): a disabled user or a new password ends sessions at once, and a new role,
         // branch or region applies at the next request.
         services.AddScoped<ISecurityStampValidator, AppSecurityStampValidator>();
+        // In Development the browser reaches the API through Vite's proxy over plain HTTP, and the
+        // demo container serves http://localhost; anywhere else the cookies are HTTPS only.
+        var securePolicy = environment.IsDevelopment() || environment.IsDemo()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
+        {
+            options.Cookie.Name = TwoFactorCookieName;
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.Cookie.SecurePolicy = securePolicy;
+            options.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+            options.SlidingExpiration = false;
+        });
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.Name = CookieName;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            // In Development the browser reaches the API through Vite's proxy over plain HTTP, and
-            // the demo container serves http://localhost; anywhere else the cookie is HTTPS only.
-            options.Cookie.SecurePolicy = environment.IsDevelopment() || environment.IsDemo()
-                ? CookieSecurePolicy.SameAsRequest
-                : CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = securePolicy;
             options.ExpireTimeSpan = TimeSpan.FromHours(10);
             options.SlidingExpiration = true;
             // An API answers 401/403; it never redirects to a sign-in page.

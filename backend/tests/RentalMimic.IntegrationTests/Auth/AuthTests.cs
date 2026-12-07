@@ -25,7 +25,10 @@ public sealed class AuthTests(ApiFactory api) : ApiTest(api)
         var response = await LoginAsync(client, StaffEmail, TestUsers.Password);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var me = await response.Content.ReadFromJsonAsync<MeResponse>(Json, Ct);
+        var login = await response.Content.ReadFromJsonAsync<LoginResponse>(Json, Ct);
+        Assert.NotNull(login);
+        Assert.False(login.TwoFactorRequired);
+        var me = login.User;
         Assert.NotNull(me);
         Assert.Equal((StaffEmail, UserRole.Staff, branch.Id, (int?)null), (me.Email, me.Role, me.HomeBranchId, me.RegionId));
 

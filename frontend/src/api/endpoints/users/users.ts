@@ -733,3 +733,81 @@ export const useSetUserPassword = <
 > => {
   return useMutation(getSetUserPasswordMutationOptions(options), queryClient);
 };
+export const getResetUserTwoFactorUrl = (id: number) => {
+  return `/api/users/${id}/two-factor`;
+};
+
+export const resetUserTwoFactor = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<UserResponse> => {
+  return apiFetch<UserResponse>(getResetUserTwoFactorUrl(id), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getResetUserTwoFactorMutationKey = () => ['resetUserTwoFactor'] as const;
+
+export const getResetUserTwoFactorMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof resetUserTwoFactor>>,
+    TError,
+    ResetUserTwoFactorMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof resetUserTwoFactor>>,
+  TError,
+  ResetUserTwoFactorMutationVariables,
+  TContext
+> => {
+  const mutationKey = getResetUserTwoFactorMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof resetUserTwoFactor>>,
+    ResetUserTwoFactorMutationVariables
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return resetUserTwoFactor(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ResetUserTwoFactorMutationResult = NonNullable<
+  Awaited<ReturnType<typeof resetUserTwoFactor>>
+>;
+
+export type ResetUserTwoFactorMutationError = ErrorType<ProblemDetails>;
+export type ResetUserTwoFactorMutationVariables = { id: number };
+
+export const useResetUserTwoFactor = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof resetUserTwoFactor>>,
+      TError,
+      ResetUserTwoFactorMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof resetUserTwoFactor>>,
+  TError,
+  ResetUserTwoFactorMutationVariables,
+  TContext
+> => {
+  return useMutation(getResetUserTwoFactorMutationOptions(options), queryClient);
+};

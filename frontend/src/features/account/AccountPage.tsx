@@ -3,6 +3,7 @@ import { useChangePassword } from '../../api/endpoints/auth/auth';
 import { roleLabels, useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
 import { passwordHint, passwordRules } from '../users/userRules';
+import { TwoFactorSettings } from './TwoFactorSettings';
 
 interface ChangePasswordValues {
   currentPassword: string;
@@ -10,7 +11,7 @@ interface ChangePasswordValues {
   confirmPassword: string;
 }
 
-/** The signed-in user's own account: who they are, and a new password. */
+/** The signed-in user's own account: who they are, a new password, and two-factor sign-in. */
 export function AccountPage() {
   const me = useSession();
   return (
@@ -27,6 +28,7 @@ export function AccountPage() {
         ]}
       />
       <ChangePassword />
+      <TwoFactorSettings />
     </Card>
   );
 }

@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { LoginRequest, MeResponse } from '../api/model';
+import type { LoginRequest, MeResponse, TwoFactorLoginRequest } from '../api/model';
 import { admin, aucklandStaff, auckland } from '../test/fixtures';
 import { renderApp } from '../test/renderApp';
 import { problem, server, signedInAs } from '../test/server';
@@ -17,12 +18,44 @@ function acceptSignIn(me: MeResponse, password = 'Right-password-1') {
       }
 
       signedIn = true;
+      return HttpResponse.json({ twoFactorRequired: false, user: me });
+    }),
+    http.get('/api/auth/me', () =>
+      signedIn ? HttpResponse.json(me) : problem(401, 'UNAUTHENTICATED', 'You are not signed in.'),
+    ),
+  );
+}
+
+/**
+ * Signing in as `me` needs the password and then the code 123456 or the recovery code
+ * 4X7KB-MQ2TR. Records the second steps it is sent.
+ */
+function acceptTwoFactorSignIn(me: MeResponse) {
+  let signedIn = false;
+  const steps: TwoFactorLoginRequest[] = [];
+  server.use(
+    http.post('/api/auth/login', () => HttpResponse.json({ twoFactorRequired: true, user: null })),
+    http.post('/api/auth/login/two-factor', async ({ request }) => {
+      const body = (await request.json()) as TwoFactorLoginRequest;
+      steps.push(body);
+      if (body.code !== '123456' && body.recoveryCode !== '4X7KB-MQ2TR') {
+        return problem(401, 'INVALID_CREDENTIALS', 'The code is not right.');
+      }
+
+      signedIn = true;
       return HttpResponse.json(me);
     }),
     http.get('/api/auth/me', () =>
       signedIn ? HttpResponse.json(me) : problem(401, 'UNAUTHENTICATED', 'You are not signed in.'),
     ),
   );
+  return steps;
+}
+
+async function enterPassword(user: UserEvent) {
+  await user.type(await screen.findByLabelText('Email'), admin.email);
+  await user.type(screen.getByLabelText('Password'), 'Right-password-1');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
 describe('sign-in', () => {
@@ -107,7 +140,7 @@ describe('sign-in', () => {
     server.use(
       http.post('/api/auth/login', () => {
         requests++;
-        return HttpResponse.json(admin);
+        return HttpResponse.json({ twoFactorRequired: false, user: admin });
       }),
     );
     const { user } = renderApp('/sign-in');
@@ -137,5 +170,61 @@ describe('sign-in', () => {
     await waitFor(() =>
       expect(message.closest('.ant-form-item')).toContainElement(screen.getByLabelText('Email')),
     );
+  });
+
+  it('asks for the code from the app after the password, then signs in', async () => {
+    const steps = acceptTwoFactorSignIn(admin);
+    const { router, user } = renderApp('/forbidden');
+
+    await enterPassword(user);
+    await user.type(await screen.findByLabelText('Code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Not allowed')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/forbidden');
+    expect(steps).toEqual([{ code: '123456' }]);
+  });
+
+  it('takes a recovery code instead of the code from the app', async () => {
+    const steps = acceptTwoFactorSignIn(admin);
+    const { user } = renderApp('/forbidden');
+
+    await enterPassword(user);
+    await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }));
+    await user.type(screen.getByLabelText('Recovery code'), '4X7KB-MQ2TR');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Not allowed')).toBeInTheDocument();
+    expect(steps).toEqual([{ recoveryCode: '4X7KB-MQ2TR' }]);
+  });
+
+  it('says so when the code is not right, and lets the user try again', async () => {
+    acceptTwoFactorSignIn(admin);
+    const { router, user } = renderApp('/sign-in');
+
+    await enterPassword(user);
+    await user.type(await screen.findByLabelText('Code'), '654321');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is not right.');
+    expect(screen.getByLabelText('Code')).toHaveValue('');
+    expect(router.state.location.pathname).toBe('/sign-in');
+  });
+
+  it('goes back to the password when the second step has expired', async () => {
+    acceptTwoFactorSignIn(admin);
+    server.use(
+      http.post('/api/auth/login/two-factor', () =>
+        problem(401, 'SIGN_IN_AGAIN', 'Sign in with your password again.'),
+      ),
+    );
+    const { user } = renderApp('/sign-in');
+
+    await enterPassword(user);
+    await user.type(await screen.findByLabelText('Code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in with your password again.');
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
   });
 });

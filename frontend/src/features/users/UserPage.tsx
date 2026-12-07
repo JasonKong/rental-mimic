@@ -22,6 +22,7 @@ import {
   useDisableUser,
   useEnableUser,
   useGetUser,
+  useResetUserTwoFactor,
   useSetUserPassword,
   useUpdateUser,
 } from '../../api/endpoints/users/users';
@@ -181,7 +182,10 @@ function EditUser({ user, self }: { user: UserResponse; self: boolean }) {
   );
 }
 
-/** Disabling, enabling and a new password: each ends or allows the user's sessions at once. */
+/**
+ * Disabling, enabling, a new password and turning off two-factor sign-in: each ends or allows
+ * the user's sessions at once.
+ */
 function UserAccess({ user, self }: { user: UserResponse; self: boolean }) {
   const me = useSession();
   const queryClient = useQueryClient();
@@ -196,6 +200,11 @@ function UserAccess({ user, self }: { user: UserResponse; self: boolean }) {
   });
   const enable = useEnableUser({
     mutation: { onSuccess: saved(`${user.displayName} can sign in again.`) },
+  });
+  const resetTwoFactor = useResetUserTwoFactor({
+    mutation: {
+      onSuccess: saved(`${user.displayName} now signs in with their password alone.`),
+    },
   });
 
   return (
@@ -220,6 +229,17 @@ function UserAccess({ user, self }: { user: UserResponse; self: boolean }) {
           </Button>
         )}
         <Button onClick={() => setSettingPassword(true)}>Set a password</Button>
+        {user.twoFactorEnabled && (
+          <Popconfirm
+            title="Turn off two-factor sign-in?"
+            description={`For a lost device: ${user.displayName} signs in with the password alone and their open sessions end. They can turn it on again.`}
+            okText="Turn off"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => resetTwoFactor.mutate({ id: user.id })}
+          >
+            <Button loading={resetTwoFactor.isPending}>Turn off two-factor sign-in</Button>
+          </Popconfirm>
+        )}
       </Space>
       {self && (
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>

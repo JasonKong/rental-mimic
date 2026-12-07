@@ -5,12 +5,18 @@ import { admin, aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
 
+/** Two-factor sign-in is off; its own tests are in TwoFactorSettings.test.tsx. */
+const twoFactorOff = http.get('/api/auth/two-factor', () =>
+  HttpResponse.json({ enabled: false, recoveryCodesLeft: 0 }),
+);
+
 describe('account page', () => {
   it('is linked from the header and changes the password', async () => {
     const sent: { body?: unknown } = {};
     server.use(
       // An admin's home page reads nothing, so the test needs no other handlers.
       signedInAs(admin),
+      twoFactorOff,
       http.put('/api/auth/password', async ({ request }) => {
         sent.body = await request.json();
         return new HttpResponse(null, { status: 204 });
@@ -38,6 +44,7 @@ describe('account page', () => {
   it('shows a wrong current password on its field', async () => {
     server.use(
       signedInAs(aucklandStaff),
+      twoFactorOff,
       http.put('/api/auth/password', () =>
         problem(400, 'VALIDATION_FAILED', 'One or more fields are invalid.', {
           currentPassword: ['This is not your current password.'],
@@ -58,6 +65,7 @@ describe('account page', () => {
     let sent = 0;
     server.use(
       signedInAs(aucklandStaff),
+      twoFactorOff,
       http.put('/api/auth/password', () => {
         sent++;
         return new HttpResponse(null, { status: 204 });

@@ -151,6 +151,12 @@ public static class UserEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        users.MapDelete("/{id:int}/two-factor", ResetTwoFactorAsync)
+            .WithName("ResetUserTwoFactor")
+            .WritesETag()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return api;
     }
 
@@ -424,6 +430,27 @@ public static class UserEndpoints
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
         Check(await users.UpdateSecurityStampAsync(user));
+        return await RespondAsync(db, user.Id, response, ct);
+    }
+
+    /// <summary>
+    /// Turns off two-factor sign-in for a user who has lost their device. They then sign in with
+    /// the password alone, and their open sessions end at their next request.
+    /// </summary>
+    private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> ResetTwoFactorAsync(
+        int id, AppDbContext db, UserManager<AppUser> users, HttpResponse response, CancellationToken ct)
+    {
+        var user = await FindAsync(users, id);
+        if (user is null)
+        {
+            return ApiProblem.NotFound("The user");
+        }
+
+        if (user.TwoFactorEnabled)
+        {
+            await TwoFactorEndpoints.TurnOffAsync(users, user);
+        }
+
         return await RespondAsync(db, user.Id, response, ct);
     }
 
