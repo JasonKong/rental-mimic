@@ -34,7 +34,7 @@ A simplified back office for an equipment rental company: branches, an equipment
 | M11 | Public catalogue: a Next.js storefront to browse the equipment and branches without signing in |
 | M12 | Customer accounts: online sign-up, email confirmation and password reset, a sign-in of their own that reaches nothing of the back office |
 | M13 | Online booking: a cart of holds, ordering online, staff handling online orders |
-| M14 | Payments and going live: a deposit in a payment provider's test mode, deployment (planned, optional) |
+| M14 | Payments and going live: a deposit in Stripe's test mode, a public demo site that deploys itself (planned, optional; the owner gives the Stripe keys and chooses the host) |
 
 ## Stack
 
