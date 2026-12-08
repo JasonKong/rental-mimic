@@ -1292,7 +1292,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_OrderEvents_Data", "[Data] IS NULL OR ISJSON([Data]) = 1");
 
-                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled')");
+                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled', 'DepositPaid', 'DepositRefunded')");
                         });
                 });
 
@@ -1503,6 +1503,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasIndex("OrderId")
                         .IsUnique();
 
+                    b.HasIndex("PaymentIntentId")
+                        .IsUnique()
+                        .HasFilter("[PaymentIntentId] IS NOT NULL");
+
                     b.HasIndex("SessionId")
                         .IsUnique()
                         .HasFilter("[SessionId] IS NOT NULL");
@@ -1519,6 +1523,27 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_Payments_Status", "[Status] IN ('Pending', 'Paid', 'Expired', 'Refunding', 'Refunded', 'RefundFailed')");
                         });
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Payments.PaymentWebhookEvent", b =>
+                {
+                    b.Property<string>("EventId")
+                        .HasMaxLength(255)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("PaymentWebhookEvents", (string)null);
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Pricing.PriceList", b =>

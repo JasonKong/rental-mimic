@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
 using RentalMimic.Api.Infrastructure.Security;
@@ -19,8 +20,9 @@ public sealed record FakeCheckoutResponse(
 /// The fake provider's checkout (M14), for the storefront's test page: read a session and pay it.
 /// Only the customer login whose deposit it is can; while Stripe is the provider, every session
 /// is 404. The Shop module maps these under <c>/api/shop/fake-checkout</c>, behind its customers' sign-in.
+/// Paying hands the session's signed event to the webhook's code, as Stripe's webhook would.
 /// </summary>
-public static class FakeCheckoutEndpoints
+public static partial class FakeCheckoutEndpoints
 {
     public static RouteGroupBuilder MapFakeCheckout(this RouteGroupBuilder group)
     {
@@ -43,7 +45,16 @@ public static class FakeCheckoutEndpoints
 
     /// <summary>Pays the session, as the customer would on the provider's page; 409 once it is paid or expired.</summary>
     private static async Task<Results<Ok<FakeCheckoutResponse>, ProblemHttpResult>> PayAsync(
-        string session, HttpContext http, IPaymentGateway gateway, AppDbContext db, ICurrentUser user, CancellationToken ct)
+        string session,
+        HttpContext http,
+        IPaymentGateway gateway,
+        AppDbContext db,
+        ICurrentUser user,
+        IPaymentWebhooks webhooks,
+        IOptions<PaymentOptions> options,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (await FindAsync(session, gateway, db, user, ct) is not { } found)
@@ -59,8 +70,23 @@ public static class FakeCheckoutEndpoints
                 found.Session.State == CheckoutState.Complete ? "It is paid already." : "Its time has passed.");
         }
 
+        // The provider has the money now; its event records it. If that fails, the deposit job
+        // finds the session paid when it reads it at the deposit's time (M14-4).
+        var body = ((FakeGateway)gateway).CompletedEvent(paid);
+        try
+        {
+            await webhooks.HandleAsync(body, StripeSignature.Header(body, options.Value.Fake.WebhookSecret, time.GetUtcNow()), ct);
+        }
+        catch (DbUpdateException exception)
+        {
+            LogNotDelivered(loggers.CreateLogger(typeof(FakeCheckoutEndpoints)), exception, paid.Session.Id);
+        }
+
         return TypedResults.Ok(ToResponse(paid));
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The fake provider's event for session {SessionId} was not recorded.")]
+    private static partial void LogNotDelivered(ILogger logger, Exception exception, string sessionId);
 
     /// <summary>The fake session, if the fake is the provider and the session pays the signed-in login's deposit.</summary>
     private static async Task<FakeSession?> FindAsync(string session, IPaymentGateway gateway, AppDbContext db, ICurrentUser user, CancellationToken ct)

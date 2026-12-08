@@ -12001,6 +12001,16 @@
               "null",
               "string"
             ]
+          },
+          "deposit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ]
           }
         }
       },
@@ -12072,7 +12082,9 @@
           "CheckedOut",
           "CheckedIn",
           "Closed",
-          "Cancelled"
+          "Cancelled",
+          "DepositPaid",
+          "DepositRefunded"
         ]
       },
       "OrderLinePart": {

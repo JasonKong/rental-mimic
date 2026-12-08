@@ -18,4 +18,5 @@ export interface OrderEventData {
   damaged?: string[] | null;
   /** @nullable */
   reason?: string | null;
+  deposit?: null | Money;
 }

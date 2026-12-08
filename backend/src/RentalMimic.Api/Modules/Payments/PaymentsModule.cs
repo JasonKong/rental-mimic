@@ -5,7 +5,7 @@ namespace RentalMimic.Api.Modules.Payments;
 /// <summary>
 /// Online orders' deposits (M14): the payment provider behind <see cref="IPaymentGateway"/>,
 /// chosen by <c>Payments:Provider</c> and checked at start, and the deposits the Shop module asks
-/// for. It calls the Orders module and nothing calls it but the Shop module.
+/// for, and the provider's webhook. It calls the Orders module and nothing calls it but the Shop module.
 /// </summary>
 public static class PaymentsModule
 {
@@ -20,6 +20,18 @@ public static class PaymentsModule
                 ? provider.GetRequiredService<StripeGateway>()
                 : provider.GetRequiredService<FakeGateway>());
         services.AddScoped<IDeposits, Deposits>();
+        services.AddScoped<IPaymentWebhooks, PaymentWebhooks>();
         return services;
+    }
+
+    /// <summary>
+    /// The provider's webhook, <c>POST /api/hooks/stripe</c>: anonymous, since the provider signs
+    /// its events instead, and outside the public rate limit. It is not in the OpenAPI document:
+    /// no client of this app calls it.
+    /// </summary>
+    public static RouteGroupBuilder MapPaymentsModule(this RouteGroupBuilder api)
+    {
+        api.MapGroup("/hooks").AllowAnonymous().ExcludeFromDescription().MapPaymentWebhooks();
+        return api;
     }
 }

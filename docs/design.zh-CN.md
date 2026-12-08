@@ -1319,10 +1319,12 @@ sequenceDiagram
 
 **Webhook**
 
-- `POST /api/hooks/stripe` 不需要登录，不在 `/api/shop` 之下，也不受公共限流。它读取原始请求体并检查 `Stripe-Signature` 头，按应用的时钟允许五分钟误差；签名错误或缺失返回 400。
+- `POST /api/hooks/stripe` 不需要登录，不在 `/api/shop` 之下，也不受公共限流；它不在 OpenAPI 文档里，因为应用的客户端都不调用它。它读取原始请求体（最多 256 KB），用当前所选网关的签名密钥检查 `Stripe-Signature` 头，按应用的时钟前后各允许五分钟误差；签名错误或缺失，或者签名正确但内容不是事件，都返回 400 `BAD_REQUEST`。
 - ID 已经在 `PaymentWebhookEvents` 里的事件返回 200，什么都不改，所以重复投递只处理一次。事件的行和它带来的改动写在同一个事务里。
 - `payment_status = paid` 的 `checkout.session.completed` 把押金记为已付，并写入 `DepositPaid`。它的金额和货币必须和付款记录一致，否则记录日志、不做处理。已取消订单收到的付款也照样记录，随后由任务退款。
-- `charge.refunded` 只做记录。其他类型的事件记录后忽略。
+- 全额退款的 `charge.refunded` 把已付的押金记为已退，并写入 `DepositRefunded`，不管是任务退的，还是有人在 Stripe 的控制台里退的；部分退款什么都不改。其他类型的事件、应用不认识的会话和扣款，以及 live 模式的事件，都记录后忽略。
+- `DepositPaid` 和 `DepositRefunded` 不改变订单的状态。它们的数据包括押金和起因，后台的订单历史把它们显示为“Deposit paid”和“Deposit refunded”。
+- 测试付款页面付款时，假网关交出它的事件。如果记录失败，任务到押金的期限读取会话时会发现它已付。
 
 **API**
 
@@ -1373,7 +1375,7 @@ sequenceDiagram
 - 端到端，用假网关：预订，在假页面上付押金，在前台和后台看到它已付；在线取消，看到押金已退。30 分钟自动取消用集成测试的时钟来测，因为端到端测试拨不动应用的时钟。
 - 有了项目负责人的测试密钥后，一个本地脚本（`scripts/stripe-demo.sh`）用 Stripe 公布的测试卡，在 Stripe 测试模式下跑同样的预订，由 Stripe CLI 转发 webhook。CI 不运行它。
 
-**种子数据**：种子里的在线订单（M13）有它的押金，通过假网关付清。
+**种子数据**：种子里的在线订单（M13）有它的押金，下单四分钟后通过假网关付清。
 
 **退出标准**：付款、webhook、未付订单的取消和退款都有测试，CI 不需要 Stripe 密钥；项目负责人选定托管平台后，`main` 变绿就自动上线，可以回滚，站点出错时发出告警；云上费用在项目负责人同意的范围内。
 

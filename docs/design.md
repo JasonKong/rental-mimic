@@ -1319,10 +1319,12 @@ sequenceDiagram
 
 **The webhook**
 
-- `POST /api/hooks/stripe` is anonymous, outside `/api/shop` and the public rate limit. It reads the raw body and checks the `Stripe-Signature` header, with five minutes of tolerance on the app's clock; a bad or missing signature is 400.
+- `POST /api/hooks/stripe` is anonymous, outside `/api/shop` and the public rate limit, and not in the OpenAPI document, since no client of the app calls it. It reads the raw body, up to 256 KB, and checks the `Stripe-Signature` header against the chosen provider's signing secret, with five minutes of tolerance either way on the app's clock; a bad or missing signature, or a signed body that is not an event, is 400 `BAD_REQUEST`.
 - An event whose ID is already in `PaymentWebhookEvents` answers 200 and changes nothing, so a repeated delivery is handled once. The event's row is written in the same transaction as its change.
 - `checkout.session.completed` with `payment_status = paid` records the deposit as paid and writes `DepositPaid`. Its amount and currency must match the payment's, or the event is logged and left alone. A payment for an order already cancelled is recorded too, and then refunded by the job.
-- `charge.refunded` is recorded. Other event types are recorded and ignored.
+- `charge.refunded` for a charge refunded in full records its paid deposit as refunded and writes `DepositRefunded`, whether the job or someone in Stripe's dashboard refunded it; a part refund changes nothing. Other event types, sessions and charges the app does not know, and events from live mode are recorded and ignored.
+- `DepositPaid` and `DepositRefunded` keep the order's status. Their data has the deposit and what caused it, and the back office's history shows them as "Deposit paid" and "Deposit refunded".
+- The fake hands over its event when the test page pays. If recording it fails, the job finds the session paid when it reads it at the deposit's time.
 
 **API**
 
@@ -1373,7 +1375,7 @@ Once the owner has chosen and agreed to the cost:
 - End to end, with the fake gateway: book, pay the deposit on the fake page, see it paid on the storefront and in the back office; cancel online and see the deposit refunded. The 30-minute cancel is tested with the integration tests' clock, since the end-to-end tests cannot move the app's clock.
 - With the owner's test keys, a local script (`scripts/stripe-demo.sh`) runs the same booking against Stripe's test mode with Stripe's published test card, with the Stripe CLI passing the webhooks on. CI does not run it.
 
-**Seed**: the seeded online order (M13) has its deposit, paid through the fake.
+**Seed**: the seeded online order (M13) has its deposit, paid through the fake four minutes after it was placed.
 
 **Exit criteria**: paying, the webhook, the cancel of an unpaid order and the refund all have tests, and CI needs no Stripe key; once the owner has chosen a host, `main` goes live by itself when green, can roll back, and raises an alert when the site fails; the cloud costs stay inside what the owner agreed to.
 

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Email;
 
@@ -9,7 +10,8 @@ namespace RentalMimic.Api.Modules.Payments;
 /// The payment provider for development, CI, the end-to-end tests and a demo without Stripe's
 /// keys (M14). Its checkout page is the storefront's <c>/fake-checkout/{session}</c>, which says it
 /// is a test page; no money moves. It keeps its sessions in memory, so after the API restarts an
-/// unpaid session is gone and its deposit is paid from a new one.
+/// unpaid session is gone and its deposit is paid from a new one. A paid session's event is
+/// written as Stripe writes it, for the webhook's own code to handle (see <see cref="CompletedEvent"/>).
 /// </summary>
 public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email) : IPaymentGateway
 {
@@ -129,6 +131,33 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
 
         return null;
     }
+
+    /// <summary>
+    /// The <c>checkout.session.completed</c> event of a paid session, as Stripe would send it, with
+    /// only the fields the webhook reads.
+    /// </summary>
+    public byte[] CompletedEvent(FakeSession paid) => JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        id = $"evt_fake_{Random(24)}",
+        @object = "event",
+        type = PaymentWebhooks.SessionCompleted,
+        created = time.GetUtcNow().ToUnixTimeSeconds(),
+        livemode = false,
+        data = new
+        {
+            @object = new
+            {
+                id = paid.Session.Id,
+                @object = "checkout.session",
+                status = "complete",
+                payment_status = paid.Session.Paid ? "paid" : "unpaid",
+                amount_total = MinorUnits.From(paid.Session.Amount),
+                currency = paid.Session.Currency.ToString().ToLowerInvariant(),
+                client_reference_id = paid.Session.Reference,
+                payment_intent = paid.Session.PaymentIntentId,
+            },
+        },
+    });
 
     private static string Random(int length) => RandomNumberGenerator.GetHexString(length, lowercase: true);
 }

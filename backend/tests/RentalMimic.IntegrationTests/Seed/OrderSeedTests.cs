@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 using RentalMimic.Api.Modules.Shop;
 using RentalMimic.Api.Seed;
@@ -138,7 +139,7 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task The_seeded_storefront_login_has_one_reserved_online_order_it_can_still_cancel()
+    public async Task The_seeded_storefront_login_has_one_reserved_online_order_with_its_deposit_paid_that_it_can_still_cancel()
     {
         await SeedAsync();
         var again = await SeedAsync();
@@ -163,8 +164,17 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         Assert.True(order.DiscountPercent > 0);
         var loginId = await Api.QueryAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync(Ct));
         Assert.Equal(
-            [(OrderEventType.Created, loginId), (OrderEventType.Confirmed, loginId)],
+            [(OrderEventType.Created, loginId), (OrderEventType.Confirmed, loginId), (OrderEventType.DepositPaid, loginId)],
             stored.Events.OrderBy(e => e.Id).Select(e => (e.Type, e.By)));
+
+        // Its deposit (M14) was paid through the fake provider four minutes after it was placed.
+        var deposit = Assert.IsType<DepositResponse>(order.Deposit);
+        var payment = await Api.QueryAsync(db => db.Payments().SingleAsync(Ct));
+        Assert.Equal(
+            (PaymentStatus.Paid, PaymentProvider.Fake, (int?)loginId, Money.Of(DepositRule.For(stored.Total), Currency.NZD)),
+            (deposit.Status, payment.Provider, payment.CreatedBy, deposit.Amount));
+        Assert.Equal(payment.CreatedAt.AddMinutes(4), payment.PaidAt);
+        Assert.Null(deposit.CheckoutUrl);
     }
 
     [Fact]

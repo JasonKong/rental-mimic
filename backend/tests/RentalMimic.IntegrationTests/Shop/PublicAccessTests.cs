@@ -21,9 +21,12 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
 {
     private const string Token = "a-made-up-storefront-token";
 
-    /// <summary>The image also serves the back office's files without sign-in; the tests run without them.</summary>
+    /// <summary>
+    /// The image also serves the back office's files without sign-in; the tests run without them.
+    /// The payment provider's webhook (M14) takes no sign-in: its events are signed instead.
+    /// </summary>
     [Fact]
-    public void Only_the_public_api_health_the_sign_ins_and_the_storefronts_account_endpoints_answer_without_sign_in()
+    public void Only_the_public_api_health_the_sign_ins_the_storefronts_account_endpoints_and_the_payment_webhook_answer_without_sign_in()
     {
         var anonymous = Api.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -35,7 +38,7 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal(
             [
-                "/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health",
+                "/api/auth/login", "/api/auth/login/two-factor", "/api/auth/logout", "/api/health", "/api/hooks/stripe",
                 "/api/shop/auth/confirm", "/api/shop/auth/confirm/resend", "/api/shop/auth/forgot", "/api/shop/auth/login",
                 "/api/shop/auth/logout", "/api/shop/auth/register", "/api/shop/auth/reset",
             ],

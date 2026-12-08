@@ -17,6 +17,9 @@ public sealed class PaymentOptions
 
     public FakeSettings Fake { get; set; } = new();
 
+    /// <summary>What the chosen provider's events are signed with.</summary>
+    public string WebhookSecret() => Provider == PaymentProvider.Stripe ? Stripe.WebhookSecret : Fake.WebhookSecret;
+
     public sealed class StripeSettings
     {
         /// <summary>A test-mode secret or restricted key: <c>sk_test_…</c> or <c>rk_test_…</c>.</summary>

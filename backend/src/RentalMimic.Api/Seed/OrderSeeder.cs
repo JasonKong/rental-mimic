@@ -7,6 +7,7 @@ using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Seed;
@@ -81,8 +82,9 @@ internal sealed class OrderSeeder(
     /// one unit of the first product by SKU that has a unit free and a price, from an hour after
     /// opening on the first open day a week ahead to an hour before closing two open days later. The
     /// login placed it a few hours before the seed runs, and it was confirmed at once, as the shop
-    /// does, so it is reserved and can still be cancelled online. Added only when the login exists
-    /// and its customer has no online order yet.
+    /// does, so it is reserved and can still be cancelled online. Its deposit (M14) was paid through
+    /// the fake provider a few minutes later. Added only when the login exists and its customer has
+    /// no online order yet.
     /// </summary>
     public async Task<int> AddOnlineOrderAsync(CancellationToken ct)
     {
@@ -161,10 +163,47 @@ internal sealed class OrderSeeder(
             await db.Orders()
                 .Where(o => o.Id == order.Id)
                 .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, placedAt).SetProperty(o => o.CreatedBy, login.Id), ct);
+            await AddPaidDepositAsync(order, placedAt, login.Id, ct);
             return 1;
         }
 
         return 0;
+    }
+
+    /// <summary>The online order's deposit, paid through the fake provider four minutes after it was placed.</summary>
+    private async Task AddPaidDepositAsync(Order order, DateTimeOffset placedAt, int by, CancellationToken ct)
+    {
+        var amount = DepositRule.For(order.Total);
+        if (amount == 0)
+        {
+            return;
+        }
+
+        var paidAt = placedAt.AddMinutes(4);
+        var payment = new Payment
+        {
+            OrderId = order.Id,
+            Amount = amount,
+            Currency = order.Currency,
+            Status = PaymentStatus.Paid,
+            Provider = PaymentProvider.Fake,
+            SessionId = $"cs_fake_seed{order.Id:D6}",
+            PaymentIntentId = $"pi_fake_seed{order.Id:D6}",
+            PayBy = placedAt + DepositRule.PayWithin,
+            PaidAt = paidAt,
+        };
+        db.Payments().Add(payment);
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.DepositPaid,
+            order.Status,
+            order.Status,
+            paidAt,
+            by,
+            new(Reason: "The payment provider confirmed the payment.", Deposit: Money.Of(amount, order.Currency))));
+        await db.SaveChangesAsync(ct);
+        await db.Payments()
+            .Where(p => p.Id == payment.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.CreatedAt, placedAt).SetProperty(p => p.CreatedBy, by), ct);
     }
 
     /// <summary>
