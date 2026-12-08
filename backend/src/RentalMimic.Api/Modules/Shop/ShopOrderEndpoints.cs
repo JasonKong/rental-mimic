@@ -10,6 +10,7 @@ using RentalMimic.Api.Infrastructure.Validation;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Shop;
@@ -33,7 +34,8 @@ public sealed record ShopOrderLine(
 
 /// <summary>
 /// A customer's order as the storefront shows it. The times are instants at the branch's offset.
-/// The total is paid at the branch. <c>canCancel</c> says whether it can be cancelled online now,
+/// The total is paid at the branch, less the <c>deposit</c> an online order placed from M14 takes
+/// (null for any other). <c>canCancel</c> says whether it can be cancelled online now,
 /// <c>cancelUntil</c> until when (for a reserved online order), and <c>cancelReason</c> why not.
 /// </summary>
 public sealed record ShopOrderResponse(
@@ -53,11 +55,19 @@ public sealed record ShopOrderResponse(
     bool CanCancel,
     DateTimeOffset? CancelUntil,
     string? CancelReason,
+    DepositResponse? Deposit,
     string Version);
 
-/// <summary>One of a customer's orders in their list.</summary>
+/// <summary>One of a customer's orders in their list, with its deposit (M14), if it takes one.</summary>
 public sealed record ShopOrderSummary(
-    string Number, OrderStatus Status, ShopBranchRef Branch, DateTimeOffset PickupAt, DateTimeOffset ReturnAt, int Units, Money Total);
+    string Number,
+    OrderStatus Status,
+    ShopBranchRef Branch,
+    DateTimeOffset PickupAt,
+    DateTimeOffset ReturnAt,
+    int Units,
+    Money Total,
+    DepositResponse? Deposit);
 
 /// <summary>A customer's orders on the storefront (M13), under <c>/api/shop/orders</c>.</summary>
 public static class ShopOrderEndpoints
@@ -83,6 +93,11 @@ public static class ShopOrderEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired);
+        orders.MapPost("/{number}/deposit", PayDepositAsync)
+            .WithName("PayShopOrderDeposit")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         orders.MapPost("", PlaceAsync)
             .WithName("PlaceShopOrder")
             .WithValidation<PlaceShopOrderRequest>()
@@ -97,29 +112,35 @@ public static class ShopOrderEndpoints
     /// <summary>
     /// Places the cart as an order, with <c>If-Match</c> on the cart, in one transaction: prices it
     /// for the customer as staff would now, creates the order (<c>Online</c>) and reserves it at
-    /// once, converting the cart's live holds and allocating every line, queues the confirmation
-    /// email and deletes the cart. 409 <c>PRICE_CHANGED</c> with the new total when it differs from
-    /// <c>expectedTotal</c>, and 409 <c>NOT_AVAILABLE</c> naming the product, change nothing.
+    /// once, converting the cart's live holds and allocating every line, adds its deposit (M14),
+    /// queues the confirmation email and deletes the cart. 409 <c>PRICE_CHANGED</c> with the new
+    /// total when it differs from <c>expectedTotal</c>, and 409 <c>NOT_AVAILABLE</c> naming the
+    /// product, change nothing. Once it is saved, the deposit's checkout session is made, and the
+    /// answer has its URL; if the provider cannot be reached, the order stands without one.
     /// </summary>
-    private static Task<Results<Created<ShopOrderResponse>, ProblemHttpResult, ValidationProblem>> PlaceAsync(
+    private static async Task<Results<Created<ShopOrderResponse>, ProblemHttpResult, ValidationProblem>> PlaceAsync(
         PlaceShopOrderRequest request,
         HttpContext http,
         ShopCarts carts,
         IOrderBooking booking,
+        IDeposits deposits,
         ShopEmails emails,
         AppDbContext db,
-        TimeProvider time) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync<Results<Created<ShopOrderResponse>, ProblemHttpResult, ValidationProblem>>(async () =>
+        TimeProvider time)
+    {
+        var ct = http.RequestAborted;
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
         {
-            var ct = http.RequestAborted;
-            http.Response.Headers.CacheControl = "no-store";
-            db.ChangeTracker.Clear();
-            var (booker, problem) = await carts.BookerAsync(http.User, ct);
-            if (booker is null)
-            {
-                return problem!;
-            }
+            return problem!;
+        }
 
+        Payment? deposit = null;
+        var placed = await db.Database.CreateExecutionStrategy().ExecuteAsync<Results<Created<ShopOrderResponse>, ProblemHttpResult, ValidationProblem>>(async () =>
+        {
+            db.ChangeTracker.Clear();
+            deposit = null;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var cart = await carts.FindAsync(booker.User.Id, ct);
             if (cart is null || cart.Lines.Count == 0)
@@ -167,6 +188,8 @@ public static class ShopOrderEndpoints
 
             db.Remove(cart);
             await db.SaveChangesAsync(ct);
+            deposit = deposits.Add(order, now);
+            await db.SaveChangesAsync(ct);
             var response = await ToResponseAsync(db, order, now, ct);
             emails.QueueOrderConfirmed(booker.User, response);
             await db.SaveChangesAsync(ct);
@@ -174,13 +197,49 @@ public static class ShopOrderEndpoints
             ETags.Write(http.Response, order.RowVersion);
             return TypedResults.Created($"/api/shop/orders/{order.Number}", response);
         });
+        if (placed.Result is not Created<ShopOrderResponse> { Value: { } order } || deposit is null)
+        {
+            return placed;
+        }
+
+        await deposits.OpenCheckoutAsync(deposit.Id, order.Number, booker.User.Email!, ct);
+        var stored = await db.Payments().AsNoTracking().SingleAsync(p => p.Id == deposit.Id, ct);
+        var timeZoneId = await db.Branches().Where(b => b.Slug == order.Branch.Slug).Select(b => b.TimeZoneId).SingleAsync(ct);
+        return TypedResults.Created(
+            $"/api/shop/orders/{order.Number}",
+            order with { Deposit = DepositViews.ToResponse(stored, Amounts.ParseOrNull(order.Total.Amount) ?? 0, timeZoneId, time.GetUtcNow()) });
+    }
+
+    /// <summary>
+    /// The order's deposit with where to pay it (M14): the session made when the order was placed,
+    /// or a new one if there was none or it expired. 409 once it can no longer be paid; 404 for an
+    /// order without a deposit; 503 <c>PAYMENT_UNAVAILABLE</c> when the provider cannot be reached.
+    /// </summary>
+    private static async Task<Results<Ok<DepositResponse>, ProblemHttpResult>> PayDepositAsync(
+        string number, HttpContext http, ShopCarts carts, IDeposits deposits, AppDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        var order = await db.Orders().AsNoTracking()
+            .Where(o => o.Number == number && o.CustomerId == booker.CustomerId && o.Status != OrderStatus.Quote)
+            .Join(db.Branches(), o => o.BranchId, b => b.Id, (o, b) => new { o.Id, o.Number, b.TimeZoneId })
+            .SingleOrDefaultAsync(ct);
+        return order is null
+            ? NotFound()
+            : await deposits.CheckoutAsync(order.Id, order.Number, booker.User.Email!, order.TimeZoneId, ct);
+    }
 
     /// <summary>
     /// The customer's orders, newest pickup first: those placed online and those staff made for
     /// them, but not quotes, which are the staff's drafts.
     /// </summary>
     private static async Task<Results<Ok<List<ShopOrderSummary>>, ProblemHttpResult>> ListAsync(
-        HttpContext http, ShopCarts carts, AppDbContext db, CancellationToken ct)
+        HttpContext http, ShopCarts carts, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
         var (booker, problem) = await carts.BookerAsync(http.User, ct);
@@ -194,6 +253,7 @@ public static class ShopOrderEndpoints
             .OrderByDescending(o => o.PickupAt).ThenByDescending(o => o.Id)
             .Join(db.Branches(), o => o.BranchId, b => b.Id, (o, b) => new
             {
+                o.Id,
                 o.Number,
                 o.Status,
                 Branch = new ShopBranchRef(b.Slug, b.Name),
@@ -205,6 +265,8 @@ public static class ShopOrderEndpoints
                 o.Currency,
             })
             .ToListAsync(ct);
+        var depositsOf = await DepositViews.ForOrdersAsync(db, [.. rows.Select(o => o.Id)], ct);
+        var now = time.GetUtcNow();
         return TypedResults.Ok(rows.Select(o => new ShopOrderSummary(
             o.Number,
             o.Status,
@@ -212,7 +274,8 @@ public static class ShopOrderEndpoints
             BranchTime.AtBranch(o.PickupAt, o.TimeZoneId),
             BranchTime.AtBranch(o.ReturnAt, o.TimeZoneId),
             o.Units,
-            Money.Of(o.Total, o.Currency))).ToList());
+            Money.Of(o.Total, o.Currency),
+            depositsOf.TryGetValue(o.Id, out var deposit) ? DepositViews.ToResponse(deposit, o.Total, o.TimeZoneId, now) : null)).ToList());
     }
 
     /// <summary>One of the customer's orders; another customer's, a quote or an unknown number is 404.</summary>
@@ -308,6 +371,7 @@ public static class ShopOrderEndpoints
             .ToDictionaryAsync(p => p.Id, ct);
         var currency = order.Currency;
         var cancel = OnlineCancelRule.Decide(order.Status, order.Source, order.PickupAt, now);
+        var deposit = await db.Payments().AsNoTracking().SingleOrDefaultAsync(p => p.OrderId == order.Id, ct);
         return new ShopOrderResponse(
             order.Number,
             order.Status,
@@ -333,6 +397,7 @@ public static class ShopOrderEndpoints
             cancel.Allowed,
             cancel.Until is { } until ? BranchTime.AtBranch(until, branch.TimeZoneId) : null,
             cancel.Reason,
+            deposit is null ? null : DepositViews.ToResponse(deposit, order.Total, branch.TimeZoneId, now),
             ETags.ToVersion(order.RowVersion));
     }
 

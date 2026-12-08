@@ -52,7 +52,7 @@ public sealed class ShopOrderTests(ApiFactory api) : OrderTestBase(api)
         Assert.Null((await GetCartAsync(client)).Version);
         var email = Assert.Single(await Api.EmailsAsync(), m => m.Purpose == ShopEmails.Purposes.OrderConfirmed);
         Assert.Equal((Buyer, $"Your Mimic Hire booking {order.Number}"), (email.To, email.Subject));
-        Assert.Contains($"Total to pay at the branch: {order.Total.Amount} NZD", email.TextBody, StringComparison.Ordinal);
+        Assert.Contains($"Total: {order.Total.Amount} NZD", email.TextBody, StringComparison.Ordinal);
         Assert.EndsWith($"/account/orders/{order.Number}", EmailTestData.LinkIn(email).AbsoluteUri, StringComparison.Ordinal);
     }
 

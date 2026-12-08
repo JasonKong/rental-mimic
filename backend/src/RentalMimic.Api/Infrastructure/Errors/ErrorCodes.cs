@@ -19,6 +19,7 @@ public static class ErrorCodes
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string VersionRequired = "VERSION_REQUIRED";
     public const string TooManyRequests = "TOO_MANY_REQUESTS";
+    public const string PaymentUnavailable = "PAYMENT_UNAVAILABLE";
     public const string InternalError = "INTERNAL_ERROR";
 
     /// <summary>The default code for a status, used when an endpoint did not set one.</summary>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using RentalMimic.Api.Infrastructure.Storage;
+using RentalMimic.Api.Modules.Payments;
 using Respawn;
 using Respawn.Graph;
 using Testcontainers.MsSql;
@@ -57,6 +58,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task ResetAsync()
     {
         _clock.Reset();
+        Services.GetRequiredService<FakeGateway>().Reset();
 
         await using var connection = new SqlConnection(ConnectionStringFor(AppDatabase));
         await connection.OpenAsync();

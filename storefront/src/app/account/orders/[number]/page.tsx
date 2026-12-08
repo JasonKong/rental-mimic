@@ -19,6 +19,6 @@ export default async function OrderPage({
   searchParams: Search;
 }) {
   const { number } = await params;
-  const { placed } = await searchParams;
-  return <OrderPanel number={number} placed={placed === '1'} />;
+  const { placed, paid } = await searchParams;
+  return <OrderPanel number={number} placed={placed === '1'} paid={paid === '1'} />;
 }

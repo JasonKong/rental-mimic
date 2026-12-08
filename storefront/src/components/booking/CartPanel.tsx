@@ -11,7 +11,13 @@ import {
   removeShopCartLine,
   updateShopCartLine,
 } from '@/api/endpoints';
-import type { CartLineResponse, CartResponse, Money, PublicBranchSummary } from '@/api/model';
+import type {
+  CartLineResponse,
+  CartResponse,
+  Money,
+  PublicBranchSummary,
+  ShopOrderResponse,
+} from '@/api/model';
 import { failureMessage, fieldErrorsOf, signInPath } from '@/lib/account';
 import {
   ifMatch,
@@ -21,6 +27,7 @@ import {
   problemProduct,
   problemTotal,
 } from '@/lib/booking';
+import { isPageUrl, leaveFor } from '@/lib/deposits';
 import {
   formatChargeable,
   formatLocal,
@@ -197,8 +204,15 @@ export function CartPanel({ branches }: { branches: PublicBranchSummary[] }) {
     }
 
     if (response.status === 201) {
-      const number = (response.data as { number: string }).number;
-      router.push(`/account/orders/${encodeURIComponent(number)}?placed=1`);
+      const order = response.data as ShopOrderResponse;
+      // The deposit is paid on the provider's page (M14); without one, the order's page offers it.
+      const checkout = order.deposit?.checkoutUrl;
+      if (isPageUrl(checkout)) {
+        leaveFor(checkout);
+        return;
+      }
+
+      router.push(`/account/orders/${encodeURIComponent(order.number)}?placed=1`);
       return;
     }
 

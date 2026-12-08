@@ -1,10 +1,16 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelShopOrder, getShopOrder, listShopOrders } from '@/api/endpoints';
-import type { ShopOrderResponse, ShopOrderSummary } from '@/api/model';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cancelShopOrder,
+  getShopOrder,
+  listShopOrders,
+  payShopOrderDeposit,
+} from '@/api/endpoints';
+import type { DepositResponse, ShopOrderResponse, ShopOrderSummary } from '@/api/model';
+import { leaveFor } from '@/lib/deposits';
 import { OrderList } from './OrderList';
-import { OrderPanel } from './OrderPanel';
+import { confirmEvery, OrderPanel } from './OrderPanel';
 
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/account' }));
@@ -12,6 +18,11 @@ vi.mock('@/api/endpoints', () => ({
   listShopOrders: vi.fn(),
   getShopOrder: vi.fn(),
   cancelShopOrder: vi.fn(),
+  payShopOrderDeposit: vi.fn(),
+}));
+vi.mock('@/lib/deposits', async (original) => ({
+  ...(await original<typeof import('@/lib/deposits')>()),
+  leaveFor: vi.fn(),
 }));
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' as const });
@@ -23,6 +34,7 @@ const summary = (number: string, pickupAt: string): ShopOrderSummary => ({
   returnAt: '2027-03-05T17:00:00+13:00',
   units: 2,
   total: nzd('543.38'),
+  deposit: null,
 });
 const order: ShopOrderResponse = {
   number: 'AKL01-000042',
@@ -59,6 +71,7 @@ const order: ShopOrderResponse = {
   canCancel: true,
   cancelUntil: '2027-03-03T08:00:00+13:00',
   cancelReason: null,
+  deposit: null,
   version: 'v1',
 };
 
@@ -224,5 +237,99 @@ describe('OrderPanel', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Order not found' })).toBeInTheDocument();
     expect(getShopOrder).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OrderPanel with a deposit (M14)', () => {
+  const deposit: DepositResponse = {
+    amount: nzd('72.45'),
+    status: 'Pending',
+    payBy: '2027-03-01T22:30:00+13:00',
+    paidAt: null,
+    refundedAt: null,
+    checkoutUrl: 'https://checkout.example/cs_test_1',
+    payAtBranch: nzd('289.80'),
+  };
+  const withDeposit = (changes: Partial<DepositResponse> = {}): ShopOrderResponse => ({
+    ...order,
+    deposit: { ...deposit, ...changes },
+  });
+
+  beforeEach(() => {
+    // The browser's clock at 10:00 pm in Auckland, before the deposit's time.
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2027-03-01T09:00:00Z') });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("shows the deposit and what is left for the branch, and pays it on the provider's page", async () => {
+    vi.mocked(getShopOrder).mockResolvedValue(answer(200, withDeposit()));
+    vi.mocked(payShopOrderDeposit).mockResolvedValue(answer(200, deposit));
+    render(<OrderPanel number="AKL01-000042" placed={false} />);
+
+    const section = within(await screen.findByRole('region', { name: 'Deposit' }));
+    expect(section.getByText('Status').nextElementSibling).toHaveTextContent('Waiting to be paid');
+    expect(
+      section.getByText(/pay the deposit by Monday, 1 March 2027, 10:30 pm/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Deposit, paid online').nextElementSibling).toHaveTextContent(
+      '−$72.45',
+    );
+    expect(screen.getByText('Left to pay at the branch').nextElementSibling).toHaveTextContent(
+      '$289.80',
+    );
+    expect(screen.queryByText('Total, paid at the branch')).not.toBeInTheDocument();
+
+    await userEvent.click(section.getByRole('button', { name: 'Pay the deposit' }));
+
+    expect(payShopOrderDeposit).toHaveBeenCalledWith('AKL01-000042');
+    expect(leaveFor).toHaveBeenCalledWith('https://checkout.example/cs_test_1');
+  });
+
+  it('says when the payment provider cannot be reached', async () => {
+    vi.mocked(getShopOrder).mockResolvedValue(answer(200, withDeposit({ checkoutUrl: null })));
+    vi.mocked(payShopOrderDeposit).mockResolvedValue(answer(503, { code: 'PAYMENT_UNAVAILABLE' }));
+    render(<OrderPanel number="AKL01-000042" placed />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay the deposit' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The payment provider cannot be reached. Nothing has changed',
+    );
+    expect(leaveFor).not.toHaveBeenCalled();
+  });
+
+  it('offers no payment once the time to pay has passed', async () => {
+    vi.mocked(getShopOrder).mockResolvedValue(
+      answer(200, withDeposit({ payBy: '2027-03-01T21:59:00+13:00', checkoutUrl: null })),
+    );
+    render(<OrderPanel number="AKL01-000042" placed={false} />);
+
+    await screen.findByRole('region', { name: 'Deposit' });
+    expect(screen.queryByRole('button', { name: 'Pay the deposit' })).not.toBeInTheDocument();
+  });
+
+  it("back from the provider's page, reads the order again until the payment is confirmed", async () => {
+    vi.mocked(getShopOrder)
+      .mockResolvedValueOnce(answer(200, withDeposit()))
+      .mockResolvedValue(
+        answer(200, withDeposit({ status: 'Paid', paidAt: '2027-03-01T22:05:00+13:00' })),
+      );
+    render(<OrderPanel number="AKL01-000042" placed={false} paid />);
+
+    expect(
+      await screen.findByText('We are confirming your payment with the payment provider…'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pay the deposit' })).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(confirmEvery);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Thank you: your deposit is paid, and the equipment is reserved for you.',
+    );
+    expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Paid');
+    expect(screen.getByText('Paid', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      'Monday, 1 March 2027, 10:05 pm',
+    );
+    expect(getShopOrder).toHaveBeenCalledTimes(2);
   });
 });

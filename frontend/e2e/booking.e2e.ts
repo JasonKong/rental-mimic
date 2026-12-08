@@ -132,22 +132,39 @@ test('a customer books on the storefront, reads the confirmation, and staff hand
   const total = (await pay.innerText()).match(/\$[\d,]+\.\d{2}/)?.[0] ?? '';
   await expectNoSeriousProblem(page, 'the cart');
 
-  // Place the order, from the keyboard: it is reserved at once.
+  // Place the order, from the keyboard: it is reserved at once, and its deposit (M14) is paid on
+  // the payment provider's page, here the fake provider's test page.
   await page.getByRole('button', { name: 'Place my order' }).press('Enter');
-  await expect(page).toHaveURL(/\/account\/orders\/AKL01-\d{6}\?placed=1$/);
-  const number = /AKL01-\d{6}/.exec(page.url())?.[0] ?? '';
+  await expect(page).toHaveURL(/\/fake-checkout\/cs_fake_[0-9a-f]+$/);
+  await expect(page.getByText(/^Test payment page\./)).toBeVisible();
+  const forBooking = page.getByText(/^Deposit for Mimic Hire booking AKL01-\d{6}$/);
+  const number = /AKL01-\d{6}/.exec(await forBooking.innerText())?.[0] ?? '';
+  const depositShown = page
+    .getByText('Amount', { exact: true })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(depositShown).toHaveText(/^\$[\d,]+\.\d{2}$/);
+  const deposit = await depositShown.innerText();
+  await expectNoSeriousProblem(page, 'the test payment page');
+  await page.getByRole('button', { name: `Pay ${deposit}` }).press('Enter');
+
+  // Back on the order, which says what is left to pay at the branch.
+  await expect(page).toHaveURL(new RegExp(`/account/orders/${number}\\?paid=1$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Order ${number}`);
-  await expect(page.getByRole('status')).toContainText('Your order is placed');
+  await expect(page.getByText(/confirming your payment|still being confirmed/)).toBeVisible();
   await expect(
-    page.getByText('Total, paid at the branch').locator('xpath=following-sibling::dd[1]'),
+    page.getByText('Total', { exact: true }).locator('xpath=following-sibling::dd[1]'),
   ).toHaveText(total);
+  await expect(
+    page.getByText('Deposit, paid online').locator('xpath=following-sibling::dd[1]'),
+  ).toHaveText(`−${deposit}`);
   await expectNoSeriousProblem(page, 'the order just placed');
 
-  // The confirmation email says what, where, when and how much.
+  // The confirmation email says what, where, when and how much, and the deposit to pay first.
   const email = await emailText(request, customer.email, `Your Mimic Hire booking ${number}`);
   expect(email).toContain(`Booking ${number} is reserved for you`);
+  expect(email).toContain(`pay the deposit of ${amountOf(deposit)} NZD by`);
   expect(email).toContain('Branch: Auckland');
-  expect(email).toContain(`Total to pay at the branch: ${amountOf(total)} NZD`);
+  expect(email).toContain(`Total: ${amountOf(total)} NZD`);
   expect(email).toContain(`/account/orders/${number}`);
 
   // Auckland's staff find it among the online orders and hand the unit over.

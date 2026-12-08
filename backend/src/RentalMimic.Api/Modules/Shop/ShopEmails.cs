@@ -89,12 +89,18 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph("To hire as a customer, register with another address. If it was not you, you can ignore this email: nothing has changed.")
             .Build());
 
-    /// <summary>To a customer who placed an order on the storefront (M13): what, where and when, and the total to pay at the branch.</summary>
+    /// <summary>
+    /// To a customer who placed an order on the storefront (M13): what, where and when, and the
+    /// total to pay at the branch; from M14, the deposit to pay first and by when.
+    /// </summary>
     public void QueueOrderConfirmed(AppUser user, ShopOrderResponse order)
     {
+        var deposit = order.Deposit;
         var email = new EmailBuilder($"Your Mimic Hire booking {order.Number}")
             .Paragraph(Greeting(user.DisplayName))
-            .Paragraph($"Thanks for booking with Mimic Hire. Booking {order.Number} is reserved for you, and you pay at the branch when you pick it up.")
+            .Paragraph(deposit is null
+                ? $"Thanks for booking with Mimic Hire. Booking {order.Number} is reserved for you, and you pay at the branch when you pick it up."
+                : $"Thanks for booking with Mimic Hire. Booking {order.Number} is reserved for you. To keep it, pay the deposit of {deposit.Amount.Amount} {deposit.Amount.Currency} by {When(deposit.PayBy)}; if it is not paid by then, the booking is cancelled. You pay the rest at the branch when you pick it up.")
             .Paragraph($"Branch: {order.Branch.Name}, {order.Branch.AddressLine}, {order.Branch.City} {order.Branch.Postcode}. Phone {order.Branch.Phone}.")
             .Paragraph($"Pickup: {When(order.PickupAt)}. Return: {When(order.ReturnAt)}. Times are the branch's.");
         foreach (var line in order.Lines)
@@ -105,9 +111,13 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         outbox.Queue(
             user.Email!,
             Purposes.OrderConfirmed,
-            email
-                .Paragraph($"Total to pay at the branch: {order.Total.Amount} {order.Total.Currency}, including {order.Tax.Amount} {order.Tax.Currency} tax.")
-                .Link("See your booking", options.Value.Link($"{OrdersPath}/{order.Number}", new Dictionary<string, string>()))
+            (deposit is null
+                ? email.Paragraph($"Total to pay at the branch: {order.Total.Amount} {order.Total.Currency}, including {order.Tax.Amount} {order.Tax.Currency} tax.")
+                : email.Paragraph(
+                    $"Total: {order.Total.Amount} {order.Total.Currency}, including {order.Tax.Amount} {order.Tax.Currency} tax. "
+                    + $"Deposit: {deposit.Amount.Amount} {deposit.Amount.Currency}. "
+                    + $"Left to pay at the branch: {deposit.PayAtBranch.Amount} {deposit.PayAtBranch.Currency}."))
+                .Link(deposit is null ? "See your booking" : "Pay the deposit", options.Value.Link($"{OrdersPath}/{order.Number}", new Dictionary<string, string>()))
                 .Build());
     }
 

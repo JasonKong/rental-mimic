@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Payments;
 
 namespace RentalMimic.Api.Modules.Shop;
 
@@ -53,7 +54,14 @@ public static class ShopModule
         publicApi.MapPublicBranches();
         publicApi.MapPublicAvailability();
 
-        api.MapGroup("/shop").WithTags(ShopTag).MapShopAccount().MapShopCart().MapShopOrders();
+        var shop = api.MapGroup("/shop").WithTags(ShopTag);
+        shop.MapShopAccount().MapShopCart().MapShopOrders();
+
+        // The fake payment provider's checkout (M14), for its test page on the storefront.
+        shop.MapGroup("/fake-checkout")
+            .RequireAuthorization(ShopSession.Policy)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .MapFakeCheckout();
         return api;
     }
 }
