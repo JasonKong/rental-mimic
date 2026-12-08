@@ -11,6 +11,7 @@ import {
   updateShopCartLine,
 } from '@/api/endpoints';
 import type { CartResponse } from '@/api/model';
+import { leaveFor } from '@/lib/deposits';
 import { CartPanel } from './CartPanel';
 
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
@@ -23,6 +24,10 @@ vi.mock('@/api/endpoints', () => ({
   holdShopCart: vi.fn(),
   placeShopOrder: vi.fn(),
   getPublicBranch: vi.fn(),
+}));
+vi.mock('@/lib/deposits', async (original) => ({
+  ...(await original<typeof import('@/lib/deposits')>()),
+  leaveFor: vi.fn(),
 }));
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' as const });
@@ -203,6 +208,40 @@ describe('CartPanel', () => {
     await vi.waitFor(() =>
       expect(router.push).toHaveBeenCalledWith('/account/orders/AKL01-000042?placed=1'),
     );
+  });
+
+  it("goes to the deposit's checkout page once the order is placed", async () => {
+    vi.mocked(placeShopOrder).mockResolvedValue(
+      answer(201, {
+        number: 'AKL01-000042',
+        deposit: { status: 'Pending', checkoutUrl: 'https://checkout.example/cs_test_1' },
+      }),
+    );
+    await renderCart();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Place my order' }));
+
+    await vi.waitFor(() =>
+      expect(leaveFor).toHaveBeenCalledWith('https://checkout.example/cs_test_1'),
+    );
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the order when its deposit's page could not be made, or is no web page", async () => {
+    vi.mocked(placeShopOrder).mockResolvedValue(
+      answer(201, {
+        number: 'AKL01-000042',
+        deposit: { status: 'Pending', checkoutUrl: 'javascript:alert(1)' },
+      }),
+    );
+    await renderCart();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Place my order' }));
+
+    await vi.waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/account/orders/AKL01-000042?placed=1'),
+    );
+    expect(leaveFor).not.toHaveBeenCalled();
   });
 
   it('shows a changed total and places the order at it once accepted', async () => {

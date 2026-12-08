@@ -206,6 +206,7 @@ rental-mimic/
 | 422 | `IDEMPOTENCY_KEY_REUSED` | 同一个 `Idempotency-Key` 配了不同的请求：方法、路径、查询参数或请求体不同 |
 | 428 | `VERSION_REQUIRED` | 更新请求没有带 `If-Match` |
 | 429 | `TOO_MANY_REQUESTS` | 同一地址登录尝试过多；`Retry-After` 说明多久后可以再试 |
+| 503 | `PAYMENT_UNAVAILABLE` | 连不上支付服务（M14）；什么都没改 |
 | 500 | `INTERNAL_ERROR` | 任何意料之外的错误；不返回异常细节 |
 
 前端只有一个统一的错误处理器：把 `errors` 映射到表单字段上，其余的以通知显示。遇到 401 `UNAUTHENTICATED` 时，用户会被带到登录页，登录后回到原来的页面。
@@ -1307,14 +1308,14 @@ sequenceDiagram
 ```
 
 - 订单和它 `Pending` 的押金在 M13 的事务里保存；会话在事务之后创建，所以订单的行被锁住时不会调用支付服务。如果连不上支付服务，订单照样成立，它的回答里没有付款地址，订单页面提供再次付款。
-- 会话在 `PayBy` 过期；如果创建时离 `PayBy` 不到 30 分钟（Stripe 允许的最短时间），就在创建后 30 分钟过期。无论哪种情况，任务都会在 `PayBy` 让它过期。
+- 会话在 `PayBy` 过期；如果这比创建后 31 分钟还早，就在创建后 31 分钟过期：Stripe 允许的最短时间是 30 分钟，多出的一分钟让慢一点的请求也不超出。无论哪种情况，任务都会在 `PayBy` 让它过期。
 
 **支付网关**
 
 - 新的 Payments 模块里的 `IPaymentGateway`：按金额、货币、客户邮箱、返回地址和过期时间，带一个幂等 key 创建 Checkout Session；读取会话；让会话过期；带一个幂等 key 为一笔付款退款；把 webhook 的请求体和签名变成一个事件，或者拒绝它。
-- `StripeGateway` 使用 Stripe 的 .NET 库，`Payments:Stripe:SecretKey` 和 `Payments:Stripe:WebhookSecret` 来自运行环境。卡号从不经过 API 或前台：客户在 Stripe 自己的页面上付款。
+- `StripeGateway` 使用 Stripe 的 .NET 库，`Payments:Stripe:SecretKey` 和 `Payments:Stripe:WebhookSecret` 来自运行环境。卡号从不经过 API 或前台：客户在 Stripe 自己的页面上付款。它的单元测试把请求发给一个替代 Stripe API 的替身，从不发给 Stripe。
 - `FakeGateway` 用于开发、CI、端到端测试，以及演示环境拿到密钥之前。它的付款页面是前台的 `/fake-checkout/{session}`，通过 API 付款或放弃。假网关用 Stripe 的签名方式和它自己的密钥给事件签名，再交给 webhook 的代码处理，验签也包括在内。它把会话放在内存里：API 重启后，未付的假会话就没了，它的押金可以从订单页面重新支付。
-- `Payments:Provider` 选择网关。每次启动都检查设置：`Stripe` 需要两个密钥都在，Production 环境拒绝 `Fake`。
+- `Payments:Provider` 选择网关；不设置时为 `Fake`。每次启动都检查设置：`Stripe` 需要一个测试模式的密钥（`sk_test_` 或 `rk_test_`）和 webhook 的密钥（`whsec_`）；Production 环境拒绝 `Fake`，构建时生成 OpenAPI 文档的那次启动除外。
 
 **Webhook**
 
@@ -1327,18 +1328,18 @@ sequenceDiagram
 
 - `POST /api/shop/orders` 的回答和 M13 一样，订单多带一个 `deposit`：金额、状态、`payBy`、`paidAt`、`refundedAt`、还能付款时的付款地址，以及 `payAtBranch`，即总额剩下的部分。
 - `GET /api/shop/orders` 和 `/{number}` 带同样的 `deposit`；没有押金的订单为 `null`。
-- 押金为 `Pending` 且还没到 `PayBy` 时，`POST /api/shop/orders/{number}/deposit` 返回带付款地址的押金，没有会话或上一个已过期就新建一个；否则返回 409 `INVALID_TRANSITION`。
+- 押金为 `Pending` 且还没到 `PayBy` 时，`POST /api/shop/orders/{number}/deposit` 返回带付款地址的押金，没有会话或上一个已过期就新建一个；否则返回 409 `INVALID_TRANSITION`。没有押金的订单返回 404，连不上支付服务返回 503 `PAYMENT_UNAVAILABLE`。
 - `GET /api/orders/{id}/deposit` 给能看到这个订单的员工用，由 Payments 模块提供，所以员工的订单回答不变：押金不带付款地址，带退款的尝试次数和最后一次错误；没有押金的订单返回 404。
-- `/api/fake-checkout/{session}`（`GET`，以及 `POST .../pay` 或 `.../cancel`）只在假网关开启时存在，只给这笔押金所属的客户登录使用。
+- `GET /api/shop/fake-checkout/{session}` 和 `POST /api/shop/fake-checkout/{session}/pay` 只在假网关开启时响应，也只回应这笔押金所属的客户登录（押金的 `CreatedBy`）；其他会话一律 404。它们放在 `/api/shop` 下，因为前台只转发 `/api/public` 和 `/api/shop`，而且只有后者带上客户的 cookie。放弃付款就是一个回到订单的链接：会话保持打开直到过期，和 Stripe 的一样。
 - 下单和取消保留 M13 的回答和错误。
 
 **邮件**：确认邮件写明押金、付款期限，以及在分店还要付多少。取消邮件在在线取消时发送，现在自动取消也发送；它写明原因，并说明已付的押金何时退还。
 
 **前台**
 
-- 下单后，购物车页面把客户送到付款地址。客户回到自己订单的页面，webhook 到达后页面显示押金已付；在那之前，页面显示正在确认付款，并再读取几次订单。
+- 下单后，如果付款地址是 http 或 https 地址，购物车页面就把客户送到那里；否则送到订单页面。客户回到自己订单的页面（`?paid=1`），webhook 到达后页面显示押金已付；在那之前，页面显示正在确认付款，并每 2 秒再读取一次订单，共 5 次。
 - 押金待付时，订单页面显示付款期限和一个“Pay the deposit”按钮。
-- 假的付款页面清楚地写明它是测试页面，有“Pay”和“Cancel”两个按钮。
+- 假的付款页面（`/fake-checkout/{session}`，不让搜索引擎收录）清楚地写明它是测试页面，有“Pay”按钮和“Cancel and go back”链接。
 
 **后台**
 

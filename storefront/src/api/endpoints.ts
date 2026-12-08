@@ -10,6 +10,8 @@ import type {
   CartResponse,
   ChangeShopPasswordRequest,
   CloseShopAccountRequest,
+  DepositResponse,
+  FakeCheckoutResponse,
   GetPublicAvailabilityParams,
   HttpValidationProblemDetails,
   ListPublicProductsParams,
@@ -1434,6 +1436,164 @@ export const cancelShopOrder = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<cancelShopOrderResponse> => {
   return apiFetch<cancelShopOrderResponse>(getCancelShopOrderUrl(number), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export type payShopOrderDepositResponse200 = {
+  data: DepositResponse;
+  status: 200;
+};
+
+export type payShopOrderDepositResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type payShopOrderDepositResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type payShopOrderDepositResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type payShopOrderDepositResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type payShopOrderDepositResponse503 = {
+  data: ProblemDetails;
+  status: 503;
+};
+
+export type payShopOrderDepositResponseSuccess = payShopOrderDepositResponse200 & {
+  headers: Headers;
+};
+export type payShopOrderDepositResponseError = (
+  | payShopOrderDepositResponse401
+  | payShopOrderDepositResponse403
+  | payShopOrderDepositResponse404
+  | payShopOrderDepositResponse409
+  | payShopOrderDepositResponse503
+) & {
+  headers: Headers;
+};
+
+export type payShopOrderDepositResponse =
+  payShopOrderDepositResponseSuccess | payShopOrderDepositResponseError;
+
+export const getPayShopOrderDepositUrl = (number: string) => {
+  return `/api/shop/orders/${number}/deposit`;
+};
+
+export const payShopOrderDeposit = async (
+  number: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<payShopOrderDepositResponse> => {
+  return apiFetch<payShopOrderDepositResponse>(getPayShopOrderDepositUrl(number), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export type getFakeCheckoutResponse200 = {
+  data: FakeCheckoutResponse;
+  status: 200;
+};
+
+export type getFakeCheckoutResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getFakeCheckoutResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getFakeCheckoutResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getFakeCheckoutResponseSuccess = getFakeCheckoutResponse200 & {
+  headers: Headers;
+};
+export type getFakeCheckoutResponseError = (
+  getFakeCheckoutResponse401 | getFakeCheckoutResponse403 | getFakeCheckoutResponse404
+) & {
+  headers: Headers;
+};
+
+export type getFakeCheckoutResponse = getFakeCheckoutResponseSuccess | getFakeCheckoutResponseError;
+
+export const getGetFakeCheckoutUrl = (session: string) => {
+  return `/api/shop/fake-checkout/${session}`;
+};
+
+export const getFakeCheckout = async (
+  session: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getFakeCheckoutResponse> => {
+  return apiFetch<getFakeCheckoutResponse>(getGetFakeCheckoutUrl(session), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type payFakeCheckoutResponse200 = {
+  data: FakeCheckoutResponse;
+  status: 200;
+};
+
+export type payFakeCheckoutResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type payFakeCheckoutResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type payFakeCheckoutResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type payFakeCheckoutResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type payFakeCheckoutResponseSuccess = payFakeCheckoutResponse200 & {
+  headers: Headers;
+};
+export type payFakeCheckoutResponseError = (
+  | payFakeCheckoutResponse401
+  | payFakeCheckoutResponse403
+  | payFakeCheckoutResponse404
+  | payFakeCheckoutResponse409
+) & {
+  headers: Headers;
+};
+
+export type payFakeCheckoutResponse = payFakeCheckoutResponseSuccess | payFakeCheckoutResponseError;
+
+export const getPayFakeCheckoutUrl = (session: string) => {
+  return `/api/shop/fake-checkout/${session}/pay`;
+};
+
+export const payFakeCheckout = async (
+  session: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<payFakeCheckoutResponse> => {
+  return apiFetch<payFakeCheckoutResponse>(getPayFakeCheckoutUrl(session), {
     ...options,
     method: 'POST',
   });

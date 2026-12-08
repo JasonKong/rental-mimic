@@ -206,6 +206,7 @@ Every error is an RFC 9457 ProblemDetails response with an extra `code`:
 | 422 | `IDEMPOTENCY_KEY_REUSED` | The same `Idempotency-Key` was sent with a different request: another method, path, query or body |
 | 428 | `VERSION_REQUIRED` | An update was sent without `If-Match` |
 | 429 | `TOO_MANY_REQUESTS` | Too many sign-in attempts from one address; `Retry-After` says when to try again |
+| 503 | `PAYMENT_UNAVAILABLE` | The payment provider could not be reached (M14); nothing changed |
 | 500 | `INTERNAL_ERROR` | Anything unexpected; no exception details are returned |
 
 The frontend has one error handler: it maps `errors` onto form fields and shows the rest as notifications. A 401 `UNAUTHENTICATED` sends the user to sign in, and back to the page they were on afterwards.
@@ -1307,14 +1308,14 @@ sequenceDiagram
 ```
 
 - The order and its `Pending` deposit are saved in M13's transaction; the session is made after it, so no call to the provider runs while the order's rows are locked. If the provider cannot be reached, the order stands, its answer has no checkout URL, and the order's page offers to pay again.
-- A session expires at `PayBy`, or 30 minutes after it is made if that is later, Stripe's shortest. The job's expiry closes it at `PayBy` either way.
+- A session expires at `PayBy`, or 31 minutes after it is made if that is later: Stripe's shortest is 30 minutes, and the minute more keeps a slow request inside it. The job's expiry closes it at `PayBy` either way.
 
 **The gateway**
 
 - `IPaymentGateway`, in a new Payments module: create a Checkout Session for an amount, a currency, the customer's email, a return address and an expiry, with an idempotency key; read a session; expire a session; refund a payment with an idempotency key; and turn a webhook's body and signature into an event, or refuse it.
-- `StripeGateway` uses Stripe's .NET library with `Payments:Stripe:SecretKey` and `Payments:Stripe:WebhookSecret` from the environment. Card numbers never reach the API or the storefront: the customer pays on Stripe's own page.
+- `StripeGateway` uses Stripe's .NET library with `Payments:Stripe:SecretKey` and `Payments:Stripe:WebhookSecret` from the environment. Card numbers never reach the API or the storefront: the customer pays on Stripe's own page. Its unit tests send its requests to a stand-in for Stripe's API, never to Stripe.
 - `FakeGateway` is for development, CI, the end-to-end tests and the demo until it has keys. Its checkout page is the storefront's `/fake-checkout/{session}`, which pays or gives up through the API. The fake signs its events with Stripe's scheme and a secret of its own, and hands them to the webhook's code, the signature check included. It keeps its sessions in memory: after the API restarts, an unpaid fake session is gone, and its deposit can be paid again from the order's page.
-- `Payments:Provider` chooses the gateway. Every start checks the settings: `Stripe` needs both keys, and `Fake` is refused in Production.
+- `Payments:Provider` chooses the gateway; it is `Fake` unless set. Every start checks the settings: `Stripe` needs a test-mode key (`sk_test_` or `rk_test_`) and the webhook's secret (`whsec_`), and `Fake` is refused in Production, except while the build writes the OpenAPI document.
 
 **The webhook**
 
@@ -1327,18 +1328,18 @@ sequenceDiagram
 
 - `POST /api/shop/orders` answers as in M13, and the order carries `deposit`: the amount, the status, `payBy`, `paidAt`, `refundedAt`, the checkout URL while it can be paid, and `payAtBranch`, what is left of the total.
 - `GET /api/shop/orders` and `/{number}` carry the same `deposit`; `null` for an order without one.
-- `POST /api/shop/orders/{number}/deposit` answers the deposit with a checkout URL, making a session if there is none or the last one expired, while the deposit is `Pending` and `PayBy` has not passed; otherwise 409 `INVALID_TRANSITION`.
+- `POST /api/shop/orders/{number}/deposit` answers the deposit with a checkout URL, making a session if there is none or the last one expired, while the deposit is `Pending` and `PayBy` has not passed; otherwise 409 `INVALID_TRANSITION`. An order without a deposit is 404, and a provider that cannot be reached 503 `PAYMENT_UNAVAILABLE`.
 - `GET /api/orders/{id}/deposit`, for staff who can see the order, is served by the Payments module, so the staff order answers do not change: the deposit without its checkout URL, with the refund's attempts and last error; 404 for an order without one.
-- `/api/fake-checkout/{session}` (`GET`, and `POST .../pay` or `.../cancel`) exists only when the fake gateway is on, for the customer login whose deposit it is.
+- `GET /api/shop/fake-checkout/{session}` and `POST /api/shop/fake-checkout/{session}/pay` answer only while the fake gateway is on, and only to the customer login whose deposit it is (the deposit's `CreatedBy`); any other session is 404. They sit under `/api/shop` because the storefront passes on only `/api/public` and `/api/shop`, and the customer's cookie only with the latter. Giving up is a link back to the order: the session stays open until it expires, as Stripe's does.
 - Placing and cancelling keep their M13 answers and errors.
 
 **Emails**: the confirmation says the deposit, until when it can be paid, and what is left to pay at the branch. The cancellation email, sent for an online cancel and now for the automatic one, gives the reason and says when a paid deposit is refunded.
 
 **Storefront**
 
-- After placing, the cart page sends the customer to the checkout URL. They come back to their order's page, which says the deposit is paid once the webhook has arrived. Until then it says the payment is being confirmed and reads the order again a few times.
+- After placing, the cart page sends the customer to the checkout URL, if it is an http or https address; otherwise to the order's page. They come back to their order's page (`?paid=1`), which says the deposit is paid once the webhook has arrived. Until then it says the payment is being confirmed and reads the order again, every 2 seconds, 5 times.
 - While the deposit is pending, the order's page shows until when it can be paid and a "Pay the deposit" button.
-- The fake checkout page says plainly that it is a test page, and has "Pay" and "Cancel".
+- The fake checkout page (`/fake-checkout/{session}`, kept out of search engines) says plainly that it is a test page, and has "Pay" and "Cancel and go back".
 
 **Back office**
 

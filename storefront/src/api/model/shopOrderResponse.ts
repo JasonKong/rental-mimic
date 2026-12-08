@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { DepositResponse } from './depositResponse';
 import type { Money } from './money';
 import type { OrderStatus } from './orderStatus';
 import type { ShopOrderBranch } from './shopOrderBranch';
@@ -29,5 +30,6 @@ export interface ShopOrderResponse {
   cancelUntil: string | null;
   /** @nullable */
   cancelReason: string | null;
+  deposit: null | DepositResponse;
   version: string;
 }

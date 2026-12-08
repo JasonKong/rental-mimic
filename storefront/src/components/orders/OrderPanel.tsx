@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { cancelShopOrder, getShopOrder } from '@/api/endpoints';
-import type { ShopOrderResponse } from '@/api/model';
+import { cancelShopOrder, getShopOrder, payShopOrderDeposit } from '@/api/endpoints';
+import type { DepositResponse, ShopOrderResponse } from '@/api/model';
 import { failureMessage, signInPath } from '@/lib/account';
 import { ifMatch, newIdempotencyKey, problemDetail } from '@/lib/booking';
+import { depositStatusText, isPageUrl, leaveFor } from '@/lib/deposits';
 import {
   formatChargeable,
   formatLocal,
@@ -27,12 +28,28 @@ type Load =
 /** A response's status, with 0 for none at all (apiFetch). */
 type Answer = { status: number; data: unknown };
 
+/** How often, and how many times, the page reads the order again while a payment is confirmed. */
+export const confirmEvery = 2_000;
+export const confirmTimes = 5;
+
 /**
  * One of the customer's orders (M13): its status, branch, times, lines and totals, and the cancel
  * button while the rule allows it, or the reason it does not. Cancelling asks first, then sends
  * the order's version with a key, so a repeated click cancels once.
+ *
+ * From M14 an online order has a deposit, paid on the provider's page. Back from there
+ * (`paid`), the page reads the order again a few times until the provider has confirmed it;
+ * while it is unpaid and there is time, "Pay the deposit" goes to the provider's page again.
  */
-export function OrderPanel({ number, placed }: { number: string; placed: boolean }) {
+export function OrderPanel({
+  number,
+  placed,
+  paid = false,
+}: {
+  number: string;
+  placed: boolean;
+  paid?: boolean;
+}) {
   const router = useRouter();
   const [load, setLoad] = useState<Load>(
     isOrderNumber(number) ? { kind: 'loading' } : { kind: 'missing' },
@@ -42,6 +59,8 @@ export function OrderPanel({ number, placed }: { number: string; placed: boolean
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const cancelling = useRef<string | null>(null);
   const question = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [checks, setChecks] = useState(0);
   const path = `/account/orders/${number}`;
 
   const answered = useCallback(
@@ -83,6 +102,64 @@ export function OrderPanel({ number, placed }: { number: string; placed: boolean
       question.current?.focus();
     }
   }, [asking]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Back from the provider's page, the payment is confirmed when its event reaches the API.
+  const confirming =
+    paid && load.kind === 'order' && load.order.deposit?.status === 'Pending' && !message;
+  useEffect(() => {
+    if (!confirming || checks >= confirmTimes) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setChecks((n) => n + 1);
+      getShopOrder(number)
+        .then((response: Answer) => answered(response))
+        .catch(() => undefined);
+    }, confirmEvery);
+    return () => clearTimeout(timer);
+  }, [answered, checks, confirming, number]);
+
+  async function payDeposit(order: ShopOrderResponse) {
+    setBusy(true);
+    setMessage(null);
+    const response: Answer = await payShopOrderDeposit(order.number);
+    if (response.status === 200) {
+      const url = (response.data as DepositResponse).checkoutUrl;
+      if (isPageUrl(url)) {
+        leaveFor(url);
+        return;
+      }
+
+      // Paid already: the provider is confirming it.
+      answered(await getShopOrder(order.number));
+      setBusy(false);
+      return;
+    }
+
+    setBusy(false);
+    if (response.status === 401) {
+      router.replace(signInPath(path));
+    } else if (response.status === 409) {
+      answered(await getShopOrder(order.number));
+      setMessage({
+        tone: 'error',
+        text: problemDetail(response.data) ?? 'This deposit cannot be paid now.',
+      });
+    } else if (response.status === 503) {
+      setMessage({
+        tone: 'error',
+        text: 'The payment provider cannot be reached. Nothing has changed: try again in a few minutes.',
+      });
+    } else {
+      setMessage({ tone: 'error', text: failureMessage(response.status) });
+    }
+  }
 
   async function cancel(order: ShopOrderResponse) {
     const key = cancelling.current ?? newIdempotencyKey();
@@ -155,6 +232,9 @@ export function OrderPanel({ number, placed }: { number: string; placed: boolean
 
   const order = load.order;
   const branch = order.branch;
+  const deposit = order.deposit;
+  const payable =
+    deposit !== null && deposit.status === 'Pending' && Date.parse(deposit.payBy) > now;
   return (
     <div className="flex flex-col gap-8">
       <div>
@@ -165,6 +245,11 @@ export function OrderPanel({ number, placed }: { number: string; placed: boolean
         <FormMessage tone="success">
           Your order is placed and the equipment is reserved for you. We have emailed you the
           details.
+        </FormMessage>
+      ) : null}
+      {paid && deposit?.status === 'Paid' && !message ? (
+        <FormMessage tone="success">
+          Thank you: your deposit is paid, and the equipment is reserved for you.
         </FormMessage>
       ) : null}
       {message ? <FormMessage tone={message.tone}>{message.text}</FormMessage> : null}
@@ -238,10 +323,72 @@ export function OrderPanel({ number, placed }: { number: string; placed: boolean
           <dd className="text-right">{formatMoney(order.subtotal)}</dd>
           <dt>Tax ({formatRate(order.taxRate)})</dt>
           <dd className="text-right">{formatMoney(order.tax)}</dd>
-          <dt className="font-semibold">Total, paid at the branch</dt>
-          <dd className="text-right font-semibold">{formatMoney(order.total)}</dd>
+          {deposit ? (
+            <>
+              <dt className="font-semibold">Total</dt>
+              <dd className="text-right font-semibold">{formatMoney(order.total)}</dd>
+              <dt>Deposit, paid online</dt>
+              <dd className="text-right">−{formatMoney(deposit.amount)}</dd>
+              <dt className="font-semibold">Left to pay at the branch</dt>
+              <dd className="text-right font-semibold">{formatMoney(deposit.payAtBranch)}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="font-semibold">Total, paid at the branch</dt>
+              <dd className="text-right font-semibold">{formatMoney(order.total)}</dd>
+            </>
+          )}
         </dl>
       </section>
+
+      {deposit ? (
+        <section aria-labelledby="deposit-heading" className="flex flex-col gap-3">
+          <h2 id="deposit-heading" className="text-xl font-semibold">
+            Deposit
+          </h2>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6">
+            <dt className="font-medium">Amount</dt>
+            <dd>{formatMoney(deposit.amount)}</dd>
+            <dt className="font-medium">Status</dt>
+            <dd>{depositStatusText(deposit.status)}</dd>
+            {deposit.paidAt ? (
+              <>
+                <dt className="font-medium">Paid</dt>
+                <dd>{formatLocal(localPart(deposit.paidAt))}</dd>
+              </>
+            ) : null}
+            {deposit.refundedAt ? (
+              <>
+                <dt className="font-medium">Refunded</dt>
+                <dd>{formatLocal(localPart(deposit.refundedAt))}</dd>
+              </>
+            ) : null}
+          </dl>
+          {confirming ? (
+            <p aria-live="polite">
+              {checks < confirmTimes
+                ? 'We are confirming your payment with the payment provider…'
+                : 'Your payment is still being confirmed. Reload this page in a minute to see it.'}
+            </p>
+          ) : payable ? (
+            <>
+              <p>
+                To keep this order, pay the deposit by {formatLocal(localPart(deposit.payBy))}. If
+                it is not paid by then, the order is cancelled and the equipment goes back for
+                others to hire.
+              </p>
+              <button
+                type="button"
+                onClick={() => payDeposit(order)}
+                disabled={busy}
+                className="self-start rounded bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+              >
+                Pay the deposit
+              </button>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
       {order.status !== 'Cancelled' ? (
         <section aria-labelledby="cancel-heading" className="flex flex-col gap-3">
