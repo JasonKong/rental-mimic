@@ -17,6 +17,8 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
 {
     public const string CheckoutPath = "/fake-checkout";
 
+    public const string FakePaymentPrefix = "pi_fake_";
+
     private readonly ConcurrentDictionary<string, FakeSession> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RefundResult> _refunds = new(StringComparer.Ordinal);
 
@@ -25,6 +27,8 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
 
     public bool FailToRefund { get; set; }
 
+    public bool FailToExpire { get; set; }
+
     public PaymentProvider Provider => PaymentProvider.Fake;
 
     /// <summary>Puts the switches back, between tests.</summary>
@@ -32,6 +36,7 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
     {
         FailToCreate = false;
         FailToRefund = false;
+        FailToExpire = false;
     }
 
     public Task<CheckoutSession> CreateSessionAsync(CheckoutRequest request, CancellationToken ct)
@@ -63,6 +68,11 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
 
     public Task<CheckoutSession?> ExpireSessionAsync(string sessionId, CancellationToken ct)
     {
+        if (FailToExpire)
+        {
+            throw new PaymentGatewayException("The fake provider was told to fail.");
+        }
+
         while (Find(sessionId) is { } found)
         {
             if (found.Session.State != CheckoutState.Open)
@@ -87,7 +97,8 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
             throw new PaymentGatewayException("The fake provider was told to fail.");
         }
 
-        if (!_sessions.Values.Any(s => s.Session.PaymentIntentId == paymentIntentId))
+        // A fake payment survives the API's restart, as its session does not, and the seed's has no session at all.
+        if (!paymentIntentId.StartsWith(FakePaymentPrefix, StringComparison.Ordinal))
         {
             throw new PaymentGatewayException($"No such payment: {paymentIntentId}.");
         }
@@ -121,7 +132,7 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
         {
             var paid = found with
             {
-                Session = found.Session with { State = CheckoutState.Complete, Paid = true, PaymentIntentId = $"pi_fake_{Random(24)}", Url = null },
+                Session = found.Session with { State = CheckoutState.Complete, Paid = true, PaymentIntentId = $"{FakePaymentPrefix}{Random(24)}", Url = null },
             };
             if (_sessions.TryUpdate(sessionId, paid, found))
             {

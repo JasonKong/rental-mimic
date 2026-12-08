@@ -17,7 +17,10 @@ public static class ShopModule
     /// <summary>The customers' endpoints (M12), which only the storefront's client includes.</summary>
     public const string ShopTag = "Shop";
 
-    /// <summary>The storefront notices (M11): the outbox's interceptor, its sender, and the service that runs it.</summary>
+    /// <summary>
+    /// The storefront notices (M11): the outbox's interceptor, its sender, and the service that runs
+    /// it; the customers' emails, including what the deposit job did (M14).
+    /// </summary>
     public static IServiceCollection AddShopModule(this IServiceCollection services)
     {
         services.AddOptions<StorefrontNoticeOptions>()
@@ -30,6 +33,7 @@ public static class ShopModule
         services.AddSingleton<IInterceptor>(provider => provider.GetRequiredService<StorefrontNoticeInterceptor>());
         services.AddScoped<StorefrontNoticeSender>();
         services.AddScoped<ShopEmails>();
+        services.AddScoped<IDepositNotices, ShopDepositNotices>();
         services.AddScoped<ShopCarts>();
         services.AddOptions<CartLimitOptions>().BindConfiguration(CartLimitOptions.SectionName);
         services.AddSingleton<CartLimiter>();

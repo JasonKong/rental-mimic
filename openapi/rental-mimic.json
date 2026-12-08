@@ -282,6 +282,57 @@
         }
       }
     },
+    "/api/orders/{id}/deposit": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetOrderDeposit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDepositResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -11956,6 +12007,75 @@
           }
         }
       },
+      "OrderDepositResponse": {
+        "required": [
+          "amount",
+          "status",
+          "provider",
+          "payBy",
+          "paidAt",
+          "refundedAt",
+          "changedAt",
+          "refundAttempts",
+          "nextRefundAt",
+          "lastError",
+          "payAtBranch"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentStatus"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          },
+          "payBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "refundedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRefundAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payAtBranch": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
       "OrderEventData": {
         "type": "object",
         "properties": {
@@ -12910,6 +13030,12 @@
             "format": "int32"
           }
         }
+      },
+      "PaymentProvider": {
+        "enum": [
+          "Fake",
+          "Stripe"
+        ]
       },
       "PaymentStatus": {
         "enum": [

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { OrderResponse } from '../../api/model';
+import type { OrderDepositResponse, OrderResponse } from '../../api/model';
 import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
@@ -46,6 +46,31 @@ function acceptAction(action: string, next: OrderResponse) {
 }
 
 const section = (name: string) => within(screen.getByRole('region', { name }));
+
+const paidDeposit: OrderDepositResponse = {
+  amount: nzd('50.00'),
+  status: 'Paid',
+  provider: 'Fake',
+  payBy: '2027-03-01T22:30:00+13:00',
+  paidAt: '2027-03-01T22:04:00+13:00',
+  refundedAt: null,
+  changedAt: '2027-03-01T22:04:00+13:00',
+  refundAttempts: 0,
+  nextRefundAt: null,
+  lastError: null,
+  payAtBranch: nzd('571.00'),
+};
+
+/** GET /api/orders/500/deposit answers with the deposit, or 404 when there is none. */
+function serveDeposit(deposit: OrderDepositResponse | null) {
+  server.use(
+    http.get(`/api/orders/${reservedOrder.id}/deposit`, () =>
+      deposit === null
+        ? problem(404, 'NOT_FOUND', 'The deposit was not found.')
+        : HttpResponse.json(deposit),
+    ),
+  );
+}
 const actions = () => within(screen.getByRole('group', { name: 'Order actions' }));
 
 const actionLabels = ['Edit', 'Confirm', 'Check out', 'Check in', 'Close', 'Cancel order'];
@@ -53,6 +78,7 @@ const actionLabels = ['Edit', 'Confirm', 'Check out', 'Check in', 'Close', 'Canc
 describe('order page', () => {
   it("tags an order placed online, and shows the customer's login in its history", async () => {
     serveOrder({ ...reservedOrder, source: 'Online' });
+    serveDeposit(paidDeposit);
     server.use(
       http.get(`/api/orders/${reservedOrder.id}/events`, () =>
         HttpResponse.json(
@@ -66,6 +92,83 @@ describe('order page', () => {
     expect(await screen.findByText('Online', { selector: '.ant-tag' })).toBeInTheDocument();
     expect(await section('History').findAllByText('by Online customer (Ana Lee)')).toHaveLength(2);
   });
+  it("shows an online order's deposit: the amount, its status since when, and what is left for the branch", async () => {
+    serveOrder({ ...reservedOrder, source: 'Online' });
+    serveDeposit(paidDeposit);
+
+    renderApp(path);
+
+    const deposit = await screen.findByRole('region', { name: 'Deposit' });
+    expect(await within(deposit).findByText('NZD 50.00')).toBeInTheDocument();
+    expect(within(deposit).getByText('Paid', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(within(deposit).getByText('NZD 571.00')).toBeInTheDocument();
+    expect(within(deposit).getByText('Test provider: no money moves')).toBeInTheDocument();
+    expect(within(deposit).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a refund that failed for staff to sort out, and a refund still being tried', async () => {
+    serveOrder({ ...reservedOrder, source: 'Online', status: 'Cancelled' });
+    serveDeposit({
+      ...paidDeposit,
+      status: 'RefundFailed',
+      refundAttempts: 10,
+      lastError: 'Stripe answered 400: charge_disputed. The charge is disputed.',
+    });
+
+    renderApp(path);
+
+    await screen.findByRole('region', { name: 'Deposit' });
+    const alert = await section('Deposit').findByRole('alert');
+    expect(alert).toHaveTextContent('The refund failed');
+    expect(alert).toHaveTextContent('It was tried 10 times. Stripe answered 400: charge_disputed.');
+    expect(
+      section('Deposit').getByText('Refund failed', { selector: '.ant-tag' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says how often a refund still being tried has failed, and when it is tried next', async () => {
+    serveOrder({ ...reservedOrder, source: 'Online', status: 'Cancelled' });
+    serveDeposit({
+      ...paidDeposit,
+      status: 'Refunding',
+      refundAttempts: 2,
+      nextRefundAt: '2027-03-01T22:10:00+13:00',
+      lastError: 'The provider cannot be reached.',
+    });
+
+    renderApp(path);
+
+    await screen.findByRole('region', { name: 'Deposit' });
+    expect(
+      await section('Deposit').findByText(
+        /^Failed 2 times; tried again .+\. The provider cannot be reached\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says an online order placed before deposits began has none', async () => {
+    serveOrder({ ...reservedOrder, source: 'Online' });
+    serveDeposit(null);
+
+    renderApp(path);
+
+    await screen.findByRole('region', { name: 'Deposit' });
+    expect(
+      await section('Deposit').findByText(
+        /No deposit: this order was placed before online orders took one\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('has no deposit section for an order staff made', async () => {
+    serveOrder();
+
+    renderApp(path);
+
+    expect(await screen.findByRole('region', { name: 'History' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Deposit' })).not.toBeInTheDocument();
+  });
+
   it('shows the header, the lines with their working, the units, the totals and the history', async () => {
     serveOrder();
 
