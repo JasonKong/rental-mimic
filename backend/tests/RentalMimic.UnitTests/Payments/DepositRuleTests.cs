@@ -50,4 +50,17 @@ public sealed class DepositRuleTests
                 && decimal.Round(deposit, 2) == deposit;
         }));
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 4)]
+    [InlineData(6, 32)]
+    [InlineData(7, 60)]
+    [InlineData(9, 60)]
+    [InlineData(40, 60)]
+    public void A_failed_refund_is_tried_again_from_a_minute_doubling_to_an_hour(int attempts, int minutes)
+    {
+        Assert.Equal(TimeSpan.FromMinutes(minutes), DepositRule.RefundRetryAfter(attempts));
+    }
 }

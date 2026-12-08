@@ -1284,8 +1284,8 @@ Two steps are the owner's alone. The owner opens a Stripe account and gives its 
 
 - 20% of the order's total, rounded to the cent, at least 50 in the branch's currency, and never more than the total.
 - An online order is `Reserved` when it is placed, as in M13, with its deposit `Pending`. The customer has 30 minutes to pay it (`PayBy`). The order keeps its units meanwhile; nothing else is held.
-- A deposit still unpaid at `PayBy` cancels its order, with the reason "The deposit was not paid in time.", and becomes `Expired`. A job every minute does it, through `IOrderBooking.CancelAsync`, so the units are released as in any cancel. Before it cancels, the job expires the session at the provider, so it can no longer be paid, and reads it: a session the provider has already been paid for is recorded as paid instead.
-- A paid deposit is refunded in full when its order is cancelled, by the customer online (inside the M13 rule) or by staff. The same job finds paid deposits of cancelled orders, marks them `Refunding` and refunds them, with the payment's ID as the provider's idempotency key. A refund that fails is tried again from 1 minute, doubling to 1 hour, 10 times, as the email outbox does; then it is `RefundFailed` and shows in the back office.
+- A deposit still unpaid at `PayBy` cancels its order, with the reason "The deposit was not paid in time.", and becomes `Expired`. A job every minute does it, through `IOrderBooking.CancelAsync`, so the units are released as in any cancel. Before it cancels, the job expires the session at the provider, so it can no longer be paid, and reads it: a session the provider has already been paid for is recorded as paid instead. If the provider cannot be reached, the order waits for the next run. An order no longer reserved, such as one staff cancelled first, is left as it is, and only its deposit becomes `Expired`. The job acts as the customer's login for the cancel (`HttpCurrentUser.ActFor`), so the event and the audit columns name them.
+- A paid deposit is refunded in full when its order is cancelled, by the customer online (inside the M13 rule) or by staff. The same job finds paid deposits of cancelled orders, marks them `Refunding` and refunds them, with the provider's payment ID as the idempotency key (`refund-pi_…`): a payment's own ID starts again when the demo's database is made anew, and the provider keeps keys for a day. A refund the provider answers as pending waits for its `charge.refunded` event. A fake payment is refunded by the fake even after the app moves to Stripe, as the seed's is; a Stripe payment needs Stripe's keys. Each run takes up to 20 deposits for each step, each in its own transaction, and leaves one that changed meanwhile, such as by the webhook, for the next run. A refund that fails is tried again from 1 minute, doubling to 1 hour, 10 times, as the email outbox does; then it is `RefundFailed` and shows in the back office.
 - What is left of the total is paid at the branch at pickup. The order's pages show the deposit and what is left.
 - The automatic cancel and the deposit's events are written as the login that placed the order: it is the customer's money and the customer's order. Their data says what caused them.
 
@@ -1331,11 +1331,11 @@ sequenceDiagram
 - `POST /api/shop/orders` answers as in M13, and the order carries `deposit`: the amount, the status, `payBy`, `paidAt`, `refundedAt`, the checkout URL while it can be paid, and `payAtBranch`, what is left of the total.
 - `GET /api/shop/orders` and `/{number}` carry the same `deposit`; `null` for an order without one.
 - `POST /api/shop/orders/{number}/deposit` answers the deposit with a checkout URL, making a session if there is none or the last one expired, while the deposit is `Pending` and `PayBy` has not passed; otherwise 409 `INVALID_TRANSITION`. An order without a deposit is 404, and a provider that cannot be reached 503 `PAYMENT_UNAVAILABLE`.
-- `GET /api/orders/{id}/deposit`, for staff who can see the order, is served by the Payments module, so the staff order answers do not change: the deposit without its checkout URL, with the refund's attempts and last error; 404 for an order without one.
+- `GET /api/orders/{id}/deposit`, for staff who can see the order, is served by the Payments module, so the staff order answers do not change: the deposit without its checkout URL, with the provider, `changedAt` (its last change), and the refund's attempts, next try and last error; 404 for an order without one or one the user cannot see.
 - `GET /api/shop/fake-checkout/{session}` and `POST /api/shop/fake-checkout/{session}/pay` answer only while the fake gateway is on, and only to the customer login whose deposit it is (the deposit's `CreatedBy`); any other session is 404. They sit under `/api/shop` because the storefront passes on only `/api/public` and `/api/shop`, and the customer's cookie only with the latter. Giving up is a link back to the order: the session stays open until it expires, as Stripe's does.
 - Placing and cancelling keep their M13 answers and errors.
 
-**Emails**: the confirmation says the deposit, until when it can be paid, and what is left to pay at the branch. The cancellation email, sent for an online cancel and now for the automatic one, gives the reason and says when a paid deposit is refunded.
+**Emails**: the confirmation says the deposit, until when it can be paid, and what is left to pay at the branch. The cancellation email, sent for an online cancel and now for the automatic one, gives the reason and says when a paid deposit is refunded: to the card it was paid with, which a bank can take up to 10 days to show. The Shop module writes it for the job, through the Payments module's `IDepositNotices`, since the Payments module does not call the Shop module.
 
 **Storefront**
 
@@ -1345,7 +1345,7 @@ sequenceDiagram
 
 **Back office**
 
-- An online order's page shows its deposit: the amount, the status and when it changed, what is left to pay at the branch, and the attempts and last error of a refund that failed.
+- An online order's page shows its deposit: the amount, the status and when it changed, what is left to pay at the branch, and the attempts and last error of a refund that failed, with a warning to refund it in the provider's dashboard and tell the customer. An online order placed before M14 says it has no deposit.
 - The automatic cancel and the deposit's events show in the order's history.
 
 **Going live**

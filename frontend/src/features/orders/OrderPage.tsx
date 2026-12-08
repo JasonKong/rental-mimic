@@ -11,6 +11,7 @@ import { PricedLinesTable, PriceTotals } from '../quotes/PriceTables';
 import { CheckInDialog } from './CheckInDialog';
 import { CheckOutDialog } from './CheckOutDialog';
 import { OrderActions, type OrderDialog } from './OrderActions';
+import { OrderDeposit } from './OrderDeposit';
 import { OrderLinePartsTable } from './OrderLinePartsTable';
 import { formatOrderTime } from './orderFormat';
 import { OrderStatusTag } from './OrderStatusTag';
@@ -18,8 +19,8 @@ import { OrderTimeline } from './OrderTimeline';
 import { OrderUnitsTable } from './OrderUnitsTable';
 
 /**
- * One order: what it is, its price and its working, its units, its story, and what can happen
- * next. At /orders/:id/check-out and /check-in the page has that dialog open, when the order
+ * One order: what it is, its price and its working, its units, an online order's deposit (M14),
+ * its story, and what can happen next. At /orders/:id/check-out and /check-in the page has that dialog open, when the order
  * allows it.
  */
 export function OrderPage({ dialog }: { dialog?: OrderDialog }) {
@@ -87,6 +88,11 @@ function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
           <PriceTotals totals={data} />
         </Flex>
       </Section>
+      {data.source === 'Online' && (
+        <Section title="Deposit">
+          <OrderDeposit orderId={data.id} />
+        </Section>
+      )}
       <Section title="History">
         <OrderTimeline orderId={data.id} />
       </Section>

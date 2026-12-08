@@ -5,7 +5,9 @@ namespace RentalMimic.Api.Modules.Payments;
 /// <summary>
 /// Online orders' deposits (M14): the payment provider behind <see cref="IPaymentGateway"/>,
 /// chosen by <c>Payments:Provider</c> and checked at start, and the deposits the Shop module asks
-/// for, and the provider's webhook. It calls the Orders module and nothing calls it but the Shop module.
+/// for, the provider's webhook, the job that cancels unpaid orders and refunds, and staff's view of
+/// a deposit. It calls the Orders module and nothing calls it but the Shop module, which also tells
+/// customers what the job did (<see cref="IDepositNotices"/>).
 /// </summary>
 public static class PaymentsModule
 {
@@ -21,6 +23,9 @@ public static class PaymentsModule
                 : provider.GetRequiredService<FakeGateway>());
         services.AddScoped<IDeposits, Deposits>();
         services.AddScoped<IPaymentWebhooks, PaymentWebhooks>();
+        services.AddScoped<PaymentGateways>();
+        services.AddSingleton<DepositJob>();
+        services.AddHostedService<DepositJobService>();
         return services;
     }
 
@@ -32,6 +37,6 @@ public static class PaymentsModule
     public static RouteGroupBuilder MapPaymentsModule(this RouteGroupBuilder api)
     {
         api.MapGroup("/hooks").AllowAnonymous().ExcludeFromDescription().MapPaymentWebhooks();
-        return api;
+        return api.MapOrderDeposits();
     }
 }

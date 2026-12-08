@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Email;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Payments;
 
 namespace RentalMimic.Api.Modules.Shop;
 
@@ -122,15 +123,33 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
     }
 
     /// <summary>To a customer who cancelled an order on the storefront (M13).</summary>
-    public void QueueOrderCancelled(AppUser user, ShopOrderResponse order) => outbox.Queue(
-        user.Email!,
-        Purposes.OrderCancelled,
-        new EmailBuilder($"Your Mimic Hire booking {order.Number} is cancelled")
+    /// <summary>
+    /// An online order cancelled by its customer, or by the deposit job when the deposit was not
+    /// paid in time (M14). A deposit that was paid is refunded to the card it was paid with.
+    /// </summary>
+    public void QueueOrderCancelled(AppUser user, ShopOrderResponse order, bool depositNotPaid = false)
+    {
+        var email = new EmailBuilder($"Your Mimic Hire booking {order.Number} is cancelled")
             .Paragraph(Greeting(user.DisplayName))
-            .Paragraph($"Booking {order.Number} at {order.Branch.Name}, for pickup {When(order.PickupAt)}, is cancelled, as you asked. Nothing is owed for it.")
-            .Paragraph($"If you did not cancel it, call the branch on {order.Branch.Phone}.")
-            .Link("See your bookings", options.Value.Link(OrdersPath, new Dictionary<string, string>()))
-            .Build());
+            .Paragraph(depositNotPaid
+                ? $"Booking {order.Number} at {order.Branch.Name}, for pickup {When(order.PickupAt)}, is cancelled, because its deposit was not paid in time. Nothing is owed for it."
+                : $"Booking {order.Number} at {order.Branch.Name}, for pickup {When(order.PickupAt)}, is cancelled, as you asked. Nothing is owed for it.");
+        if (order.Deposit is { Status: PaymentStatus.Paid or PaymentStatus.Refunding or PaymentStatus.Refunded } paid)
+        {
+            email.Paragraph(
+                $"The deposit you paid, {paid.Amount.Amount} {paid.Amount.Currency}, is refunded to the card you paid with. Your bank can take up to 10 days to show it.");
+        }
+
+        outbox.Queue(
+            user.Email!,
+            Purposes.OrderCancelled,
+            email
+                .Paragraph(depositNotPaid
+                    ? $"To hire the equipment after all, book again, or call the branch on {order.Branch.Phone}."
+                    : $"If you did not cancel it, call the branch on {order.Branch.Phone}.")
+                .Link("See your bookings", options.Value.Link(OrdersPath, new Dictionary<string, string>()))
+                .Build());
+    }
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
     internal static string When(DateTimeOffset atBranch) =>

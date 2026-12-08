@@ -39,6 +39,7 @@ import type {
   GetOrderAvailabilityParams,
   HttpValidationProblemDetails,
   ListOrdersParams,
+  OrderDepositResponse,
   OrderEventResponse,
   OrderResponse,
   PagedResultOfOrderSummary,
@@ -229,6 +230,123 @@ export function useGetBranchBoard<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetBranchBoardQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetOrderDepositUrl = (id: number) => {
+  return `/api/orders/${id}/deposit`;
+};
+
+export const getOrderDeposit = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<OrderDepositResponse> => {
+  return apiFetch<OrderDepositResponse>(getGetOrderDepositUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderDepositQueryKey = (id: number) => {
+  return [`/api/orders/${id}/deposit`] as const;
+};
+
+export const getGetOrderDepositQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderDeposit>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderDepositQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderDeposit>>> = ({ signal }) =>
+    getOrderDeposit(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderDepositQueryResult = NonNullable<Awaited<ReturnType<typeof getOrderDeposit>>>;
+export type GetOrderDepositQueryError = ErrorType<ProblemDetails>;
+
+export function useGetOrderDeposit<
+  TData = Awaited<ReturnType<typeof getOrderDeposit>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderDeposit>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderDeposit>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderDeposit<
+  TData = Awaited<ReturnType<typeof getOrderDeposit>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderDeposit>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderDeposit>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderDeposit<
+  TData = Awaited<ReturnType<typeof getOrderDeposit>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderDeposit<
+  TData = Awaited<ReturnType<typeof getOrderDeposit>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderDepositQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

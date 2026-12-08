@@ -18,7 +18,8 @@ public static class ApiSetup
     {
         services.AddSingleton(StartedClock.For(environment, configuration));
         services.AddHttpContextAccessor();
-        services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<HttpCurrentUser>();
+        services.AddScoped<ICurrentUser>(provider => provider.GetRequiredService<HttpCurrentUser>());
         services.AddApiProblemDetails();
         services.ConfigureHttpJsonOptions(options =>
         {
