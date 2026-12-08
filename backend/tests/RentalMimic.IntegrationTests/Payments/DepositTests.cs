@@ -15,15 +15,8 @@ namespace RentalMimic.IntegrationTests.Payments;
 /// The design's M14 deposit: an online order takes 20% of its total, at least 50, within 30
 /// minutes, on the provider's checkout page, here the fake's; staff orders take none.
 /// </summary>
-public sealed class DepositTests(ApiFactory api) : OrderTestBase(api)
+public sealed class DepositTests(ApiFactory api) : PaymentTestBase(api)
 {
-    private const string Buyer = "buyer@harbour.example";
-    private const string Thursday8 = "2027-03-04T08:00";
-    private const string Friday17 = "2027-03-05T17:00";
-    private static readonly TimeSpan Auckland = TimeSpan.FromHours(13);
-
-    private FakeGateway Fake => Api.Services.GetRequiredService<FakeGateway>();
-
     [Fact]
     public async Task Placing_an_online_order_takes_a_deposit_to_pay_on_the_providers_page_within_30_minutes()
     {
@@ -147,29 +140,4 @@ public sealed class DepositTests(ApiFactory api) : OrderTestBase(api)
         await AssertProblem(twice, HttpStatusCode.Conflict, "INVALID_TRANSITION");
         Assert.True(shown.ExpiresAt >= order.Deposit.PayBy);
     }
-
-    private async Task<HttpClient> BuyerAsync(string email = Buyer, int? customerId = null)
-    {
-        await Api.CreateCustomerLoginAsync(email, customerId ?? Account.Id);
-        return await Api.SignedInShopClientAsync(email);
-    }
-
-    private Task<int?> LoginIdAsync() =>
-        Api.QueryAsync(db => db.Users.Where(u => u.Email == Buyer).Select(u => (int?)u.Id).SingleAsync(Ct));
-
-    /// <summary>Adds a mini to an empty cart and places it.</summary>
-    private async Task<ShopOrderResponse> PlaceAsync(HttpClient client)
-    {
-        var cart = await (await SendAsync(
-                client,
-                HttpMethod.Post,
-                "/api/shop/cart/lines",
-                new { product = Mini.Slug, quantity = 1, branch = "auckland", pickupAt = Thursday8, returnAt = Friday17 }))
-            .ReadOkJsonAsync<CartResponse>();
-        return await (await SendAsync(
-                client, HttpMethod.Post, "/api/shop/orders", new { expectedTotal = cart.Price!.Total.Amount }, $"\"{cart.Version}\""))
-            .ReadOkJsonAsync<ShopOrderResponse>(HttpStatusCode.Created);
-    }
-
-    private static decimal Amount(RentalMimic.Api.Modules.Pricing.Money money) => decimal.Parse(money.Amount, CultureInfo.InvariantCulture);
 }

@@ -76,9 +76,25 @@ public sealed class Payment : AuditableEntity
     public byte[] RowVersion { get; set; } = [];
 }
 
+/// <summary>
+/// A provider's event the webhook has handled (M14), kept so a repeated delivery changes nothing.
+/// Written in the same transaction as what the event changed.
+/// </summary>
+public sealed class PaymentWebhookEvent : IInsertOnly
+{
+    /// <summary>The provider's own ID for the event, such as <c>evt_…</c>.</summary>
+    public string EventId { get; init; } = string.Empty;
+
+    public string Type { get; init; } = string.Empty;
+
+    public DateTimeOffset ReceivedAt { get; init; }
+}
+
 public static class PaymentsDb
 {
     public static DbSet<Payment> Payments(this AppDbContext db) => db.Set<Payment>();
+
+    public static DbSet<PaymentWebhookEvent> PaymentWebhookEvents(this AppDbContext db) => db.Set<PaymentWebhookEvent>();
 }
 
 internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
@@ -97,6 +113,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         payment.HasIndex(p => p.OrderId).IsUnique();
         payment.HasIndex(p => p.SessionId).IsUnique().HasFilter("[SessionId] IS NOT NULL");
 
+        // A refund's event names the payment by the provider's payment ID.
+        payment.HasIndex(p => p.PaymentIntentId).IsUnique().HasFilter("[PaymentIntentId] IS NOT NULL");
+
         // The deposit job finds unpaid deposits past their time and refunds that are due.
         payment.HasIndex(p => new { p.Status, p.PayBy });
         payment.Property(p => p.Amount).HasPrecision(19, 2);
@@ -114,4 +133,19 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
     private static string All<TEnum>()
         where TEnum : struct, Enum =>
         string.Join(", ", Enum.GetValues<TEnum>().Select(v => $"'{v}'"));
+}
+
+internal sealed class PaymentWebhookEventConfiguration : IEntityTypeConfiguration<PaymentWebhookEvent>
+{
+    public const int MaxEventIdLength = 255;
+
+    public const int MaxTypeLength = 100;
+
+    public void Configure(EntityTypeBuilder<PaymentWebhookEvent> webhookEvent)
+    {
+        webhookEvent.ToTable("PaymentWebhookEvents");
+        webhookEvent.HasKey(e => e.EventId);
+        webhookEvent.Property(e => e.EventId).HasMaxLength(MaxEventIdLength).IsUnicode(false);
+        webhookEvent.Property(e => e.Type).HasMaxLength(MaxTypeLength).IsUnicode(false);
+    }
 }

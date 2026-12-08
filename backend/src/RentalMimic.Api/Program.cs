@@ -63,6 +63,7 @@ api.MapAvailabilityModule();
 api.MapCustomersModule();
 api.MapPricingModule();
 api.MapOrdersModule();
+api.MapPaymentsModule();
 api.MapTransfersModule();
 api.MapShopModule();
 app.MapLiveBoardModule();

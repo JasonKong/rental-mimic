@@ -16,4 +16,6 @@ export const OrderEventType = {
   CheckedIn: 'CheckedIn',
   Closed: 'Closed',
   Cancelled: 'Cancelled',
+  DepositPaid: 'DepositPaid',
+  DepositRefunded: 'DepositRefunded',
 } as const;

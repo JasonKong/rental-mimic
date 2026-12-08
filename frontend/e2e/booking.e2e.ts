@@ -147,10 +147,17 @@ test('a customer books on the storefront, reads the confirmation, and staff hand
   await expectNoSeriousProblem(page, 'the test payment page');
   await page.getByRole('button', { name: `Pay ${deposit}` }).press('Enter');
 
-  // Back on the order, which says what is left to pay at the branch.
+  // Back on the order: the provider's event has recorded the deposit paid, and the page says
+  // what is left to pay at the branch.
   await expect(page).toHaveURL(new RegExp(`/account/orders/${number}\\?paid=1$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Order ${number}`);
-  await expect(page.getByText(/confirming your payment|still being confirmed/)).toBeVisible();
+  await expect(
+    page.getByText('Thank you: your deposit is paid, and the equipment is reserved for you.'),
+  ).toBeVisible();
+  const depositSection = page.getByRole('region', { name: 'Deposit' });
+  await expect(
+    depositSection.getByText('Status', { exact: true }).locator('xpath=following-sibling::dd[1]'),
+  ).toHaveText('Paid');
   await expect(
     page.getByText('Total', { exact: true }).locator('xpath=following-sibling::dd[1]'),
   ).toHaveText(total);

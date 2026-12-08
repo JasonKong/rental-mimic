@@ -42,6 +42,15 @@ describe('order event details', () => {
     ]);
   });
 
+  it('gives a deposit event its amount and what caused it', () => {
+    expect(
+      describeEventData({
+        deposit: { amount: '50.00', currency: 'NZD' },
+        reason: 'The payment provider confirmed the payment.',
+      }),
+    ).toEqual(['Deposit NZD 50.00', 'Reason: The payment provider confirmed the payment.']);
+  });
+
   it('says nothing for an event without details', () => {
     expect(describeEventData(null)).toEqual([]);
     expect(describeEventData({ units: [], damaged: [], reason: null })).toEqual([]);

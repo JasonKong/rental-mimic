@@ -25,6 +25,12 @@ public enum OrderEventType
     CheckedIn,
     Closed,
     Cancelled,
+
+    /// <summary>An online order's deposit was paid (M14); the order's status does not change.</summary>
+    DepositPaid,
+
+    /// <summary>An online order's paid deposit was refunded (M14).</summary>
+    DepositRefunded,
 }
 
 /// <summary>

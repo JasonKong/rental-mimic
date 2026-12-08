@@ -60,6 +60,8 @@ export const orderEventLabels: Record<OrderEventType, string> = {
   CheckedIn: 'Checked in',
   Closed: 'Closed',
   Cancelled: 'Cancelled',
+  DepositPaid: 'Deposit paid',
+  DepositRefunded: 'Deposit refunded',
 };
 
 export const orderEventColors: Record<OrderEventType, string> = {
@@ -70,9 +72,11 @@ export const orderEventColors: Record<OrderEventType, string> = {
   CheckedIn: 'green',
   Closed: 'gray',
   Cancelled: 'red',
+  DepositPaid: 'green',
+  DepositRefunded: 'gray',
 };
 
-/** What an event recorded, a line each: the new total, the units, swaps, damage or a reason. */
+/** What an event recorded, a line each: the new total, the units, swaps, damage, a deposit or a reason. */
 export function describeEventData(data: OrderEventData | null): string[] {
   if (data === null) {
     return [];
@@ -93,6 +97,10 @@ export function describeEventData(data: OrderEventData | null): string[] {
 
   if (data.damaged && data.damaged.length > 0) {
     lines.push(`Damaged ${data.damaged.join(', ')}`);
+  }
+
+  if (data.deposit) {
+    lines.push(`Deposit ${formatMoney(data.deposit)}`);
   }
 
   if (data.reason) {
