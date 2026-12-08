@@ -11,10 +11,13 @@ import {
 } from './fixtures';
 
 /**
- * Online booking (M13): the seeded customer login books on the storefront, reads the confirmation
- * in Mailpit, and Auckland's staff hand the equipment over in the back office; another booking is
- * cancelled online. Both use the login's one cart, and Playwright runs the tests one at a time. The
- * browser's clock starts with the app's, so a hold's time left reads as the customer would see it.
+ * Online booking (M13) and its deposit (M14), with the fake payment provider: the seeded customer
+ * login books on the storefront, pays the deposit on the provider's test page, reads the
+ * confirmation in Mailpit, and Auckland's staff see the deposit paid and hand the equipment over in
+ * the back office; another booking is cancelled online; a third is paid from its own page,
+ * cancelled, and refunded by the deposit job. They use the login's one cart, and Playwright runs
+ * the tests one at a time. The browser's clock starts with the app's, so a hold's time left reads
+ * as the customer would see it. No Stripe key is needed.
  */
 const backOffice = process.env.E2E_BASE_URL ?? 'http://localhost:8180';
 
@@ -193,6 +196,15 @@ test('a customer books on the storefront, reads the confirmation, and staff hand
     .filter({ hasText: /^(Quote|Reserved|On rent|Returned|Closed)$/ });
   await expect(status).toHaveText('Reserved');
 
+  // Staff see the deposit paid, and what is left to take at the counter.
+  const officeDeposit = office.getByRole('region', { name: 'Deposit' });
+  await expect(officeDeposit.locator('.ant-tag')).toHaveText('Paid');
+  await expect(officeDeposit).toContainText(`NZD ${amountOf(deposit)}`);
+  await expect(officeDeposit).toContainText('Test provider: no money moves');
+  await expect(
+    office.getByRole('region', { name: 'History' }).getByText('Deposit paid'),
+  ).toBeVisible();
+
   await office
     .getByRole('group', { name: 'Order actions' })
     .getByRole('button', { name: 'Check out' })
@@ -276,4 +288,79 @@ test('a customer cancels an online booking while it is early enough', async ({ p
     params: { branch: 'auckland', product: product.slug, quantity: 1, from, to },
   });
   expect(((await again.json()) as { band: string }).band).toBe('Available');
+});
+
+test('a customer pays the deposit from the order page, cancels online, and has it refunded', async ({
+  page,
+  request,
+}) => {
+  // The deposit job refunds within a minute of the cancel; the test waits for it.
+  test.setTimeout(180_000);
+  await page.clock.install({ time: start });
+  const from = '2027-03-23T08:00';
+  const to = '2027-03-25T16:00';
+  const product = await bookableProduct(request, from, to);
+
+  // Booked through the API, as the test above does; the deposit is left to pay from its page.
+  const shop = page.request;
+  const login = await shop.post(`${storefrontUrl}/api/shop/auth/login`, {
+    data: { email: customer.email, password: password() },
+  });
+  expect(login.status()).toBe(200);
+  const added = await shop.post(`${storefrontUrl}/api/shop/cart/lines`, {
+    data: { product: product.slug, quantity: 1, branch: 'auckland', pickupAt: from, returnAt: to },
+  });
+  expect(added.status()).toBe(200);
+  const cart = (await added.json()) as { version: string; price: { total: { amount: string } } };
+  const placed = await shop.post(`${storefrontUrl}/api/shop/orders`, {
+    data: { expectedTotal: cart.price.total.amount },
+    headers: { 'If-Match': `"${cart.version}"`, 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const { number } = (await placed.json()) as { number: string };
+
+  // The order's page asks for the deposit; the fake provider's test page takes it.
+  await page.goto(`/account/orders/${number}`);
+  const depositSection = page.getByRole('region', { name: 'Deposit' });
+  const depositStatus = depositSection
+    .getByText('Status', { exact: true })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(depositStatus).toHaveText('Waiting to be paid');
+  await page.getByRole('button', { name: 'Pay the deposit' }).click();
+  await expect(page).toHaveURL(/\/fake-checkout\/cs_fake_[0-9a-f]+$/);
+  await page.getByRole('button', { name: /^Pay \$[\d,]+\.\d{2}$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/account/orders/${number}\\?paid=1$`));
+  await expect(depositStatus).toHaveText('Paid');
+
+  // Cancel it: the email says the deposit goes back to the card.
+  await page.getByRole('button', { name: 'Cancel this order' }).click();
+  await page
+    .getByRole('group', { name: new RegExp(`^Cancel order ${number}\\?`) })
+    .getByRole('button', { name: 'Yes, cancel it' })
+    .click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Your order is cancelled. We have emailed you to say so.',
+  );
+  const email = await emailText(
+    request,
+    customer.email,
+    `Your Mimic Hire booking ${number} is cancelled`,
+  );
+  expect(email).toMatch(
+    /The deposit you paid, [\d.]+ NZD, is refunded to the card you paid with\./,
+  );
+
+  // The deposit job refunds it through the fake provider; the order's page then says so.
+  await expect
+    .poll(
+      async () => {
+        const answer = await shop.get(`${storefrontUrl}/api/shop/orders/${number}`);
+        return ((await answer.json()) as { deposit: { status: string } }).deposit.status;
+      },
+      { timeout: 150_000, intervals: [2_000, 5_000] },
+    )
+    .toBe('Refunded');
+  await page.reload();
+  await expect(depositStatus).toHaveText('Refunded');
+  await expectNoSeriousProblem(page, 'an order cancelled with its deposit refunded');
 });

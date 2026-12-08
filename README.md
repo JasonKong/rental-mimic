@@ -103,6 +103,8 @@ Sign in with any of the seeded users. In development they all share the password
 
 Tests: `dotnet test` in `backend/`; `pnpm test` in `frontend/`; `scripts/e2e.sh` for the Playwright tests against the app image (once: `pnpm exec playwright install chromium` in `frontend/`).
 
+Payments (M14): an online order takes a deposit through a fake payment provider, whose test page moves no money, unless `Payments:Provider` is `Stripe`. With a Stripe account's test keys, `scripts/stripe-demo.sh` books, pays, cancels and refunds an order against Stripe's test mode, by hand; its header says what it needs. The keys stay in the environment, never in the repository, and CI needs none.
+
 ## Licence
 
 MIT; see [LICENSE](LICENSE). All data in the repository is made up.
