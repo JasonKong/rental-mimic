@@ -40,10 +40,55 @@ public static partial class BranchRules
             && string.Equals(zone.Id, id, StringComparison.Ordinal);
     }
 
-    private static readonly Lazy<FrozenSet<string>> ListedIanaZones = new(() => TimeZoneInfo.GetSystemTimeZones()
-        .Where(zone => zone.HasIanaId)
-        .Select(zone => zone.Id)
-        .ToFrozenSet(StringComparer.OrdinalIgnoreCase));
+    private static readonly Lazy<FrozenSet<string>> ListedIanaZones = new(ListIanaZones);
+
+    /// <summary>
+    /// The zones' names as the machine's zone database spells them. Where it is a folder of files
+    /// (Linux and macOS), the names come from the files themselves: the ids .NET holds are not used,
+    /// since on a file system that ignores case .NET keeps the spelling it was first asked for.
+    /// Elsewhere they come from the ids .NET lists.
+    /// </summary>
+    private static FrozenSet<string> ListIanaZones()
+    {
+        var folder = Environment.GetEnvironmentVariable("TZDIR");
+        folder = string.IsNullOrEmpty(folder) ? "/usr/share/zoneinfo" : folder;
+        IEnumerable<string> names = Directory.Exists(folder) ? NamesOnDisk(folder) : [];
+
+        var fromDisk = names.ToList();
+        if (fromDisk.Count > 0)
+        {
+            return fromDisk.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return TimeZoneInfo.GetSystemTimeZones()
+            .Where(zone => zone.HasIanaId)
+            .Select(zone => zone.Id)
+            .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The files of the zone folder that are zones: no extension, not under <c>posix</c> or
+    /// <c>right</c> (copies of the same zones), and ones .NET can read as a zone with an IANA name.
+    /// </summary>
+    private static IEnumerable<string> NamesOnDisk(string folder)
+    {
+        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            var name = Path.GetRelativePath(folder, path).Replace('\\', '/');
+            if (name.StartsWith("posix/", StringComparison.Ordinal)
+                || name.StartsWith("right/", StringComparison.Ordinal)
+                || Path.GetFileName(name).Contains('.', StringComparison.Ordinal)
+                || Path.GetFileName(name).StartsWith('+'))
+            {
+                continue;
+            }
+
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(name, out var zone) && zone.HasIanaId)
+            {
+                yield return name;
+            }
+        }
+    }
 
     /// <summary>The calendar date at <paramref name="instant"/> in the branch's time zone, such as "today".</summary>
     public static DateOnly LocalDate(DateTimeOffset instant, string timeZoneId) =>
