@@ -74,7 +74,7 @@ test('staff take an order from finding equipment to closing it', async ({ page, 
   };
   const paid = await page.request.post(`/api/orders/${id}/payments`, {
     headers: { 'If-Match': `"${settlement.version}"` },
-    data: { kind: 'Payment', method: 'Cash', amount: settlement.balance.amount },
+    data: { kind: 'Payment', method: 'Cash', amount: Number(settlement.balance.amount) },
   });
   expect(paid.ok()).toBe(true);
   await page.reload();
