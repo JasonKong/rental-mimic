@@ -20,7 +20,7 @@ rental-mimic 是一个简化的设备租赁公司后台系统，包括分店、�
 
 **不做的事**
 
-- 收款、发票文件、会计。
+- 会计，以及真正的资金流动。发票和订单的结算随 M16 加入；在那之前它们是非目标。
 - 送货和运输调度。
 - 手机 App。公开网站（前台）从 M11 起开始做；在那之前它也是不做的事。
 - 对接真实的外部系统。
@@ -1383,6 +1383,78 @@ sequenceDiagram
 
 **退出标准**：付款、webhook、未付订单的取消和退款都有测试，CI 不需要 Stripe 密钥。项目负责人在 2026-12-10 暂停了上线，那时健康检查、`migrate` 和 `reset` 命令以及 Bicep 文件已经做好，上线的标准移到了“Going live (deferred)”里程碑：项目负责人选定托管平台后，`main` 变绿就自动上线，可以回滚，站点出错时发出告警，云上费用在项目负责人同意的范围内。上面“上线”部分描述的都是这项被推迟的工作。
 
+## M16 结算
+
+**目标**：补上订单的钱的闭环。还车之后，员工加上客户在租金之外还欠的钱（设备损坏、清洁），在分店收款或退款，然后开出发票并关闭订单。M14 的押金是在线订单的第一笔付款，M16 是用掉它的地方。钱仍然不会真的移动：员工在分店收的钱只是一条记录，Stripe 仍然只用测试模式。
+
+**Billing 模块。** 新模块 `Billing` 保存附加费用、分店收到的付款和发票。它调用 Orders 模块，并读取 Payments 模块的押金，所以依赖箭头是 `Billing → Orders` 和 `Billing → Payments`。Orders 不能反过来调用它，所以关闭订单通过 Orders 定义、Billing 实现的一个端口 `IOrderSettlement` 完成，就像 Payments 的 `IDepositNotices` 由 Shop 实现一样。`close` 动作在它自己的事务里调用它。
+
+**数据**
+
+| 表 | 列 |
+| --- | --- |
+| OrderCharges | Id、OrderId、Type（`Damage`、`Cleaning`、`Other`）、Description、AssetId（可选，订单里的一台设备）、Net、TaxRate、Tax、Total、RowVersion、审计列 |
+| OrderPayments | Id、OrderId、Kind（`Payment`、`Refund`）、Method（`Cash`、`Card`、`BankTransfer`）、Amount、Reference（可选）、At、TakenBy；只能插入 |
+| Invoices | Id、OrderId（唯一）、Number（唯一）、IssuedAt、Currency、TaxRate、Lines（JSON）、Gross、Discount、Subtotal、Charges、Tax、Total、DepositApplied、PaidAtBranch、WrittenOff；只能插入 |
+| InvoiceCounters | RegionId、Last：一个区域用过的最后一个发票号 |
+| OrderEvents | 五个新类型：`ChargeAdded`、`ChargeRemoved`、`PaymentTaken`、`RefundGiven` 和 `WrittenOff`，加进对 `Type` 的检查 |
+
+- 金额是 `decimal(19,2)`。附加费用的税是它的净额乘以订单的税率，按“远离零”舍入到分，税率复制到附加费用上，就像订单复制税率一样。客户折扣只用于租金，从不用于附加费用。
+- `OrderPayments` 和 `Invoices` 像审计日志一样只能插入：触发器拒绝一切更新和删除，拦截器拒绝保存这样的修改。没有红字发票：付款记错了就退款，发票开错了是以后的想法。
+- 晚还不需要单独的附加费用。M5 在还车时已经按实际时段计价，所以多留的时间按订单的费率多算几天。
+
+**余额，这家虚构公司的一条规则**
+
+`SettlementCalculator` 是纯函数：输入是订单总额、附加费用、已付的押金，以及分店收的付款和退款。
+
+- `Balance = Total + Charges − Deposit − Payments + Refunds`，其中 `Total` 是订单总额（M5），`Charges` 是附加费用合计的和，`Deposit` 是押金状态为 `Paid` 时的押金金额，否则为零，`Payments` 和 `Refunds` 是两种记录各自的和。
+- 余额为正，是客户欠的；为负，是分店欠客户的；为零，已结清。
+- 只有余额为正时才接受付款，且不超过余额；只有余额为负时才接受退款，且不超过余额的绝对值。所以订单永远不会多收，也不会退还没付过的钱。
+- 一切都用订单的币种，从不在浏览器里计算。
+
+**规则**
+
+- 附加费用只在订单处于 `Returned` 时添加和删除，由在订单所属分店工作的员工、订单所在区域的区域经理和管理员操作。损坏费用可以指向这个订单里还车时标为 `Damaged` 的设备。金额大于 0 且不超过 100,000；说明为 1 到 200 个字符。
+- 付款和退款可以在订单处于 `OnRent` 或 `Returned` 时记录，操作的人相同。`OnRent` 时的付款是预付，抵扣最终的余额。
+- `close`（Returned → Closed）要求余额为零。否则返回 409 `UNSETTLED`，带上余额，什么都不做。订单所在区域的区域经理或管理员，可以带上 `writeOff` 和原因（1 到 200 个字符）关闭一个仍欠钱的订单：余额变成一条 `WrittenOff` 事件，发票里也记录它。分店欠客户的余额不能核销，必须先退款。
+- 发票与关闭在同一个事务里生成。号码是 `<RegionCode>-INV-<000000>`，每个区域连续无间隔：关闭时用 update 取得该区域在 `InvoiceCounters` 的那一行，事务结束前一直持有它，所以同一区域的两次关闭排队，失败的关闭不占用号码。（订单自己的号码来自 `SEQUENCE`，可以有间隔；发票的不行。）
+- 发票复制它需要的内容：客户、各行及其费率和明细、附加费用、各项合计、已抵扣的押金和分店已收的钱。之后改价格表、客户或产品，都不会改变任何发票。
+- M16 之前关闭的订单没有发票，它的页面会这样说明。
+
+**API**
+
+- `GET /api/orders/{id}/settlement`：订单总额、附加费用、押金（金额和状态）、付款和退款、余额，以及调用者能否核销。在调用者范围之外是 404。
+- `POST /api/orders/{id}/charges`（`type`、`description`、`amount`、可选的 `assetId`）和 `DELETE /api/orders/{id}/charges/{chargeId}`。
+- `POST /api/orders/{id}/payments`（`kind`、`method`、`amount`、可选的 `reference`，最多 100 个字符）。
+- 这三个都需要 `If-Match`，接受 `Idempotency-Key`，在同一个事务里写一条事件，并让订单有新的版本，和订单动作一样，返回结算信息。
+- `POST /api/orders/{id}/close` 接受可选的 `writeOff`（带 `reason`）。余额不为零又没有它，是 409 `UNSETTLED`。
+- `GET /api/orders/{id}/invoice`：发票，订单没有发票则 404。`GET /api/shop/orders/{number}/invoice`：客户自己已关闭订单的同样内容；别的客户的订单和没有发票的订单都是 404。
+- 员工的订单答复不变。新的错误：409 `UNSETTLED`；状态不对时的附加费用或付款是 409 `INVALID_TRANSITION`；金额超过余额是 `amount` 上的字段错误。
+
+**邮件**：订单带发票关闭时，客户通过发件箱（M12）收到一封“Your invoice”邮件，带有前台上发票的链接。
+
+**后台**
+
+- 租出中、已还车或已关闭的订单显示 Settlement 区块：租金总额、附加费用、已付的押金、分店收到的和退还的，以及余额，都是带币种的钱。
+- “Add charge”、“Take payment”，以及余额为负时的“Give refund”会打开对话框；订单在已还车状态时，附加费用可以删除。
+- “Close and invoice”先显示余额。余额仍欠着时，有权限的人可以“Write off”，并填写原因。
+- 发票有自己的页面 `/orders/{id}/invoice`，带打印样式，所以浏览器自己的打印就能做出纸质或 PDF 副本。不加 PDF 库。
+
+**前台**：客户已还车或已关闭的订单显示它的附加费用和余额，已关闭的订单链接到 `/account/orders/{number}/invoice` 上的发票，同样可以打印。
+
+**种子数据**：种子里已关闭的订单有发票、一笔付款，其中一个还有一笔退款；有一台设备损坏的已还车订单有一笔损坏费用，余额仍然欠着。
+
+**测试**
+
+- 单元：用 FsCheck 对随机的订单、附加费用、押金和付款检查 `SettlementCalculator`（余额恒等式；附加费用的税按“远离零”舍入且加起来一致；付款和退款的上限；未付的押金不计入）；状态机里余额结清与否时的 `close`；发票号的格式。
+- 集成：添加和删除附加费用（状态、范围、事件、版本、幂等、必须是标为损坏的设备）；付款和退款及其上限；有欠款时 `close` 被拒绝（409 `UNSETTLED`），欠客户钱时也被拒绝；区域经理和管理员的核销，员工得到 403；价格表变化后发票保持原来的数字；`OrderPayments` 和 `Invoices` 拒绝更新和删除。
+- 并发：同一区域同时二十次关闭，发票号是 1 到 20 没有间隔；中途失败的关闭不留间隔；两笔付款争抢余额的最后一部分，只有一笔成功。
+- 授权：别的分店的员工得到 404；客户的登录被所有员工端点拒绝，并且只看得到自己的发票；新路由加进隔离矩阵。
+- 前台和后台（Vitest）：结算区块、对话框、`UNSETTLED` 和核销、发票页面。
+- 端到端：一个在线订单带着损坏的设备还车，加一笔附加费用，付清余额，关闭订单，发票显示在屏幕上，客户的邮件到了 Mailpit，客户在前台看到发票。
+
+**退出标准**：除了有记录的核销，订单有欠款时不能关闭；一个区域里每个发票号只用一次、没有间隔，并发时也一样；余额恒等式在随机输入上成立；端到端路径在 CI 里通过；员工订单的测试原样通过。
+
 ## 路线图
 
 | 里程碑 | 主题 | 主要学到的东西 |
@@ -1402,6 +1474,7 @@ sequenceDiagram
 | M13 | 在线预订 | 用 hold 做购物车、跨模块在一个事务里下单、员工与公众之间的并发 |
 | M14 | 支付与上线 | 支付服务的测试模式和 webhook、健康检查、`migrate` 和 `reset` 命令以及 Bicep 文件。上线本身（部署与监控）由项目负责人暂停，放在“Going live (deferred)”里程碑里 |
 | M15 | 日常维护 | 代码扫描、一个依赖机器环境的时区测试、SMTP 登录设置、把镜像发布到镜像仓库 |
+| M16 | 结算 | 账目对得上的钱：纯函数的余额计算、并发下无间隔的发票号、不能修改的表、开出后永不改变的发票 |
 
 每个里程碑开始时，会变成一个 GitHub milestone，每项任务一个 issue。
 
