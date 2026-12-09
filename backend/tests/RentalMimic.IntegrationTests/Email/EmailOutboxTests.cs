@@ -91,6 +91,49 @@ public sealed class EmailOutboxTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task A_server_that_wants_a_login_gets_the_configured_one()
+    {
+        await using var smtp = new FakeSmtpServer { RequireLogin = ("mailer", "s3cret") };
+        await using var host = EmailHost(smtp.Port, user: "mailer", password: "s3cret");
+        await Api.SaveAsync(Queued(Recipient, "Welcome", Api.Time.GetUtcNow()));
+
+        Assert.Equal(1, await SendDueAsync(host));
+
+        Assert.Equal("Welcome", Assert.Single(smtp.Received).Message.Subject);
+        Assert.NotNull(Assert.Single(await MessagesAsync()).SentAt);
+    }
+
+    [Fact]
+    public async Task A_wrong_login_fails_the_send_and_the_error_does_not_hold_the_password()
+    {
+        await using var smtp = new FakeSmtpServer { RequireLogin = ("mailer", "s3cret") };
+        await using var host = EmailHost(smtp.Port, user: "mailer", password: "wrong-password");
+        await Api.SaveAsync(Queued(Recipient, "Welcome", Api.Time.GetUtcNow()));
+
+        Assert.Equal(1, await SendDueAsync(host));
+
+        var message = Assert.Single(await MessagesAsync());
+        Assert.Empty(smtp.Received);
+        Assert.Equal((null, 1), (message.SentAt, message.Attempts));
+        Assert.NotNull(message.LastError);
+        Assert.DoesNotContain("wrong-password", message.LastError, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cret", message.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_server_that_wants_a_login_refuses_an_email_sent_without_one()
+    {
+        await using var smtp = new FakeSmtpServer { RequireLogin = ("mailer", "s3cret") };
+        await using var host = EmailHost(smtp.Port);
+        await Api.SaveAsync(Queued(Recipient, "Welcome", Api.Time.GetUtcNow()));
+
+        Assert.Equal(1, await SendDueAsync(host));
+
+        Assert.Empty(smtp.Received);
+        Assert.Equal(1, Assert.Single(await MessagesAsync()).Attempts);
+    }
+
+    [Fact]
     public async Task A_failed_send_is_tried_again_after_1_minute_doubling_to_1_hour_and_given_up_after_10_tries()
     {
         var transport = new FailingTransport();
@@ -256,10 +299,12 @@ public sealed class EmailOutboxTests(ApiFactory api) : ApiTest(api)
     };
 
     /// <summary>The API with an SMTP server at <paramref name="port"/> on this machine. It runs no background job (ApiFactory), so each test sends by hand.</summary>
-    private WebApplicationFactory<Program> EmailHost(int port) => Api.WithWebHostBuilder(builder =>
+    private WebApplicationFactory<Program> EmailHost(int port, string user = "", string password = "") => Api.WithWebHostBuilder(builder =>
     {
         builder.UseSetting("Email:SmtpHost", "127.0.0.1");
         builder.UseSetting("Email:SmtpPort", port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Email:SmtpUser", user);
+        builder.UseSetting("Email:SmtpPassword", password);
     });
 
     private async Task<int> SendDueAsync(WebApplicationFactory<Program> host)

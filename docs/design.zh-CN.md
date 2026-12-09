@@ -1113,7 +1113,7 @@ stateDiagram-v2
 
 - 一封邮件是 `EmailOutbox` 里的一行，和发出它的修改写在同一个事务里，所以失败的修改什么也不发。一个后台服务每 5 秒通过 SMTP（MailKit）发送到期的行，每次发送是一个 trace span；失败的在 1 分钟后重试，然后加倍，最多到 1 小时，最多 10 次。发出的行保留发送时间，去掉包含链接的正文；放弃的行也去掉正文，保留最后一次错误供日志查看。发出或放弃的行 30 天后删除。每次发送的 trace span 带邮件的用途和第几次尝试，日志带用途和 id；两者都不写收件人。
 - 每封邮件都有纯文本和 HTML 两种正文，用代码里的简短模板生成，所有值都经过编码。链接指向前台的地址 `Email:SiteUrl`。
-- 设置：`Email:SmtpHost`、`Email:SmtpPort`、`Email:From`、`Email:SiteUrl`。没有主机时（测试中和默认的开发环境都是这样）什么也不发，行留着等待；测试读取这些行。`From` 必须是一个名字加一个地址，`SiteUrl` 必须是不带查询串的绝对 http 或 https URL，端口在 1 到 65535 之间；每次启动都会检查，不管有没有主机，有一项不对 API 就不启动。
+- 设置：`Email:SmtpHost`、`Email:SmtpPort`、`Email:From`、`Email:SiteUrl`，对真正的邮件服务器（M15）还有 `Email:SmtpUser` 和 `Email:SmtpPassword`（设置了它们，传输就会登录）以及 `Email:SmtpSecurity`：`Auto`（默认：服务器提供 TLS 就用）、`StartTls`（必须用 TLS，否则不发）、`Tls`（从第一个字节起就是 TLS）或 `None`。没有主机时（测试中和默认的开发环境都是这样）什么也不发，行留着等待；测试读取这些行。`From` 必须是一个名字加一个地址，`SiteUrl` 必须是不带查询串的绝对 http 或 https URL，端口在 1 到 65535 之间，安全模式是这四个之一，用户和密码要么都设置要么都为空；每次启动都会检查，不管有没有主机，有一项不对 API 就不启动。密码是机密：它属于托管平台的机密存储，从不进仓库，保存在邮件上的错误信息也从不包含它。
 - 开发、演示和端到端测试把邮件发到 compose 里的本地邮件捕获器 Mailpit：网页在 `http://localhost:8025`，SMTP 在 1025。用 `dotnet run` 运行的 API 设置 `Email:SmtpHost=localhost` 和 `Email:SmtpPort=1025` 就发到它那里。
 
 **我的账户**

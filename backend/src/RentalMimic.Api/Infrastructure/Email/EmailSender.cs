@@ -46,7 +46,8 @@ public interface IEmailTransport
 
 /// <summary>
 /// SMTP with MailKit: a connection for each email, which is plenty for sign-up and password
-/// emails. TLS when the server offers it; Mailpit, in development and CI, does not.
+/// emails. Secured as <c>Email:SmtpSecurity</c> says (TLS when the server offers it, by default;
+/// Mailpit, in development and CI, does not), and logged in when <c>Email:SmtpUser</c> is set.
 /// </summary>
 public sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailTransport
 {
@@ -61,7 +62,12 @@ public sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailT
         message.Body = new BodyBuilder { TextBody = email.Text, HtmlBody = email.Html }.ToMessageBody();
 
         using var client = new SmtpClient { Timeout = (int)Timeout.TotalMilliseconds };
-        await client.ConnectAsync(options.Value.SmtpHost, options.Value.SmtpPort, SecureSocketOptions.StartTlsWhenAvailable, ct);
+        await client.ConnectAsync(options.Value.SmtpHost, options.Value.SmtpPort, options.Value.SmtpSecurity.ToSocketOptions(), ct);
+        if (options.Value.SmtpUser.Length > 0)
+        {
+            await client.AuthenticateAsync(options.Value.SmtpUser, options.Value.SmtpPassword, ct);
+        }
+
         await client.SendAsync(new SendRequest(message), ct);
         await client.DisconnectAsync(quit: true, ct);
     }
@@ -226,7 +232,7 @@ public static class EmailSetup
             .BindConfiguration(EmailOptions.SectionName)
             .Validate(
                 options => options.IsValid(),
-                "Email:From must be a name and address, Email:SiteUrl an http or https URL without a query, and Email:SmtpPort between 1 and 65535.")
+                "Email:From must be a name and address, Email:SiteUrl an http or https URL without a query, Email:SmtpPort between 1 and 65535, Email:SmtpSecurity one of Auto, StartTls, Tls and None, and Email:SmtpUser and Email:SmtpPassword both set or both empty.")
             .ValidateOnStart();
         services.AddScoped<EmailOutbox>();
         services.AddScoped<EmailSender>();

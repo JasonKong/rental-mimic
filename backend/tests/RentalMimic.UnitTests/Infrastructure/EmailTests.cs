@@ -1,3 +1,4 @@
+using MailKit.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Email;
@@ -102,6 +103,34 @@ public sealed class EmailTests
         }
 
         Assert.False(options.IsValid());
+    }
+
+    [Theory]
+    [InlineData("mailer", "", false)]
+    [InlineData("", "s3cret", false)]
+    [InlineData("mailer", "s3cret", true)]
+    [InlineData("", "", true)]
+    public void A_login_is_valid_only_whole_or_absent(string user, string password, bool valid)
+    {
+        var options = new EmailOptions { SmtpUser = user, SmtpPassword = password };
+
+        Assert.Equal(valid, options.IsValid());
+    }
+
+    [Fact]
+    public void An_unknown_security_mode_is_invalid()
+    {
+        Assert.False(new EmailOptions { SmtpSecurity = (SmtpSecurity)99 }.IsValid());
+    }
+
+    [Theory]
+    [InlineData(SmtpSecurity.Auto, SecureSocketOptions.StartTlsWhenAvailable)]
+    [InlineData(SmtpSecurity.StartTls, SecureSocketOptions.StartTls)]
+    [InlineData(SmtpSecurity.Tls, SecureSocketOptions.SslOnConnect)]
+    [InlineData(SmtpSecurity.None, SecureSocketOptions.None)]
+    public void Each_security_mode_is_a_socket_option(SmtpSecurity security, SecureSocketOptions expected)
+    {
+        Assert.Equal(expected, security.ToSocketOptions());
     }
 
     [Theory]
