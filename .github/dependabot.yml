@@ -35,6 +35,9 @@ updates:
     groups:
       storefront:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: nuget
     directory: /backend
