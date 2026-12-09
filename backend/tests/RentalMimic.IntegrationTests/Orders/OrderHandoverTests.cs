@@ -78,18 +78,20 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
         Assert.Equal(Nzd("621.00"), returned.Total);
         Assert.Equal([OrderAction.Close], returned.AllowedActions);
 
-        var closed = await (await CloseAsync(thursday, returned)).ReadOkJsonAsync<OrderResponse>();
+        var paid = await PaidInFullAsync(thursday, returned);
+        var closed = await (await CloseAsync(thursday, paid)).ReadOkJsonAsync<OrderResponse>();
 
         Assert.Equal(OrderStatus.Closed, closed.Status);
         Assert.Empty(closed.AllowedActions);
         Assert.Equal(Nzd("621.00"), closed.Total);
         var events = await EventsAsync(closed.Id);
         Assert.Equal(
-            [OrderEventType.Created, OrderEventType.Confirmed, OrderEventType.CheckedOut, OrderEventType.CheckedIn, OrderEventType.Closed],
+            [OrderEventType.Created, OrderEventType.Confirmed, OrderEventType.CheckedOut, OrderEventType.CheckedIn, OrderEventType.PaymentTaken, OrderEventType.Closed],
             events.Select(e => e.Type));
         Assert.Equal("""{"units":["EXC-0001"]}""", events[2].Data);
         Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"},"units":["EXC-0001"]}""", events[3].Data);
-        Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"}}""", events[4].Data);
+        Assert.Equal(OrderEventType.PaymentTaken, events[4].Type);
+        Assert.Equal("""{"total":{"amount":"621.00","currency":"NZD"}}""", events[5].Data);
         var booking = Assert.Single(await BookingsAsync());
         Assert.Equal((BookingStatus.Active, returned.ActualReturnAt!.Value), (booking.Status, booking.EndAt));
     }
@@ -507,7 +509,7 @@ public sealed class OrderHandoverTests(ApiFactory api) : OrderTestBase(api)
         Assert.Equal(onRent.Version, (await again.ReadOkJsonAsync<OrderResponse>()).Version);
 
         using var thursday = await LaterAsync(ToReturn);
-        var returned = await CheckedInAsync(thursday, onRent);
+        var returned = await PaidInFullAsync(thursday, await CheckedInAsync(thursday, onRent));
         var closeKey = Guid.NewGuid().ToString();
         var closed = await (await CloseAsync(thursday, returned, closeKey)).ReadOkJsonAsync<OrderResponse>();
         var closedAgain = await (await CloseAsync(thursday, returned, closeKey)).ReadOkJsonAsync<OrderResponse>();

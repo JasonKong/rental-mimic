@@ -66,6 +66,19 @@ test('staff take an order from finding equipment to closing it', async ({ page, 
   await closeNotice(page, `Order ${number} checked in.`);
   await expect(status).toHaveText('Returned');
 
+  // The customer pays what the hire cost, at the branch. A closed order owes nothing (M16).
+  const id = page.url().match(/\/orders\/(\d+)/)?.[1];
+  const settlement = (await (await page.request.get(`/api/orders/${id}/settlement`)).json()) as {
+    version: string;
+    balance: { amount: string };
+  };
+  const paid = await page.request.post(`/api/orders/${id}/payments`, {
+    headers: { 'If-Match': `"${settlement.version}"` },
+    data: { kind: 'Payment', method: 'Cash', amount: Number(settlement.balance.amount) },
+  });
+  expect(paid.ok()).toBe(true);
+  await page.reload();
+
   // Close: the totals become final.
   await actions.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Close order' }).click();

@@ -1395,7 +1395,7 @@ sequenceDiagram
 | --- | --- |
 | OrderCharges | Id、OrderId、Type（`Damage`、`Cleaning`、`Other`）、Description、AssetId（可选，订单里的一台设备）、Net、TaxRate、Tax、Total、审计列 |
 | OrderPayments | Id、OrderId、Kind（`Payment`、`Refund`）、Method（`Cash`、`Card`、`BankTransfer`）、Amount、Reference（可选）、At、TakenBy；只能插入 |
-| Invoices | Id、OrderId（唯一）、Number（唯一）、IssuedAt、Currency、TaxRate、Lines（JSON）、Gross、Discount、Subtotal、Charges、Tax、Total、DepositApplied、PaidAtBranch、WrittenOff；只能插入 |
+| Invoices | Id、OrderId（唯一）、Number（唯一）、IssuedAt、Currency、TaxRate、OrderNumber、CustomerCode、CustomerName、BranchCode、BranchName、Lines（JSON）、ChargeLines（JSON）、Gross、Discount、Subtotal、HireTax、ChargesNet、ChargesTax、Total、DepositApplied、PaidAtBranch、RefundedAtBranch、WrittenOff、WriteOffReason；只能插入。数据库检查各项合计，以及 `Total − DepositApplied − PaidAtBranch + RefundedAtBranch − WrittenOff` 为零 |
 | InvoiceCounters | RegionId、Last：一个区域用过的最后一个发票号 |
 | OrderEvents | 五个新类型：`ChargeAdded`、`ChargeRemoved`、`PaymentTaken`、`RefundGiven` 和 `WrittenOff`，加进对 `Type` 的检查 |
 
@@ -1453,7 +1453,7 @@ sequenceDiagram
 - 前台和后台（Vitest）：结算区块、对话框、`UNSETTLED` 和核销、发票页面。
 - 端到端：一个在线订单带着损坏的设备还车，加一笔附加费用，付清余额，关闭订单，发票显示在屏幕上，客户的邮件到了 Mailpit，客户在前台看到发票。
 
-**退出标准**：除了有记录的核销，订单有欠款时不能关闭；一个区域里每个发票号只用一次、没有间隔，并发时也一样；余额恒等式在随机输入上成立；端到端路径在 CI 里通过；员工订单的测试原样通过。
+**退出标准**：除了有记录的核销，订单有欠款时不能关闭；一个区域里每个发票号只用一次、没有间隔，并发时也一样；余额恒等式在随机输入上成立；端到端路径在 CI 里通过；员工订单的测试通过，只改动了关闭仍有欠款订单的那些。
 
 ## 路线图
 

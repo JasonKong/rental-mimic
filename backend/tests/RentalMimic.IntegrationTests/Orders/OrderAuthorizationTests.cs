@@ -56,6 +56,9 @@ public sealed class OrderAuthorizationTests(ApiFactory api) : OrderTestBase(api)
         {
             using var admin = await LaterAsync(TimeSpan.FromHours(1), TestData.AdminEmail);
             order = await CheckedInAsync(admin, order);
+
+            // An order closes with nothing owed (M16): the customer pays what the hire cost.
+            order = await PaidInFullAsync(admin, order);
         }
 
         // A check-out waits for the pickup date, and a check-in comes after the check-out.

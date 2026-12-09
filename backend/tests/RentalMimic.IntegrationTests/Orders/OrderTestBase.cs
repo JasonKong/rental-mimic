@@ -155,6 +155,20 @@ public abstract class OrderTestBase(ApiFactory api) : ApiTest(api)
         await (await SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/check-out", AsAllocated(order), IfMatch(order)))
             .ReadOkJsonAsync<OrderResponse>();
 
+    /// <summary>The customer pays what the order still owes at the branch, which an order needs to close (M16). Answers the order again, at its new version.</summary>
+    protected static async Task<OrderResponse> PaidInFullAsync(HttpClient client, OrderResponse order)
+    {
+        var settlement = await GetAsync<RentalMimic.Api.Modules.Billing.SettlementResponse>(client, $"/api/orders/{order.Id}/settlement");
+        using var response = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/orders/{order.Id}/payments",
+            new { kind = "Payment", method = "Cash", amount = decimal.Parse(settlement.Balance.Amount, System.Globalization.CultureInfo.InvariantCulture) },
+            IfMatch(order));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
+        return await GetOrderAsync(client, order.Id);
+    }
+
     protected static async Task<OrderResponse> CheckedInAsync(HttpClient client, OrderResponse order) =>
         await (await SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/check-in", AllGood(order), IfMatch(order)))
             .ReadOkJsonAsync<OrderResponse>();
