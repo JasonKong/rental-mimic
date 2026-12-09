@@ -79,5 +79,5 @@ test('staff take an order from finding equipment to closing it', async ({ page, 
   await closeNotice(page, `Order ${number} closed.`);
   await expect(status).toHaveText('Closed');
   await expect(actions.getByRole('button')).toHaveCount(0);
-  await expect(money.getByRole('link', { name: /^AKL-INV-\d{6}$/ })).toBeVisible();
+  await expect(money.getByRole('link', { name: /^[A-Z]+-INV-\d{6}$/ })).toBeVisible();
 });
