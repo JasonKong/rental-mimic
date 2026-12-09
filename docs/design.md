@@ -20,7 +20,7 @@ The company, branches, products, customers and prices are all made up. Nothing c
 
 **Non-goals**
 
-- Payments, invoice documents, accounting.
+- Accounting, and moving real money. Invoices and the settlement of an order came in with M16; before that they were non-goals.
 - Delivery and transport logistics.
 - A mobile app. A public website came in with M11 (the storefront); before that it was a non-goal.
 - Integration with real external systems.
@@ -1383,6 +1383,77 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: paying, the webhook, the cancel of an unpaid order and the refund all have tests, and CI needs no Stripe key. Going live was paused by the owner on 2026-12-10, after the health checks, the `migrate` and `reset` commands and the Bicep files were built, and its criteria moved to the "Going live (deferred)" milestone: once the owner has chosen a host, `main` goes live by itself when green, can roll back, and raises an alert when the site fails, and the cloud costs stay inside what the owner agreed to. Everything under "Going live" above describes that deferred work.
 
+## M16 Settlement
+
+**Goal**: close the money loop of an order. After a return, staff add what the customer owes beyond the hire (a damaged unit, cleaning), take payment at the branch or give money back, and close the order with an invoice. M14's deposit is the first payment on an online order; M16 is where it is used up. Money still moves nowhere: what staff take at the branch is a record, and Stripe stays in test mode.
+
+**Billing module.** A new module, `Billing`, holds charges, the payments taken at the branch and invoices. It calls the Orders module and reads the Payments module's deposit, so the arrows are `Billing → Orders` and `Billing → Payments`. Orders cannot call it back, so closing an order goes through a port that Orders defines, `IOrderSettlement`, and Billing implements, as Payments' `IDepositNotices` is implemented in Shop. The `close` action calls it inside its own transaction.
+
+**Data**
+
+| Table | Columns |
+| --- | --- |
+| OrderCharges | Id, OrderId, Type (`Damage`, `Cleaning`, `Other`), Description, AssetId (optional, a unit of the order), Net, TaxRate, Tax, Total, RowVersion, audit columns |
+| OrderPayments | Id, OrderId, Kind (`Payment`, `Refund`), Method (`Cash`, `Card`, `BankTransfer`), Amount, Reference (optional), At, TakenBy; insert only |
+| Invoices | Id, OrderId (unique), Number (unique), IssuedAt, Currency, TaxRate, Lines (JSON), Gross, Discount, Subtotal, Charges, Tax, Total, DepositApplied, PaidAtBranch, WrittenOff; insert only |
+| InvoiceCounters | RegionId, Last: the last invoice number a region has used |
+| OrderEvents | Five new types, `ChargeAdded`, `ChargeRemoved`, `PaymentTaken`, `RefundGiven` and `WrittenOff`, in the check on `Type` |
+
+- Amounts are `decimal(19,2)`. A charge's tax is its net times the order's tax rate, rounded half away from zero to the cent, and the rate is copied onto the charge, as an order copies it. The customer's discount applies to the hire only, never to a charge.
+- `OrderPayments` and `Invoices` are insert only, like the audit log: a trigger refuses every update and delete, and the interceptor refuses to save one. There is no credit note: a mistake in a payment is a refund, and a mistake in an invoice is a later idea.
+- Late returns need no charge of their own. M5 already prices the actual period at check-in, so a unit kept longer costs more days at the order's rates.
+
+**The balance, a rule of this made-up company**
+
+`SettlementCalculator` is pure: its inputs are the order's total, its charges, the deposit if it is paid, and the payments and refunds taken at the branch.
+
+- `Balance = Total + Charges − Deposit − Payments + Refunds`, where `Total` is the order's total (M5), `Charges` the sum of the charges' totals, `Deposit` the deposit's amount when its status is `Paid` and nothing otherwise, and `Payments` and `Refunds` the sums of the two kinds.
+- A positive balance is what the customer owes; a negative one is what the branch owes the customer. Zero is settled.
+- A payment is accepted only while the balance is positive and is at most the balance; a refund only while it is negative and is at most the balance's size. So no order is ever overpaid, and money is never returned that was not paid.
+- All of it is in the order's currency and never calculated in the browser.
+
+**Rules**
+
+- Charges are added and removed only while the order is `Returned`, by staff who work at the order's branch, region managers of its region and admins. A damage charge may name a unit that came back `Damaged` on this order. The amount is more than 0 and at most 100,000; the description is 1 to 200 characters.
+- Payments and refunds can be taken while the order is `OnRent` or `Returned`, by the same people. A payment while `OnRent` is an advance on the balance as it will be.
+- `close` (Returned → Closed) needs a balance of zero. Otherwise it answers 409 `UNSETTLED`, with the balance, and does nothing. A region manager of the order's region or an admin may close an order that still owes money by sending `writeOff` with a reason (1 to 200 characters): the balance becomes a `WrittenOff` event and the invoice records it. A balance the branch owes the customer cannot be written off; it must be refunded first.
+- The invoice is made in the same transaction as the close. Its number is `<RegionCode>-INV-<000000>`, gap-free per region: the close takes the region's row in `InvoiceCounters` with an update, which holds the row until the transaction ends, so two closes in one region queue and a close that fails uses no number. (An order's own number comes from a `SEQUENCE` and may have gaps; an invoice's may not.)
+- An invoice copies what it needs: the customer, the lines at their rates and breakdowns, the charges, the totals, the deposit applied and what was paid at the branch. Changing a price list, a customer or a product later changes no invoice.
+- An order closed before M16 has no invoice, and its page says so.
+
+**API**
+
+- `GET /api/orders/{id}/settlement`: the order's total, its charges, the deposit (amount and status), the payments and refunds, the balance, and whether the caller may write it off. 404 outside the caller's scope.
+- `POST /api/orders/{id}/charges` (`type`, `description`, `amount`, optional `assetId`) and `DELETE /api/orders/{id}/charges/{chargeId}`.
+- `POST /api/orders/{id}/payments` (`kind`, `method`, `amount`, optional `reference` of up to 100 characters).
+- All three need `If-Match`, accept `Idempotency-Key`, write an event in the same transaction and give the order a new version, as the order actions do, and answer with the settlement.
+- `POST /api/orders/{id}/close` takes an optional `writeOff` with a `reason`. A balance that is not zero without it is 409 `UNSETTLED`.
+- `GET /api/orders/{id}/invoice`: the invoice, or 404 when the order has none. `GET /api/shop/orders/{number}/invoice`: the same for a customer's own closed order; another customer's order and an order with no invoice are 404.
+- The staff order answers do not change. The new errors: 409 `UNSETTLED`; a charge or a payment in the wrong status is 409 `INVALID_TRANSITION`; an amount over the balance is a field error on `amount`.
+
+**Emails**: when an order is closed with an invoice, the customer gets an "Your invoice" email through the outbox (M12) with a link to the invoice on the storefront.
+
+**Back office**
+
+- An order that is on rent, returned or closed shows a Settlement section: the hire's total, the charges, the deposit paid, what was taken and given back at the branch, and the balance, as money with its currency.
+- "Add charge", "Take payment" and, when the balance is negative, "Give refund" open dialogs; a charge can be removed while the order is returned.
+- "Close and invoice" shows the balance first. A balance still owed offers "Write off" to people who may, with a reason.
+- The invoice is a page of its own, `/orders/{id}/invoice`, with a print stylesheet, so the browser's own print makes the paper or PDF copy. No PDF library is added.
+
+**Storefront**: a customer's returned or closed order shows its charges and balance, and a closed one links to its invoice at `/account/orders/{number}/invoice`, which prints the same way.
+
+**Seed**: the seed's closed orders have invoices, a payment and, for one, a refund; its returned order with a damaged unit has a damage charge and a balance that is still owed.
+
+**Tests**
+
+- Unit: `SettlementCalculator` over random orders, charges, deposits and payments with FsCheck (the balance identity; a charge's tax rounded half away from zero and summing; the bounds on a payment and a refund; a deposit that is not paid counts for nothing); the state machine's `close` with and without a settled balance; the invoice number's format.
+- Integration: adding and removing a charge (status, scope, event, version, idempotency, the unit that must have come back damaged); payments and refunds and their bounds; `close` refused with a balance owed (409 `UNSETTLED`) and refused with money owed to the customer; a write-off by a region manager and an admin and a 403 for staff; an invoice that keeps its figures when a price list changes; `OrderPayments` and `Invoices` refuse updates and deletes.
+- Concurrency: twenty closes in one region at once give invoice numbers 1 to 20 with no gap; a close that fails in the middle leaves no gap; two payments racing for the last of a balance let one in.
+- Authorization: staff of another branch get 404; a customer's login is refused every staff endpoint and sees only its own invoice; the new routes are in the separation matrix.
+- Storefront and back office (Vitest): the settlement section, the dialogs, `UNSETTLED` and the write-off, the invoice pages.
+- End to end: an online order is returned with a damaged unit, a charge is added, the remaining balance is paid, the order is closed, the invoice is on the screen, the customer's email arrives in Mailpit, and the customer sees the invoice on the storefront.
+
+**Exit criteria**: an order cannot be closed with money owed except by a write-off that is recorded; every invoice number in a region is used once with no gap, also under concurrency; the balance identity holds over random inputs; the end-to-end path passes in CI; the staff order tests pass unchanged.
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1402,6 +1473,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M13 | Online booking | Holds as a cart, ordering in one transaction across modules, concurrency between staff and the public |
 | M14 | Payments and going live | A payment provider's test mode and webhooks, health checks, `migrate` and `reset` commands and Bicep files. Going live itself (deployment and monitoring) is paused by the owner, in the "Going live (deferred)" milestone |
 | M15 | Upkeep | Code scanning, a time zone test that depended on the machine, SMTP login settings, publishing images to a registry |
+| M16 | Settlement | Money that adds up: a pure balance calculation, gap-free invoice numbers under concurrency, tables that cannot be changed, an invoice that never changes after it is issued |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
