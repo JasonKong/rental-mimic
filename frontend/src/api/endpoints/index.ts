@@ -8,5 +8,6 @@ export * from './health/health';
 export * from './orders/orders';
 export * from './pricing/pricing';
 export * from './regions/regions';
+export * from './reports/reports';
 export * from './transfers/transfers';
 export * from './users/users';
