@@ -1381,7 +1381,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Seed**: the seeded online order (M13) has its deposit, paid through the fake four minutes after it was placed.
 
-**Exit criteria**: paying, the webhook, the cancel of an unpaid order and the refund all have tests, and CI needs no Stripe key; once the owner has chosen a host, `main` goes live by itself when green, can roll back, and raises an alert when the site fails; the cloud costs stay inside what the owner agreed to.
+**Exit criteria**: paying, the webhook, the cancel of an unpaid order and the refund all have tests, and CI needs no Stripe key. Going live was paused by the owner on 2026-12-10, after the health checks, the `migrate` and `reset` commands and the Bicep files were built, and its criteria moved to the "Going live (deferred)" milestone: once the owner has chosen a host, `main` goes live by itself when green, can roll back, and raises an alert when the site fails, and the cloud costs stay inside what the owner agreed to. Everything under "Going live" above describes that deferred work.
 
 ## Roadmap
 
@@ -1400,7 +1400,8 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M11 | Public catalogue | A second front end in Next.js, server rendering and caching with tags, an outbox, search engines and accessibility |
 | M12 | Customer accounts | A second kind of identity beside staff, email confirmation and password reset, an email outbox |
 | M13 | Online booking | Holds as a cart, ordering in one transaction across modules, concurrency between staff and the public |
-| M14 | Payments and going live | A payment provider's test mode and webhooks, deployment and monitoring (optional; the owner gives the Stripe keys and chooses the host) |
+| M14 | Payments and going live | A payment provider's test mode and webhooks, health checks, `migrate` and `reset` commands and Bicep files. Going live itself (deployment and monitoring) is paused by the owner, in the "Going live (deferred)" milestone |
+| M15 | Upkeep | Code scanning, a time zone test that depended on the machine, SMTP login settings, publishing images to a registry |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
@@ -1408,10 +1409,10 @@ When a milestone ends, a delivery report goes into `docs/reports/M<n>.md`, with 
 
 ## Later ideas
 
-- Deploying the container to a cloud service: planned in M14, once the owner has chosen a host.
+- Deploying the container to a cloud service: planned in M14 and paused by the owner on 2026-12-10; the "Going live (deferred)" milestone holds its tasks.
 
 ## Open questions
 
 - Licence: answered in M6: MIT, in `LICENSE`.
 - Whether to make the repository public: answered on 2026-12-06: it is public.
-- The hosting plan for M14 and its cost: the owner's to choose, from the comparison in M14.
+- The hosting plan and its cost: the owner's to choose, from the comparison in M14, when going live is taken up again. Azure's free account gives a US$200 credit for 30 days and then needs an upgrade to pay-as-you-go, and the always-on API costs more than the free grants cover, so the cost is checked before the choice.
