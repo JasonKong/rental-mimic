@@ -1,0 +1,21 @@
+namespace RentalMimic.Api.Modules.Reports;
+
+/// <summary>
+/// Management reports (M17): read-only views over what the other modules record, for region
+/// managers and admins. It has no tables of its own and nothing calls it.
+/// </summary>
+public static class ReportsModule
+{
+    public static IServiceCollection AddReportsModule(this IServiceCollection services) => services;
+
+    public static RouteGroupBuilder MapReportsModule(this RouteGroupBuilder api)
+    {
+        var reports = api.MapGroup("/reports").WithTags("Reports");
+        reports.MapGet("/utilisation", UtilisationReport.GetAsync)
+            .WithName("GetUtilisationReport")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
+        return api;
+    }
+}

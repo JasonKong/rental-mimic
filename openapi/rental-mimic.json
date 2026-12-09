@@ -7425,6 +7425,113 @@
         }
       }
     },
+    "/api/reports/utilisation": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "GetUtilisationReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, yyyy-MM-dd, in the branch's time zone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, yyyy-MM-dd, included.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "description": "Only this branch; otherwise every branch the caller may read.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, from 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows per page, 1 to 100, default 20.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtilisationReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transfers": {
       "get": {
         "tags": [
@@ -13899,6 +14006,35 @@
           }
         }
       },
+      "PagedResultOfUtilisationRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UtilisationRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PaymentKind": {
         "enum": [
           "Payment",
@@ -16808,6 +16944,117 @@
           }
         }
       },
+      "UtilisationReportResponse": {
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UtilisationTotals"
+          },
+          "rows": {
+            "$ref": "#/components/schemas/PagedResultOfUtilisationRow"
+          }
+        }
+      },
+      "UtilisationRow": {
+        "required": [
+          "branchId",
+          "branchCode",
+          "branchName",
+          "productId",
+          "sku",
+          "productName",
+          "units",
+          "availableUnitDays",
+          "hiredUnitDays",
+          "utilisation"
+        ],
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "availableUnitDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "hiredUnitDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "utilisation": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "UtilisationTotals": {
+        "required": [
+          "units",
+          "availableUnitDays",
+          "hiredUnitDays",
+          "utilisation"
+        ],
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "availableUnitDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "hiredUnitDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "utilisation": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "WeekHours": {
         "required": [
           "days"
@@ -16868,6 +17115,9 @@
     },
     {
       "name": "Pricing"
+    },
+    {
+      "name": "Reports"
     },
     {
       "name": "Transfers"
