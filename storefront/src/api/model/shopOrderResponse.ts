@@ -10,6 +10,7 @@ import type { Money } from './money';
 import type { OrderStatus } from './orderStatus';
 import type { ShopOrderBranch } from './shopOrderBranch';
 import type { ShopOrderLine } from './shopOrderLine';
+import type { ShopSettlement } from './shopSettlement';
 
 export interface ShopOrderResponse {
   number: string;
@@ -31,5 +32,6 @@ export interface ShopOrderResponse {
   /** @nullable */
   cancelReason: string | null;
   deposit: null | DepositResponse;
+  settlement: null | ShopSettlement;
   version: string;
 }

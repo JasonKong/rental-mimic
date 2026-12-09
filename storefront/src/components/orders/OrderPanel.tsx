@@ -390,6 +390,84 @@ export function OrderPanel({
         </section>
       ) : null}
 
+      {order.settlement ? (
+        <section aria-labelledby="settlement-heading" className="flex flex-col gap-3">
+          <h2 id="settlement-heading" className="text-xl font-semibold">
+            What it came to
+          </h2>
+          {order.settlement.charges.length > 0 ? (
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th scope="col" className="py-2 pr-4">
+                    Charge
+                  </th>
+                  <th scope="col" className="py-2 text-right">
+                    With tax
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.settlement.charges.map((charge) => (
+                  <tr key={`${charge.type}-${charge.description}`} className="border-b">
+                    <th scope="row" className="py-2 pr-4 font-medium">
+                      {charge.description}
+                    </th>
+                    <td className="py-2 text-right">{formatMoney(charge.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+            <dt>Hire</dt>
+            <dd className="text-right">{formatMoney(order.total)}</dd>
+            <dt>Charges</dt>
+            <dd className="text-right">{formatMoney(order.settlement.chargesTotal)}</dd>
+            {Number(order.settlement.depositPaid.amount) > 0 ? (
+              <>
+                <dt>Deposit paid online</dt>
+                <dd className="text-right">−{formatMoney(order.settlement.depositPaid)}</dd>
+              </>
+            ) : null}
+            {Number(order.settlement.paidAtBranch.amount) > 0 ? (
+              <>
+                <dt>Paid at the branch</dt>
+                <dd className="text-right">−{formatMoney(order.settlement.paidAtBranch)}</dd>
+              </>
+            ) : null}
+            {Number(order.settlement.refundedAtBranch.amount) > 0 ? (
+              <>
+                <dt>Refunded</dt>
+                <dd className="text-right">{formatMoney(order.settlement.refundedAtBranch)}</dd>
+              </>
+            ) : null}
+            <dt className="font-semibold">
+              {Number(order.settlement.balance.amount) > 0
+                ? 'Still to pay'
+                : Number(order.settlement.balance.amount) < 0
+                  ? 'We owe you'
+                  : 'Balance'}
+            </dt>
+            <dd className="text-right font-semibold">
+              {Number(order.settlement.balance.amount) === 0
+                ? 'Nothing owing'
+                : formatMoney({
+                    amount: order.settlement.balance.amount.replace('-', ''),
+                    currency: order.settlement.balance.currency,
+                  })}
+            </dd>
+          </dl>
+          {order.settlement.invoiceNumber ? (
+            <p>
+              <Link href={`/account/orders/${order.number}/invoice`} className="underline">
+                Invoice {order.settlement.invoiceNumber}
+              </Link>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       {order.status !== 'Cancelled' ? (
         <section aria-labelledby="cancel-heading" className="flex flex-col gap-3">
           <h2 id="cancel-heading" className="text-xl font-semibold">

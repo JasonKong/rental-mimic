@@ -4,11 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelShopOrder,
   getShopOrder,
+  getShopOrderInvoice,
   listShopOrders,
   payShopOrderDeposit,
 } from '@/api/endpoints';
-import type { DepositResponse, ShopOrderResponse, ShopOrderSummary } from '@/api/model';
+import type {
+  DepositResponse,
+  InvoiceResponse,
+  ShopOrderResponse,
+  ShopOrderSummary,
+} from '@/api/model';
 import { leaveFor } from '@/lib/deposits';
+import { InvoicePanel } from './InvoicePanel';
 import { OrderList } from './OrderList';
 import { confirmEvery, OrderPanel } from './OrderPanel';
 
@@ -17,6 +24,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => 
 vi.mock('@/api/endpoints', () => ({
   listShopOrders: vi.fn(),
   getShopOrder: vi.fn(),
+  getShopOrderInvoice: vi.fn(),
   cancelShopOrder: vi.fn(),
   payShopOrderDeposit: vi.fn(),
 }));
@@ -72,6 +80,7 @@ const order: ShopOrderResponse = {
   cancelUntil: '2027-03-03T08:00:00+13:00',
   cancelReason: null,
   deposit: null,
+  settlement: null,
   version: 'v1',
 };
 
@@ -143,6 +152,41 @@ describe('OrderPanel', () => {
     );
     expect(screen.getByText('Total, paid at the branch').nextElementSibling).toHaveTextContent(
       '$362.25',
+    );
+  });
+
+  it('shows what a closed order came to, with its charge and a link to the invoice', async () => {
+    vi.mocked(getShopOrder).mockResolvedValue(
+      answer(200, {
+        ...order,
+        status: 'Closed',
+        settlement: {
+          charges: [
+            {
+              type: 'Damage',
+              description: 'Bent bucket teeth',
+              net: nzd('100.00'),
+              tax: nzd('15.00'),
+              total: nzd('115.00'),
+            },
+          ],
+          chargesTotal: nzd('115.00'),
+          depositPaid: nzd('50.00'),
+          paidAtBranch: nzd('427.25'),
+          refundedAtBranch: nzd('0.00'),
+          balance: nzd('0.00'),
+          invoiceNumber: 'AKL-INV-000007',
+        },
+      }),
+    );
+    render(<OrderPanel number="AKL01-000042" placed={false} />);
+
+    const section = within(await screen.findByRole('region', { name: 'What it came to' }));
+    expect(section.getByRole('row', { name: /Bent bucket teeth/ })).toHaveTextContent('$115.00');
+    expect(section.getByText('Balance').nextElementSibling).toHaveTextContent('Nothing owing');
+    expect(section.getByRole('link', { name: 'Invoice AKL-INV-000007' })).toHaveAttribute(
+      'href',
+      '/account/orders/AKL01-000042/invoice',
     );
   });
 
@@ -331,5 +375,77 @@ describe('OrderPanel with a deposit (M14)', () => {
       'Monday, 1 March 2027, 10:05 pm',
     );
     expect(getShopOrder).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('InvoicePanel', () => {
+  const invoice: InvoiceResponse = {
+    number: 'AKL-INV-000007',
+    orderNumber: 'AKL01-000042',
+    issuedAt: '2027-03-04T17:30:00+13:00',
+    customerCode: 'C-0001',
+    customerName: 'Harbour Builders',
+    branchCode: 'AKL01',
+    branchName: 'Auckland',
+    currency: 'NZD',
+    taxRate: 0.15,
+    lines: [
+      {
+        sku: 'EXC-17',
+        name: 'Mini excavator',
+        quantity: 1,
+        isHalfDay: false,
+        chargeableDays: 2,
+        working: [],
+        rentalCharge: nzd('315.00'),
+        gross: nzd('360.00'),
+        discount: nzd('45.00'),
+        net: nzd('315.00'),
+        units: ['EXC-0001'],
+      },
+    ],
+    charges: [],
+    gross: nzd('360.00'),
+    discount: nzd('45.00'),
+    subtotal: nzd('315.00'),
+    hireTax: nzd('47.25'),
+    chargesNet: nzd('0.00'),
+    chargesTax: nzd('0.00'),
+    total: nzd('362.25'),
+    depositApplied: nzd('0.00'),
+    paidAtBranch: nzd('362.25'),
+    refundedAtBranch: nzd('0.00'),
+    writtenOff: nzd('0.00'),
+    writeOffReason: null,
+  };
+
+  it('shows the invoice with what was paid', async () => {
+    vi.mocked(getShopOrderInvoice).mockResolvedValue(answer(200, invoice));
+    render(<InvoicePanel number="AKL01-000042" />);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Invoice AKL-INV-000007' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Total').nextElementSibling).toHaveTextContent('$362.25');
+    expect(screen.getByText('Paid at the branch').nextElementSibling).toHaveTextContent('$362.25');
+    expect(screen.queryByText('Written off')).not.toBeInTheDocument();
+  });
+
+  it('says there is no invoice when the API has none', async () => {
+    vi.mocked(getShopOrderInvoice).mockResolvedValue(answer(404));
+    render(<InvoicePanel number="AKL01-000042" />);
+
+    expect(await screen.findByRole('heading', { name: 'Invoice not found' })).toBeInTheDocument();
+  });
+
+  it('sends a signed-out visitor to sign in and back', async () => {
+    vi.mocked(getShopOrderInvoice).mockResolvedValue(answer(401));
+    render(<InvoicePanel number="AKL01-000042" />);
+
+    await vi.waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(
+        '/account/sign-in?next=%2Faccount%2Forders%2FAKL01-000042%2Finvoice',
+      ),
+    );
   });
 });

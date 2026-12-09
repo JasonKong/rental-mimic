@@ -9750,6 +9750,66 @@
         }
       }
     },
+    "/api/shop/orders/{number}/invoice": {
+      "get": {
+        "tags": [
+          "Shop"
+        ],
+        "operationId": "GetShopOrderInvoice",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/orders/{number}/cancel": {
       "post": {
         "tags": [
@@ -15351,6 +15411,33 @@
           }
         }
       },
+      "ShopCharge": {
+        "required": [
+          "type",
+          "description",
+          "net",
+          "tax",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChargeType"
+          },
+          "description": {
+            "type": "string"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
       "ShopConfirmRequest": {
         "required": [
           "id",
@@ -15518,6 +15605,7 @@
           "cancelUntil",
           "cancelReason",
           "deposit",
+          "settlement",
           "version"
         ],
         "type": "object",
@@ -15591,6 +15679,16 @@
               },
               {
                 "$ref": "#/components/schemas/DepositResponse"
+              }
+            ]
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ShopSettlement"
               }
             ]
           },
@@ -15702,6 +15800,47 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "ShopSettlement": {
+        "required": [
+          "charges",
+          "chargesTotal",
+          "depositPaid",
+          "paidAtBranch",
+          "refundedAtBranch",
+          "balance",
+          "invoiceNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopCharge"
+            }
+          },
+          "chargesTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "depositPaid": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "paidAtBranch": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "refundedAtBranch": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "invoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
