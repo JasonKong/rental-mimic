@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Payments;
@@ -31,6 +32,31 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         Assert.All(counts.GroupBy(c => c.Code), branch => Assert.Equal(
             [(OrderStatus.Quote, 2), (OrderStatus.Reserved, 3), (OrderStatus.OnRent, 2), (OrderStatus.Returned, 1), (OrderStatus.Closed, 2), (OrderStatus.Cancelled, 2)],
             branch.OrderBy(c => c.Status).Select(c => (c.Status, c.Count))));
+    }
+
+    [Fact]
+    public async Task Closed_orders_are_paid_and_invoiced_and_the_returned_one_has_a_damage_charge()
+    {
+        await SeedAsync();
+
+        var invoices = await Api.QueryAsync(db => db.Set<Invoice>().AsNoTracking().OrderBy(i => i.Id).ToListAsync(Ct));
+        var closed = await Api.QueryAsync(db => db.Set<Order>().AsNoTracking().Where(o => o.Status == OrderStatus.Closed).ToListAsync(Ct));
+        var charges = await Api.QueryAsync(db => db.Set<OrderCharge>().AsNoTracking().ToListAsync(Ct));
+        var returned = await Api.QueryAsync(db => db.Set<Order>().AsNoTracking().Where(o => o.Status == OrderStatus.Returned && o.Source == OrderSource.BackOffice).ToListAsync(Ct));
+        var refunds = await Api.QueryAsync(db => db.Set<OrderPayment>().AsNoTracking().Where(p => p.Kind == PaymentKind.Refund).ToListAsync(Ct));
+
+        // Every closed order has an invoice that adds up, numbered without gaps in its region.
+        Assert.Equal(closed.Select(o => o.Number).Order(), invoices.Select(i => i.OrderNumber).Order());
+        Assert.All(invoices, i => Assert.Equal(0m, i.Total - i.DepositApplied - i.PaidAtBranch + i.RefundedAtBranch - i.WrittenOff));
+        Assert.All(invoices.GroupBy(i => i.Number[..i.Number.IndexOf('-', StringComparison.Ordinal)]), region =>
+            Assert.Equal(Enumerable.Range(1, region.Count()).Select(n => $"{region.Key}-INV-{n:D6}"), region.Select(i => i.Number).Order()));
+        Assert.Equal(7, refunds.Count);
+
+        // One returned order per branch has a charge, still to be paid: for the damage, or for cleaning when no unit could be sent for repair.
+        Assert.Equal(7, charges.Count);
+        Assert.All(charges, c => Assert.Equal(100m, c.Net));
+        Assert.Contains(charges, c => c.Type == ChargeType.Damage && c.AssetId is not null);
+        Assert.Equal(returned.Select(o => o.Id).Order(), charges.Select(c => c.OrderId).Order());
     }
 
     [Fact]

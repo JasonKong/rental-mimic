@@ -6,6 +6,7 @@ using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Infrastructure.Storage;
 using RentalMimic.Api.Modules.Auth;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
@@ -114,7 +115,7 @@ public sealed class DevSeeder(
         var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
-        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, time);
+        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, new InvoiceIssuer(db), time);
         var orders = await orderSeeder.AddMissingAsync(adminId, ct);
         orders += await orderSeeder.AddOnlineOrderAsync(ct);
         var transfers = await new TransferSeeder(db, availability, moves, calendar, time).AddMissingAsync(adminId, ct);

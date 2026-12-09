@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
@@ -20,7 +21,7 @@ namespace RentalMimic.Api.Seed;
 /// no open day near it, no price applies or too few units are free, is left out.
 /// </summary>
 internal sealed class OrderSeeder(
-    AppDbContext db, IPricingService pricing, IAvailabilityService availability, IBranchCalendar calendar, TimeProvider time)
+    AppDbContext db, IPricingService pricing, IAvailabilityService availability, IBranchCalendar calendar, InvoiceIssuer invoices, TimeProvider time)
 {
     private sealed record BranchInfo(int Id, string Code, string TimeZoneId);
 
@@ -331,12 +332,21 @@ internal sealed class OrderSeeder(
             await CheckInAsync(order, branch, at, by, seed.DamageNote, ct);
         }
 
+        if (seed.Stage == SeedOrderStage.Returned && seed.Money == SeedMoney.DamageCharge)
+        {
+            AddCharge(order, at.AddHours(1), by);
+        }
+
         if (seed.Stage == SeedOrderStage.Closed)
         {
+            await db.SaveChangesAsync(ct);
+            var paidAt = Earlier(at.AddHours(2), now.AddMinutes(-20));
+            await SettleAsync(order, branch, seed.Money, paidAt, by, ct);
             at = Earlier(at.AddDays(1), now.AddMinutes(-10));
             order.Status = OrderStatus.Closed;
             order.Events.Add(OrderEndpoints.Event(
                 OrderEventType.Closed, OrderStatus.Returned, OrderStatus.Closed, at, by, new(Total: OrderPricing.TotalOf(order))));
+            await IssueInvoiceAsync(order, branch, at, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -346,6 +356,72 @@ internal sealed class OrderSeeder(
             .Where(o => o.Id == order.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, createdAt).SetProperty(o => o.CreatedBy, by), ct);
         return result;
+    }
+
+    /// <summary>
+    /// A charge of 100.00 before tax, added when the unit came back: for the damage when a unit came
+    /// back damaged, otherwise for cleaning.
+    /// </summary>
+    private void AddCharge(Order order, DateTimeOffset at, int by)
+    {
+        var unit = order.Lines.SelectMany(l => l.Assets).FirstOrDefault(u => u.ReturnCondition == ReturnCondition.Damaged);
+        var (type, description) = unit is null
+            ? (ChargeType.Cleaning, "Cleaning of the tracks")
+            : (ChargeType.Damage, "Repair of the damage found at check-in");
+        const decimal net = 100m;
+        var tax = SettlementCalculator.TaxOf(net, order.TaxRate);
+        db.OrderCharges().Add(new OrderCharge
+        {
+            OrderId = order.Id,
+            Type = type,
+            Description = description,
+            AssetId = unit?.AssetId,
+            Net = net,
+            TaxRate = order.TaxRate,
+            Tax = tax,
+            Total = net + tax,
+        });
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.ChargeAdded, OrderStatus.Returned, OrderStatus.Returned, at, by,
+            new(Amount: Money.Of(net + tax, order.Currency), Detail: description)));
+    }
+
+    /// <summary>What the customer paid at the branch for a closed order: all of it by card, or 20.00 more in cash, of which 20.00 came back.</summary>
+    private async Task SettleAsync(Order order, BranchInfo branch, SeedMoney money, DateTimeOffset at, int by, CancellationToken ct)
+    {
+        void Add(PaymentKind kind, PaymentMethod method, decimal amount, DateTimeOffset when)
+        {
+            db.OrderPayments().Add(new OrderPayment { OrderId = order.Id, Kind = kind, Method = method, Amount = amount, At = when, TakenBy = by });
+            order.Events.Add(OrderEndpoints.Event(
+                kind == PaymentKind.Payment ? OrderEventType.PaymentTaken : OrderEventType.RefundGiven,
+                order.Status,
+                order.Status,
+                when,
+                by,
+                new(Amount: Money.Of(amount, order.Currency), Detail: method.ToString())));
+        }
+
+        var owed = (await SettlementViews.FiguresAsync(db, order, ct)).Balance;
+        if (money == SeedMoney.PaidWithRefund)
+        {
+            Add(PaymentKind.Payment, PaymentMethod.Cash, owed + 20m, at);
+            Add(PaymentKind.Refund, PaymentMethod.Cash, 20m, at.AddMinutes(1));
+        }
+        else
+        {
+            Add(PaymentKind.Payment, PaymentMethod.Card, owed, at);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The closed order's invoice, issued when it closed, from its saved figures.</summary>
+    private async Task IssueInvoiceAsync(Order order, BranchInfo branch, DateTimeOffset at, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        var info = await OrderViews.BranchAsync(db, branch.Id, ct) ?? throw new InvalidOperationException($"Branch {branch.Code} is missing.");
+        var figures = await SettlementViews.FiguresAsync(db, order, ct);
+        db.Invoices().Add(await invoices.IssueAsync(order, info, figures, 0m, null, at, ct));
     }
 
     /// <summary>
