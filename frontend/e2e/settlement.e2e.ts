@@ -102,6 +102,7 @@ test('a damaged return is charged, paid, closed and invoiced, and the customer r
   await site.getByLabel('Email', { exact: true }).fill(customer.email);
   await site.getByLabel('Password', { exact: true }).fill(password());
   await site.getByRole('button', { name: 'Sign in' }).click();
+  await site.waitForURL((url) => !url.pathname.endsWith('/sign-in'));
   await site.goto(`/account/orders/${number}/invoice`);
   await expect(
     site.getByRole('heading', { level: 1, name: `Invoice ${invoiceNumber}` }),
