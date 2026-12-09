@@ -18,4 +18,9 @@ export const OrderEventType = {
   Cancelled: 'Cancelled',
   DepositPaid: 'DepositPaid',
   DepositRefunded: 'DepositRefunded',
+  ChargeAdded: 'ChargeAdded',
+  ChargeRemoved: 'ChargeRemoved',
+  PaymentTaken: 'PaymentTaken',
+  RefundGiven: 'RefundGiven',
+  WrittenOff: 'WrittenOff',
 } as const;

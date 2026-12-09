@@ -43,7 +43,9 @@ public sealed record OrderEventData(
     IReadOnlyList<UnitSwap>? Swaps = null,
     IReadOnlyList<string>? Damaged = null,
     string? Reason = null,
-    Money? Deposit = null);
+    Money? Deposit = null,
+    Money? Amount = null,
+    string? Detail = null);
 
 /// <summary>The JSON stored in order lines and events: camelCase, enums by name, amounts as numbers.</summary>
 internal static class OrderJson

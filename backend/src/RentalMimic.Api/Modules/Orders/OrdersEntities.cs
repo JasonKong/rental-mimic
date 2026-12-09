@@ -31,6 +31,21 @@ public enum OrderEventType
 
     /// <summary>An online order's paid deposit was refunded (M14).</summary>
     DepositRefunded,
+
+    /// <summary>A charge was added to a returned order (M16); the order's status does not change.</summary>
+    ChargeAdded,
+
+    /// <summary>A charge was removed from a returned order (M16).</summary>
+    ChargeRemoved,
+
+    /// <summary>A payment was taken at the branch (M16).</summary>
+    PaymentTaken,
+
+    /// <summary>Money was given back at the branch (M16).</summary>
+    RefundGiven,
+
+    /// <summary>An order was closed with a balance still owed (M16).</summary>
+    WrittenOff,
 }
 
 /// <summary>

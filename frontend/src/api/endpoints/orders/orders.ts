@@ -22,6 +22,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AddChargeRequest,
+  AddOrderChargeHeaders,
   AvailabilityResponse,
   BranchBoard,
   CancelOrderHeaders,
@@ -44,6 +46,8 @@ import type {
   OrderResponse,
   PagedResultOfOrderSummary,
   ProblemDetails,
+  RemoveOrderChargeHeaders,
+  SettlementResponse,
   UpdateOrderHeaders,
   UpdateOrderRequest,
 } from '../../model';
@@ -1465,4 +1469,302 @@ export const useCloseOrder = <
   TContext
 > => {
   return useMutation(getCloseOrderMutationOptions(options), queryClient);
+};
+export const getGetOrderSettlementUrl = (id: number) => {
+  return `/api/orders/${id}/settlement`;
+};
+
+export const getOrderSettlement = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getGetOrderSettlementUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderSettlementQueryKey = (id: number) => {
+  return [`/api/orders/${id}/settlement`] as const;
+};
+
+export const getGetOrderSettlementQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderSettlement>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderSettlementQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderSettlement>>> = ({ signal }) =>
+    getOrderSettlement(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderSettlementQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrderSettlement>>
+>;
+export type GetOrderSettlementQueryError = ErrorType<ProblemDetails>;
+
+export function useGetOrderSettlement<
+  TData = Awaited<ReturnType<typeof getOrderSettlement>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderSettlement>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderSettlement>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderSettlement<
+  TData = Awaited<ReturnType<typeof getOrderSettlement>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderSettlement>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderSettlement>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderSettlement<
+  TData = Awaited<ReturnType<typeof getOrderSettlement>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderSettlement<
+  TData = Awaited<ReturnType<typeof getOrderSettlement>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderSettlementQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getAddOrderChargeUrl = (id: number) => {
+  return `/api/orders/${id}/charges`;
+};
+
+export const addOrderCharge = async (
+  id: number,
+  addChargeRequest: AddChargeRequest,
+  headers: AddOrderChargeHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getAddOrderChargeUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(addChargeRequest),
+  });
+};
+
+export const getAddOrderChargeMutationKey = () => ['addOrderCharge'] as const;
+
+export const getAddOrderChargeMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addOrderCharge>>,
+    TError,
+    AddOrderChargeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof addOrderCharge>>,
+  TError,
+  AddOrderChargeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAddOrderChargeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof addOrderCharge>>,
+    AddOrderChargeMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return addOrderCharge(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AddOrderChargeMutationResult = NonNullable<Awaited<ReturnType<typeof addOrderCharge>>>;
+export type AddOrderChargeMutationBody = AddChargeRequest;
+export type AddOrderChargeMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type AddOrderChargeMutationVariables = {
+  id: number;
+  data: AddChargeRequest;
+  headers: AddOrderChargeHeaders;
+};
+
+export const useAddOrderCharge = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof addOrderCharge>>,
+      TError,
+      AddOrderChargeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof addOrderCharge>>,
+  TError,
+  AddOrderChargeMutationVariables,
+  TContext
+> => {
+  return useMutation(getAddOrderChargeMutationOptions(options), queryClient);
+};
+export const getRemoveOrderChargeUrl = (id: number, chargeId: number) => {
+  return `/api/orders/${id}/charges/${chargeId}`;
+};
+
+export const removeOrderCharge = async (
+  id: number,
+  chargeId: number,
+  headers: RemoveOrderChargeHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getRemoveOrderChargeUrl(id, chargeId), {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders(headers, options?.headers),
+  });
+};
+
+export const getRemoveOrderChargeMutationKey = () => ['removeOrderCharge'] as const;
+
+export const getRemoveOrderChargeMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeOrderCharge>>,
+    TError,
+    RemoveOrderChargeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeOrderCharge>>,
+  TError,
+  RemoveOrderChargeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRemoveOrderChargeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeOrderCharge>>,
+    RemoveOrderChargeMutationVariables
+  > = (props) => {
+    const { id, chargeId, headers } = props ?? {};
+
+    return removeOrderCharge(id, chargeId, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveOrderChargeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeOrderCharge>>
+>;
+
+export type RemoveOrderChargeMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type RemoveOrderChargeMutationVariables = {
+  id: number;
+  chargeId: number;
+  headers: RemoveOrderChargeHeaders;
+};
+
+export const useRemoveOrderCharge = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof removeOrderCharge>>,
+      TError,
+      RemoveOrderChargeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeOrderCharge>>,
+  TError,
+  RemoveOrderChargeMutationVariables,
+  TContext
+> => {
+  return useMutation(getRemoveOrderChargeMutationOptions(options), queryClient);
 };

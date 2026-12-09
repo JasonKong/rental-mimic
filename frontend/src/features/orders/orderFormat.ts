@@ -62,6 +62,11 @@ export const orderEventLabels: Record<OrderEventType, string> = {
   Cancelled: 'Cancelled',
   DepositPaid: 'Deposit paid',
   DepositRefunded: 'Deposit refunded',
+  ChargeAdded: 'Charge added',
+  ChargeRemoved: 'Charge removed',
+  PaymentTaken: 'Payment taken',
+  RefundGiven: 'Refund given',
+  WrittenOff: 'Written off',
 };
 
 export const orderEventColors: Record<OrderEventType, string> = {
@@ -74,6 +79,11 @@ export const orderEventColors: Record<OrderEventType, string> = {
   Cancelled: 'red',
   DepositPaid: 'green',
   DepositRefunded: 'gray',
+  ChargeAdded: 'orange',
+  ChargeRemoved: 'gray',
+  PaymentTaken: 'green',
+  RefundGiven: 'gray',
+  WrittenOff: 'red',
 };
 
 /** What an event recorded, a line each: the new total, the units, swaps, damage, a deposit or a reason. */
@@ -101,6 +111,14 @@ export function describeEventData(data: OrderEventData | null): string[] {
 
   if (data.deposit) {
     lines.push(`Deposit ${formatMoney(data.deposit)}`);
+  }
+
+  if (data.amount) {
+    lines.push(`Amount ${formatMoney(data.amount)}`);
+  }
+
+  if (data.detail) {
+    lines.push(data.detail);
   }
 
   if (data.reason) {
