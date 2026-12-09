@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using MailKit.Security;
 using MimeKit;
 
 namespace RentalMimic.Api.Infrastructure.Email;
@@ -64,6 +65,14 @@ public sealed class EmailOptions
 
     public int SmtpPort { get; set; } = 25;
 
+    /// <summary>The login the server asks for, with <see cref="SmtpPassword"/>: both or neither. Neither, as for Mailpit, sends without logging in.</summary>
+    public string SmtpUser { get; set; } = string.Empty;
+
+    public string SmtpPassword { get; set; } = string.Empty;
+
+    /// <summary>How the connection is secured; see <see cref="SmtpSecurity"/>.</summary>
+    public SmtpSecurity SmtpSecurity { get; set; } = SmtpSecurity.Auto;
+
     /// <summary>The sender, a name and an address: the made-up company's, on a domain reserved for examples.</summary>
     public string From { get; set; } = "Mimic Hire <no-reply@mimic-hire.example>";
 
@@ -72,9 +81,11 @@ public sealed class EmailOptions
 
     public bool Enabled => SmtpHost.Length > 0;
 
-    /// <summary>A port, a sender with an address, and an absolute http or https site with nothing after its path.</summary>
+    /// <summary>A port, a security mode, a login that is whole or absent, a sender with an address, and an absolute http or https site with nothing after its path.</summary>
     public bool IsValid() =>
         SmtpPort is > 0 and <= 65535
+        && Enum.IsDefined(SmtpSecurity)
+        && (SmtpUser.Length == 0) == (SmtpPassword.Length == 0)
         && MailboxAddress.TryParse(From, out var from)
         && from.Address.Contains('@', StringComparison.Ordinal)
         && Uri.TryCreate(SiteUrl, UriKind.Absolute, out var site)
@@ -92,4 +103,32 @@ public sealed class EmailOptions
         var values = string.Join('&', query.Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value)));
         return site + "/" + path.TrimStart('/') + (values.Length > 0 ? "?" + values : string.Empty);
     }
+}
+
+/// <summary>How the connection to the SMTP server is secured (<c>Email:SmtpSecurity</c>).</summary>
+public enum SmtpSecurity
+{
+    /// <summary>TLS, started on the same port, when the server offers it; plain text when it does not, as Mailpit does not.</summary>
+    Auto,
+
+    /// <summary>TLS started on the same port (STARTTLS, usually port 587); the email is not sent without it.</summary>
+    StartTls,
+
+    /// <summary>TLS from the first byte (usually port 465).</summary>
+    Tls,
+
+    /// <summary>Plain text only.</summary>
+    None,
+}
+
+public static class SmtpSecurityExtensions
+{
+    public static SecureSocketOptions ToSocketOptions(this SmtpSecurity security) => security switch
+    {
+        SmtpSecurity.Auto => SecureSocketOptions.StartTlsWhenAvailable,
+        SmtpSecurity.StartTls => SecureSocketOptions.StartTls,
+        SmtpSecurity.Tls => SecureSocketOptions.SslOnConnect,
+        SmtpSecurity.None => SecureSocketOptions.None,
+        _ => throw new ArgumentOutOfRangeException(nameof(security), security, null),
+    };
 }
