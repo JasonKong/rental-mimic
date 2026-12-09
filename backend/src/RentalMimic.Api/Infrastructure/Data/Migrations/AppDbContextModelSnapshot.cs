@@ -586,6 +586,63 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.OrderPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("TakenBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("TakenBy");
+
+                    b.ToTable("OrderPayments", null, t =>
+                        {
+                            t.HasTrigger("OrderPayments_InsertOnly");
+
+                            t.HasCheckConstraint("CK_OrderPayments_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_OrderPayments_Kind", "[Kind] IN ('Payment', 'Refund')");
+
+                            t.HasCheckConstraint("CK_OrderPayments_Method", "[Method] IN ('Cash', 'Card', 'BankTransfer')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Branches.Branch", b =>
                 {
                     b.Property<int>("Id")
@@ -2086,6 +2143,21 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
                         .WithMany()
                         .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.OrderPayment", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("TakenBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

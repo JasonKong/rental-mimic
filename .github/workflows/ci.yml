@@ -80,7 +80,8 @@ jobs:
             echo "::group::Run $run of $RUNS"
             dotnet test --no-build --configuration Release --project tests/RentalMimic.IntegrationTests \
               -- --filter-class RentalMimic.IntegrationTests.Availability.HoldConcurrencyTests \
-                 --filter-class RentalMimic.IntegrationTests.Shop.ShopConcurrencyTests
+                 --filter-class RentalMimic.IntegrationTests.Shop.ShopConcurrencyTests \
+                 --filter-class RentalMimic.IntegrationTests.Billing.BillingConcurrencyTests
             echo "::endgroup::"
             echo "Run $run of $RUNS passed." >> "$GITHUB_STEP_SUMMARY"
           done

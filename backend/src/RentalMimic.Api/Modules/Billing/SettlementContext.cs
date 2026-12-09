@@ -28,6 +28,8 @@ internal sealed class SettlementContext(
 
     internal CancellationToken Ct => Http.RequestAborted;
 
+    internal int UserId => currentUser.UserId ?? throw new InvalidOperationException("A settlement change needs a signed-in user.");
+
     internal OrderEvent Event(OrderEventType type, Order order, DateTimeOffset at, OrderEventData? data) =>
         OrderEndpoints.Event(type, order.Status, order.Status, at, currentUser, data);
 

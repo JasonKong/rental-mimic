@@ -9,6 +9,7 @@ import type { Money } from './money';
 import type { OrderStatus } from './orderStatus';
 import type { SettlementCharge } from './settlementCharge';
 import type { SettlementDeposit } from './settlementDeposit';
+import type { SettlementPayment } from './settlementPayment';
 
 export interface SettlementResponse {
   orderId: number;
@@ -18,6 +19,9 @@ export interface SettlementResponse {
   charges: SettlementCharge[];
   chargesTotal: Money;
   deposit: null | SettlementDeposit;
+  payments: SettlementPayment[];
+  taken: Money;
+  givenBack: Money;
   balance: Money;
   version: string;
 }

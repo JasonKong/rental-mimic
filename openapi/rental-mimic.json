@@ -7104,6 +7104,143 @@
         }
       }
     },
+    "/api/orders/{id}/payments": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "AddOrderPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version that was loaded, as a strong ETag: the version field in double quotes.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. A repeat with the same key and request gets the first response again; the same key with a different request answers 422. Keys are kept for 24 hours.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/orders/{id}/charges/{chargeId}": {
       "delete": {
         "tags": [
@@ -9928,6 +10065,32 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "AddPaymentRequest": {
+        "required": [
+          "kind",
+          "method",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PaymentKind"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13391,6 +13554,19 @@
           }
         }
       },
+      "PaymentKind": {
+        "enum": [
+          "Payment",
+          "Refund"
+        ]
+      },
+      "PaymentMethod": {
+        "enum": [
+          "Cash",
+          "Card",
+          "BankTransfer"
+        ]
+      },
       "PaymentProvider": {
         "enum": [
           "Fake",
@@ -14755,6 +14931,46 @@
           }
         }
       },
+      "SettlementPayment": {
+        "required": [
+          "id",
+          "kind",
+          "method",
+          "amount",
+          "reference",
+          "at",
+          "takenBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PaymentKind"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "takenBy": {
+            "type": "string"
+          }
+        }
+      },
       "SettlementResponse": {
         "required": [
           "orderId",
@@ -14764,6 +14980,9 @@
           "charges",
           "chargesTotal",
           "deposit",
+          "payments",
+          "taken",
+          "givenBack",
           "balance",
           "version"
         ],
@@ -14800,6 +15019,18 @@
                 "$ref": "#/components/schemas/SettlementDeposit"
               }
             ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementPayment"
+            }
+          },
+          "taken": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "givenBack": {
+            "$ref": "#/components/schemas/Money"
           },
           "balance": {
             "$ref": "#/components/schemas/Money"

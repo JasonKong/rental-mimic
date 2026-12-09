@@ -8,6 +8,8 @@
 
 export * from './addChargeRequest';
 export * from './addOrderChargeHeaders';
+export * from './addOrderPaymentHeaders';
+export * from './addPaymentRequest';
 export * from './adjustRatesRequest';
 export * from './adjustRatesResponse';
 export * from './appliedRate';
@@ -136,6 +138,8 @@ export * from './pagedResultOfProductAvailability';
 export * from './pagedResultOfProductSummary';
 export * from './pagedResultOfTransferSummary';
 export * from './pagedResultOfUserSummary';
+export * from './paymentKind';
+export * from './paymentMethod';
 export * from './paymentProvider';
 export * from './paymentStatus';
 export * from './priceListResponse';
@@ -165,6 +169,7 @@ export * from './searchAvailabilityParams';
 export * from './setPasswordRequest';
 export * from './settlementCharge';
 export * from './settlementDeposit';
+export * from './settlementPayment';
 export * from './settlementResponse';
 export * from './stream';
 export * from './timelineAsset';

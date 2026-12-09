@@ -33,6 +33,24 @@ public sealed class AddChargeRequestValidator : AbstractValidator<AddChargeReque
     }
 }
 
+/// <summary>Takes a payment at the branch, or gives a refund. <c>amount</c> is in the order's currency.</summary>
+public sealed record AddPaymentRequest(PaymentKind Kind, PaymentMethod Method, decimal Amount, string? Reference = null);
+
+public sealed class AddPaymentRequestValidator : AbstractValidator<AddPaymentRequest>
+{
+    public AddPaymentRequestValidator()
+    {
+        RuleFor(p => p.Kind).IsInEnum();
+        RuleFor(p => p.Method).IsInEnum();
+        RuleFor(p => p.Amount)
+            .GreaterThan(0m).WithMessage("The amount must be more than 0.")
+            .LessThanOrEqualTo(SettlementCalculator.MaxCharge * 10).WithMessage("The amount is too large.")
+            .Must(a => decimal.Round(a, 2) == a).WithMessage("Use at most two decimal places.");
+        RuleFor(p => p.Reference).MaximumLength(OrderPaymentConfiguration.MaxReferenceLength)
+            .WithMessage($"Use at most {OrderPaymentConfiguration.MaxReferenceLength} characters.");
+    }
+}
+
 /// <summary>
 /// An order's settlement (M16): <c>GET /api/orders/{id}/settlement</c>, and the changes to it.
 /// Each change needs <c>If-Match</c>, writes an event in its own transaction and gives the order a
@@ -50,6 +68,11 @@ public static class SettlementEndpoints
             .WithName("AddOrderCharge")
             .WithValidation<AddChargeRequest>()
             .WithIdempotency<AddChargeRequest>()
+            .Change();
+        orders.MapPost("/{id:int}/payments", AddPaymentAsync)
+            .WithName("AddOrderPayment")
+            .WithValidation<AddPaymentRequest>()
+            .WithIdempotency<AddPaymentRequest>()
             .Change();
         orders.MapDelete("/{id:int}/charges/{chargeId:int}", RemoveChargeAsync)
             .WithName("RemoveOrderCharge")
@@ -138,6 +161,53 @@ public static class SettlementEndpoints
             context.Db.OrderCharges().Remove(charge);
             order.Events.Add(context.Event(
                 OrderEventType.ChargeRemoved, order, now, new(Amount: Money.Of(charge.Total, order.Currency), Detail: charge.Description)));
+            return null;
+        });
+
+    /// <summary>
+    /// Takes a payment or gives a refund, while the order is on rent or returned. A payment is at
+    /// most the balance, and only while the customer owes money; a refund is at most what the
+    /// branch owes, and only while it owes. So an order is never overpaid and money is never given
+    /// back that was not paid.
+    /// </summary>
+    private static Task<Results<Ok<SettlementResponse>, ProblemHttpResult, ValidationProblem>> AddPaymentAsync(
+        int id, AddPaymentRequest request, SettlementContext context) =>
+        context.RunAsync(id, async (order, _, now) =>
+        {
+            if (order.Status is not (OrderStatus.OnRent or OrderStatus.Returned))
+            {
+                return ApiProblem.Conflict(
+                    ErrorCodes.InvalidTransition, "The order's status does not allow this.", "Money is taken or given back while an order is on rent or returned.");
+            }
+
+            var balance = (await SettlementViews.FiguresAsync(context.Db, order, context.Ct)).Balance;
+            var amount = decimal.Round(request.Amount, 2);
+            var isPayment = request.Kind == PaymentKind.Payment;
+            var most = isPayment ? SettlementCalculator.MaxPayment(balance) : SettlementCalculator.MaxRefund(balance);
+            if (amount > most)
+            {
+                var message = most == 0m
+                    ? isPayment ? "Nothing is owed on this order." : "The branch owes nothing on this order."
+                    : $"The most that can be {(isPayment ? "taken" : "given back")} is {Amounts.Format(most)}.";
+                return ApiProblem.Validation(new Dictionary<string, string[]> { ["amount"] = [message] });
+            }
+
+            var reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim();
+            context.Db.OrderPayments().Add(new OrderPayment
+            {
+                OrderId = order.Id,
+                Kind = request.Kind,
+                Method = request.Method,
+                Amount = amount,
+                Reference = reference,
+                At = now,
+                TakenBy = context.UserId,
+            });
+            order.Events.Add(context.Event(
+                isPayment ? OrderEventType.PaymentTaken : OrderEventType.RefundGiven,
+                order,
+                now,
+                new(Amount: Money.Of(amount, order.Currency), Detail: reference is null ? request.Method.ToString() : $"{request.Method}, {reference}")));
             return null;
         });
 

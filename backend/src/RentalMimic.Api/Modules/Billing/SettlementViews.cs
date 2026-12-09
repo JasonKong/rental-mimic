@@ -12,12 +12,17 @@ namespace RentalMimic.Api.Modules.Billing;
 public sealed record SettlementCharge(
     int Id, ChargeType Type, string Description, string? AssetTag, Money Net, Money Tax, Money Total, DateTimeOffset At);
 
+/// <summary>A payment taken at the branch or a refund given there, by whom and when (an instant at the branch's offset).</summary>
+public sealed record SettlementPayment(
+    int Id, PaymentKind Kind, PaymentMethod Method, Money Amount, string? Reference, DateTimeOffset At, string TakenBy);
+
 /// <summary>An online order's deposit, as far as the balance goes: it counts only while it is <c>Paid</c>.</summary>
 public sealed record SettlementDeposit(Money Amount, PaymentStatus Status);
 
 /// <summary>
-/// What an order's money stands at (M16): the hire's total, its charges, the deposit and the
-/// balance. <c>version</c> is the order's, for the <c>If-Match</c> of the next change.
+/// What an order's money stands at (M16): the hire's total, its charges, the deposit, what was
+/// taken and given back at the branch, and the balance (positive: the customer owes it; negative:
+/// the branch owes it). <c>version</c> is the order's, for the <c>If-Match</c> of the next change.
 /// </summary>
 public sealed record SettlementResponse(
     int OrderId,
@@ -27,17 +32,26 @@ public sealed record SettlementResponse(
     IReadOnlyList<SettlementCharge> Charges,
     Money ChargesTotal,
     SettlementDeposit? Deposit,
+    IReadOnlyList<SettlementPayment> Payments,
+    Money Taken,
+    Money GivenBack,
     Money Balance,
     string Version);
+
+/// <summary>An order's money as stored, and its balance.</summary>
+internal sealed record SettlementFigures(
+    IReadOnlyList<(OrderCharge Charge, string? Tag)> Charges,
+    Payment? Deposit,
+    IReadOnlyList<(OrderPayment Payment, string TakenBy)> Payments,
+    decimal Taken,
+    decimal GivenBack,
+    decimal Balance);
 
 /// <summary>Reads an order's settlement.</summary>
 internal static class SettlementViews
 {
-    public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, CancellationToken ct)
+    public static async Task<SettlementFigures> FiguresAsync(AppDbContext db, Order order, CancellationToken ct)
     {
-        var currency = order.Currency;
-        Money M(decimal amount) => Money.Of(amount, currency);
-
         var charges = await (
             from c in db.OrderCharges().AsNoTracking()
             join a in db.Assets().AsNoTracking() on c.AssetId equals a.Id into units
@@ -45,21 +59,43 @@ internal static class SettlementViews
             where c.OrderId == order.Id
             orderby c.Id
             select new { Charge = c, Tag = unit.AssetTag }).ToListAsync(ct);
+        var payments = await (
+            from p in db.OrderPayments().AsNoTracking()
+            join u in db.Users on p.TakenBy equals u.Id
+            where p.OrderId == order.Id
+            orderby p.Id
+            select new { Payment = p, u.DisplayName }).ToListAsync(ct);
         var deposit = await db.Payments().AsNoTracking().Where(p => p.OrderId == order.Id).SingleOrDefaultAsync(ct);
 
-        var chargesTotal = charges.Sum(c => c.Charge.Total);
+        var taken = payments.Where(p => p.Payment.Kind == PaymentKind.Payment).Sum(p => p.Payment.Amount);
+        var givenBack = payments.Where(p => p.Payment.Kind == PaymentKind.Refund).Sum(p => p.Payment.Amount);
         var balance = SettlementCalculator.Balance(new SettlementInput(
             order.Total,
             [.. charges.Select(c => c.Charge.Total)],
             deposit is { Status: PaymentStatus.Paid } ? deposit.Amount : 0m,
-            0m,
-            0m));
+            taken,
+            givenBack));
+        return new SettlementFigures(
+            [.. charges.Select(c => (c.Charge, c.Tag))],
+            deposit,
+            [.. payments.Select(p => (p.Payment, p.DisplayName))],
+            taken,
+            givenBack,
+            balance);
+    }
+
+    public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, CancellationToken ct)
+    {
+        var figures = await FiguresAsync(db, order, ct);
+        var currency = order.Currency;
+        Money M(decimal amount) => Money.Of(amount, currency);
+
         return new SettlementResponse(
             order.Id,
             order.Number,
             order.Status,
             M(order.Total),
-            [.. charges.Select(c => new SettlementCharge(
+            [.. figures.Charges.Select(c => new SettlementCharge(
                 c.Charge.Id,
                 c.Charge.Type,
                 c.Charge.Description,
@@ -68,9 +104,19 @@ internal static class SettlementViews
                 M(c.Charge.Tax),
                 M(c.Charge.Total),
                 BranchTime.AtBranch(c.Charge.CreatedAt, branch.TimeZoneId)))],
-            M(chargesTotal),
-            deposit is null ? null : new SettlementDeposit(M(deposit.Amount), deposit.Status),
-            M(balance),
+            M(figures.Charges.Sum(c => c.Charge.Total)),
+            figures.Deposit is null ? null : new SettlementDeposit(M(figures.Deposit.Amount), figures.Deposit.Status),
+            [.. figures.Payments.Select(p => new SettlementPayment(
+                p.Payment.Id,
+                p.Payment.Kind,
+                p.Payment.Method,
+                M(p.Payment.Amount),
+                p.Payment.Reference,
+                BranchTime.AtBranch(p.Payment.At, branch.TimeZoneId),
+                p.TakenBy))],
+            M(figures.Taken),
+            M(figures.GivenBack),
+            M(figures.Balance),
             Convert.ToBase64String(order.RowVersion));
     }
 }
