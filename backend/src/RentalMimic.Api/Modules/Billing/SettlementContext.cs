@@ -66,6 +66,7 @@ internal sealed class SettlementContext(
             await db.SaveChangesAsync(Ct);
             await transaction.CommitAsync(Ct);
             ETags.Write(http.Response, order.RowVersion);
-            return TypedResults.Ok(await SettlementViews.BuildAsync(db, order, branch, Ct));
+            return TypedResults.Ok(await SettlementViews.BuildAsync(
+                db, order, branch, await authorization.IsAllowedAsync(http.User, branch.Ref, Policies.ManageBranch), Ct));
         });
 }

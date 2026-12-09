@@ -1,3 +1,5 @@
+using RentalMimic.Api.Modules.Orders;
+
 namespace RentalMimic.Api.Modules.Billing;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace RentalMimic.Api.Modules.Billing;
 public static class BillingModule
 {
     public static IServiceCollection AddBillingModule(this IServiceCollection services) =>
-        services.AddScoped<SettlementContext>();
+        services.AddScoped<SettlementContext>().AddScoped<IOrderSettlement, OrderSettlement>();
 
     public static RouteGroupBuilder MapBillingModule(this RouteGroupBuilder api) => api.MapSettlement();
 }

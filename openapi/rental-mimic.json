@@ -6824,6 +6824,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CloseOrderRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -7214,6 +7230,57 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/invoice": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetOrderInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponse"
                 }
               }
             }
@@ -11455,6 +11522,21 @@
           }
         }
       },
+      "CloseOrderRequest": {
+        "type": "object",
+        "properties": {
+          "writeOff": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WriteOffRequest"
+              }
+            ]
+          }
+        }
+      },
       "CloseShopAccountRequest": {
         "required": [
           "password"
@@ -12318,6 +12400,209 @@
           "code": {
             "type": "string",
             "description": "A stable error code, such as VALIDATION_FAILED or STALE_VERSION."
+          }
+        }
+      },
+      "InvoiceCharge": {
+        "required": [
+          "type",
+          "description",
+          "assetTag",
+          "net",
+          "tax",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChargeType"
+          },
+          "description": {
+            "type": "string"
+          },
+          "assetTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "InvoiceLine": {
+        "required": [
+          "sku",
+          "name",
+          "quantity",
+          "isHalfDay",
+          "chargeableDays",
+          "working",
+          "rentalCharge",
+          "gross",
+          "discount",
+          "net",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isHalfDay": {
+            "type": "boolean"
+          },
+          "chargeableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "working": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteUnit"
+            }
+          },
+          "rentalCharge": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InvoiceResponse": {
+        "required": [
+          "number",
+          "orderNumber",
+          "issuedAt",
+          "customerCode",
+          "customerName",
+          "branchCode",
+          "branchName",
+          "currency",
+          "taxRate",
+          "lines",
+          "charges",
+          "gross",
+          "discount",
+          "subtotal",
+          "hireTax",
+          "chargesNet",
+          "chargesTax",
+          "total",
+          "depositApplied",
+          "paidAtBranch",
+          "refundedAtBranch",
+          "writtenOff",
+          "writeOffReason"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "taxRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceCharge"
+            }
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "hireTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "chargesNet": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "chargesTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "depositApplied": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "paidAtBranch": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "refundedAtBranch": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "writtenOff": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "writeOffReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14984,6 +15269,8 @@
           "taken",
           "givenBack",
           "balance",
+          "invoiceNumber",
+          "canWriteOff",
           "version"
         ],
         "type": "object",
@@ -15034,6 +15321,15 @@
           },
           "balance": {
             "$ref": "#/components/schemas/Money"
+          },
+          "invoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canWriteOff": {
+            "type": "boolean"
           },
           "version": {
             "type": "string"
@@ -16384,6 +16680,17 @@
             "items": {
               "$ref": "#/components/schemas/DayHours"
             }
+          }
+        }
+      },
+      "WriteOffRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
           }
         }
       }

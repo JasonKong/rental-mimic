@@ -14,6 +14,8 @@ public sealed class BillingAuthorizationTests(ApiFactory api) : BillingTestBase(
         ("GET /orders/akl/settlement",            [200, 200, 404, 200, 401]),
         ("POST /orders/akl/charges",              [200, 200, 404, 200, 401]),
         ("DELETE /orders/akl/charges/1",          [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/payments",             [200, 200, 404, 200, 401]),
+        ("GET /orders/akl/invoice",               [200, 200, 404, 200, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -31,12 +33,20 @@ public sealed class BillingAuthorizationTests(ApiFactory api) : BillingTestBase(
             current = order with { Version = withCharge.Version };
         }
 
+        if (endpoint == "GET /orders/akl/invoice")
+        {
+            var paid = await OkAsync(await PayAsync(staff, order.Id, order.Version, Money(621m)));
+            _ = await CloseAsync(staff, order.Id, paid.Version);
+        }
+
         using var client = await ClientForAsync(actor);
 
         var response = endpoint switch
         {
             "GET /orders/akl/settlement" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{order.Id}/settlement"),
             "POST /orders/akl/charges" => await AddChargeAsync(client, current, Charge()),
+            "POST /orders/akl/payments" => await PayAsync(client, order.Id, current.Version, Money(10m)),
+            "GET /orders/akl/invoice" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{order.Id}/invoice"),
             "DELETE /orders/akl/charges/1" => await SendAsync(
                 client, HttpMethod.Delete, $"/api/orders/{order.Id}/charges/{(await ChargesAsync())[0].Id}", null, IfMatch(current)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),

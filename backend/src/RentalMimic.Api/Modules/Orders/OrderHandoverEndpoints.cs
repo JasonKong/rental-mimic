@@ -121,7 +121,8 @@ public static class OrderHandoverEndpoints
             .Action();
         orders.MapPost("/{id:int}/close", CloseAsync)
             .WithName("CloseOrder")
-            .WithIdempotency<NoRequestBody>()
+            .WithValidation<CloseOrderRequest>()
+            .WithIdempotency<CloseOrderRequest>()
             .Action();
 
         return api;
@@ -332,14 +333,24 @@ public static class OrderHandoverEndpoints
             return null;
         });
 
-    /// <summary>Closes a returned order; its totals are final.</summary>
-    private static Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> CloseAsync(int id, OrderActionContext context) =>
-        context.RunAsync(id, OrderAction.Close, (order, _, now) =>
+    /// <summary>
+    /// Closes a returned order whose balance is zero, or, with <c>writeOff</c>, one that still owes
+    /// money, if the user may write that off (M16). The Billing module makes the invoice in the
+    /// same transaction; the order's totals are final.
+    /// </summary>
+    private static Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> CloseAsync(
+        int id, CloseOrderRequest? request, OrderActionContext context) =>
+        context.RunAsync(id, OrderAction.Close, async (order, branch, now) =>
         {
+            if (await context.Settlement.SettleAsync(order, branch, request?.WriteOff?.Reason.Trim(), now, context.Ct) is { } problem)
+            {
+                return problem;
+            }
+
             order.Status = OrderStatus.Closed;
             order.Events.Add(context.Event(
                 OrderEventType.Closed, OrderStatus.Returned, OrderStatus.Closed, now, new(Total: OrderPricing.TotalOf(order))));
-            return Task.FromResult<IResult?>(null);
+            return null;
         });
 
     /// <summary>

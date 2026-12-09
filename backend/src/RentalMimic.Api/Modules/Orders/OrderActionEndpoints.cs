@@ -191,6 +191,7 @@ internal sealed class OrderActionContext(
     IAuthorizationService authorization,
     IAssetRepairs repairs,
     IOrderBooking booking,
+    IOrderSettlement settlement,
     ICurrentUser currentUser,
     TimeProvider time,
     IHttpContextAccessor accessor)
@@ -208,6 +209,8 @@ internal sealed class OrderActionContext(
     internal IAssetRepairs Repairs => repairs;
 
     internal IOrderBooking Booking => booking;
+
+    internal IOrderSettlement Settlement => settlement;
 
     internal ICurrentUser CurrentUser => currentUser;
 

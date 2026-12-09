@@ -1395,7 +1395,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | --- | --- |
 | OrderCharges | Id, OrderId, Type (`Damage`, `Cleaning`, `Other`), Description, AssetId (optional, a unit of the order), Net, TaxRate, Tax, Total, audit columns |
 | OrderPayments | Id, OrderId, Kind (`Payment`, `Refund`), Method (`Cash`, `Card`, `BankTransfer`), Amount, Reference (optional), At, TakenBy; insert only |
-| Invoices | Id, OrderId (unique), Number (unique), IssuedAt, Currency, TaxRate, Lines (JSON), Gross, Discount, Subtotal, Charges, Tax, Total, DepositApplied, PaidAtBranch, WrittenOff; insert only |
+| Invoices | Id, OrderId (unique), Number (unique), IssuedAt, Currency, TaxRate, OrderNumber, CustomerCode, CustomerName, BranchCode, BranchName, Lines (JSON), ChargeLines (JSON), Gross, Discount, Subtotal, HireTax, ChargesNet, ChargesTax, Total, DepositApplied, PaidAtBranch, RefundedAtBranch, WrittenOff, WriteOffReason; insert only. The database checks that the totals add up and that `Total − DepositApplied − PaidAtBranch + RefundedAtBranch − WrittenOff` is zero |
 | InvoiceCounters | RegionId, Last: the last invoice number a region has used |
 | OrderEvents | Five new types, `ChargeAdded`, `ChargeRemoved`, `PaymentTaken`, `RefundGiven` and `WrittenOff`, in the check on `Type` |
 
@@ -1453,7 +1453,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - Storefront and back office (Vitest): the settlement section, the dialogs, `UNSETTLED` and the write-off, the invoice pages.
 - End to end: an online order is returned with a damaged unit, a charge is added, the remaining balance is paid, the order is closed, the invoice is on the screen, the customer's email arrives in Mailpit, and the customer sees the invoice on the storefront.
 
-**Exit criteria**: an order cannot be closed with money owed except by a write-off that is recorded; every invoice number in a region is used once with no gap, also under concurrency; the balance identity holds over random inputs; the end-to-end path passes in CI; the staff order tests pass unchanged.
+**Exit criteria**: an order cannot be closed with money owed except by a write-off that is recorded; every invoice number in a region is used once with no gap, also under concurrency; the balance identity holds over random inputs; the end-to-end path passes in CI; the staff order tests pass, changed only where they close an order that still owes money.
 ## Roadmap
 
 | Milestone | Theme | Main things learned |

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
 
@@ -81,8 +82,82 @@ public sealed class OrderPayment : IInsertOnly
     public int TakenBy { get; init; }
 }
 
+/// <summary>
+/// The invoice of a closed order (M16). It copies what it needs, so a later change to a price
+/// list, a customer or a product changes no invoice. Insert only. <c>Total</c> is the hire's total
+/// and the charges' totals; <c>Total − DepositApplied − PaidAtBranch + RefundedAtBranch −
+/// WrittenOff</c> is always zero.
+/// </summary>
+public sealed class Invoice : IInsertOnly
+{
+    public int Id { get; init; }
+
+    public int OrderId { get; init; }
+
+    /// <summary><c>&lt;RegionCode&gt;-INV-&lt;000000&gt;</c>, with no gaps within a region.</summary>
+    public string Number { get; init; } = string.Empty;
+
+    public DateTimeOffset IssuedAt { get; init; }
+
+    public Currency Currency { get; init; }
+
+    public decimal TaxRate { get; init; }
+
+    public string OrderNumber { get; init; } = string.Empty;
+
+    public string CustomerCode { get; init; } = string.Empty;
+
+    public string CustomerName { get; init; } = string.Empty;
+
+    public string BranchCode { get; init; } = string.Empty;
+
+    public string BranchName { get; init; } = string.Empty;
+
+    /// <summary>JSON: the hire's lines at their rates.</summary>
+    public string Lines { get; init; } = "[]";
+
+    /// <summary>JSON: the charges.</summary>
+    public string ChargeLines { get; init; } = "[]";
+
+    public decimal Gross { get; init; }
+
+    public decimal Discount { get; init; }
+
+    public decimal Subtotal { get; init; }
+
+    public decimal HireTax { get; init; }
+
+    public decimal ChargesNet { get; init; }
+
+    public decimal ChargesTax { get; init; }
+
+    public decimal Total { get; init; }
+
+    public decimal DepositApplied { get; init; }
+
+    public decimal PaidAtBranch { get; init; }
+
+    public decimal RefundedAtBranch { get; init; }
+
+    public decimal WrittenOff { get; init; }
+
+    public string? WriteOffReason { get; init; }
+}
+
+/// <summary>The last invoice number a region has used (M16). A close takes the region's row, so numbers have no gaps.</summary>
+public sealed class InvoiceCounter
+{
+    public int RegionId { get; set; }
+
+    public int Last { get; set; }
+}
+
 public static class BillingDb
 {
+    public const string InvoicesTrigger = "Invoices_InsertOnly";
+
+    public static DbSet<Invoice> Invoices(this AppDbContext db) => db.Set<Invoice>();
+
     public const string PaymentsTrigger = "OrderPayments_InsertOnly";
 
     public static DbSet<OrderCharge> OrderCharges(this AppDbContext db) => db.Set<OrderCharge>();
@@ -142,4 +217,61 @@ internal sealed class OrderPaymentConfiguration : IEntityTypeConfiguration<Order
     private static string All<TEnum>()
         where TEnum : struct, Enum =>
         string.Join(", ", Enum.GetValues<TEnum>().Select(v => $"'{v}'"));
+}
+
+internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
+{
+    public const int MaxWriteOffReasonLength = 200;
+
+    public void Configure(EntityTypeBuilder<Invoice> invoice)
+    {
+        // The trigger tells EF not to read the new id back with OUTPUT, which SQL Server refuses
+        // on a table with triggers.
+        invoice.ToTable("Invoices", table =>
+        {
+            table.HasTrigger(BillingDb.InvoicesTrigger);
+            table.HasCheckConstraint("CK_Invoices_Json", "ISJSON([Lines]) = 1 AND ISJSON([ChargeLines]) = 1");
+            table.HasCheckConstraint(
+                "CK_Invoices_Amounts",
+                "[Gross] >= 0 AND [Discount] >= 0 AND [Discount] <= [Gross] AND [Subtotal] = [Gross] - [Discount] AND [HireTax] >= 0"
+                + " AND [ChargesNet] >= 0 AND [ChargesTax] >= 0 AND [Total] = [Subtotal] + [HireTax] + [ChargesNet] + [ChargesTax]");
+            table.HasCheckConstraint(
+                "CK_Invoices_Settled",
+                "[DepositApplied] >= 0 AND [PaidAtBranch] >= 0 AND [RefundedAtBranch] >= 0 AND [WrittenOff] >= 0"
+                + " AND [Total] - [DepositApplied] - [PaidAtBranch] + [RefundedAtBranch] - [WrittenOff] = 0"
+                + " AND (([WrittenOff] > 0 AND [WriteOffReason] IS NOT NULL) OR ([WrittenOff] = 0 AND [WriteOffReason] IS NULL))");
+        });
+        invoice.HasIndex(i => i.OrderId).IsUnique();
+        invoice.HasIndex(i => i.Number).IsUnique();
+        invoice.Property(i => i.Number).HasMaxLength(30).IsUnicode(false);
+        invoice.Property(i => i.Currency).HasConversion<string>().HasMaxLength(3).IsUnicode(false);
+        invoice.Property(i => i.TaxRate).HasPrecision(5, 4);
+        invoice.Property(i => i.OrderNumber).HasMaxLength(20).IsUnicode(false);
+        invoice.Property(i => i.CustomerCode).HasMaxLength(30);
+        invoice.Property(i => i.CustomerName).HasMaxLength(200);
+        invoice.Property(i => i.BranchCode).HasMaxLength(20);
+        invoice.Property(i => i.BranchName).HasMaxLength(200);
+        invoice.Property(i => i.Lines).HasColumnType("nvarchar(max)");
+        invoice.Property(i => i.ChargeLines).HasColumnType("nvarchar(max)");
+        invoice.Property(i => i.WriteOffReason).HasMaxLength(MaxWriteOffReasonLength);
+        foreach (var amount in new[] { nameof(Invoice.Gross), nameof(Invoice.Discount), nameof(Invoice.Subtotal), nameof(Invoice.HireTax),
+            nameof(Invoice.ChargesNet), nameof(Invoice.ChargesTax), nameof(Invoice.Total), nameof(Invoice.DepositApplied),
+            nameof(Invoice.PaidAtBranch), nameof(Invoice.RefundedAtBranch), nameof(Invoice.WrittenOff) })
+        {
+            invoice.Property(amount).HasPrecision(19, 2);
+        }
+
+        invoice.HasOne<Order>().WithMany().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class InvoiceCounterConfiguration : IEntityTypeConfiguration<InvoiceCounter>
+{
+    public void Configure(EntityTypeBuilder<InvoiceCounter> counter)
+    {
+        counter.ToTable("InvoiceCounters", table => table.HasCheckConstraint("CK_InvoiceCounters_Last", "[Last] >= 1"));
+        counter.HasKey(c => c.RegionId);
+        counter.Property(c => c.RegionId).ValueGeneratedNever();
+        counter.HasOne<Region>().WithMany().HasForeignKey(c => c.RegionId).OnDelete(DeleteBehavior.Restrict);
+    }
 }

@@ -83,7 +83,7 @@ public sealed class OnlineOrderBackOfficeTests(ApiFactory api) : OrderTestBase(a
 
         var onRent = await CheckedOutAsync(tuesday, await GetOrderAsync(tuesday, online.Id));
         using var thursday = await LaterAsync(ToReturn);
-        var returned = await CheckedInAsync(thursday, onRent);
+        var returned = await PaidInFullAsync(thursday, await CheckedInAsync(thursday, onRent));
         var closed = await (await SendAsync(thursday, HttpMethod.Post, $"/api/orders/{online.Id}/close", ifMatch: IfMatch(returned)))
             .ReadOkJsonAsync<OrderResponse>();
 

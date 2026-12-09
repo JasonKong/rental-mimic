@@ -36,6 +36,8 @@ public sealed record SettlementResponse(
     Money Taken,
     Money GivenBack,
     Money Balance,
+    string? InvoiceNumber,
+    bool CanWriteOff,
     string Version);
 
 /// <summary>An order's money as stored, and its balance.</summary>
@@ -84,7 +86,7 @@ internal static class SettlementViews
             balance);
     }
 
-    public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, CancellationToken ct)
+    public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, bool canWriteOff, CancellationToken ct)
     {
         var figures = await FiguresAsync(db, order, ct);
         var currency = order.Currency;
@@ -117,6 +119,8 @@ internal static class SettlementViews
             M(figures.Taken),
             M(figures.GivenBack),
             M(figures.Balance),
+            await db.Invoices().AsNoTracking().Where(i => i.OrderId == order.Id).Select(i => i.Number).SingleOrDefaultAsync(ct),
+            canWriteOff && order.Status == OrderStatus.Returned && figures.Balance > 0m,
             Convert.ToBase64String(order.RowVersion));
     }
 }

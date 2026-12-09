@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Email;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Payments;
+using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Shop;
 
@@ -26,6 +27,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string AccountClosed = "AccountClosed";
         public const string OrderConfirmed = "OrderConfirmed";
         public const string OrderCancelled = "OrderCancelled";
+        public const string InvoiceIssued = "InvoiceIssued";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -150,6 +152,16 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
                 .Link("See your bookings", options.Value.Link(OrdersPath, new Dictionary<string, string>()))
                 .Build());
     }
+
+    /// <summary>To a customer whose order was closed with an invoice (M16).</summary>
+    public void QueueInvoice(AppUser user, string orderNumber, string invoiceNumber, Money total) => outbox.Queue(
+        user.Email!,
+        Purposes.InvoiceIssued,
+        new EmailBuilder($"Your Mimic Hire invoice {invoiceNumber}")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph($"Your booking {orderNumber} is closed. Invoice {invoiceNumber} is for {total.Amount} {total.Currency}, with tax. Nothing more is owed.")
+            .Link("See your invoice", options.Value.Link($"{OrdersPath}/{orderNumber}/invoice", new Dictionary<string, string>()))
+            .Build());
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
     internal static string When(DateTimeOffset atBranch) =>

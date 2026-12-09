@@ -13,6 +13,7 @@ public static class ErrorCodes
     public const string NotAvailable = "NOT_AVAILABLE";
     public const string InvalidTransition = "INVALID_TRANSITION";
     public const string NoPrice = "NO_PRICE";
+    public const string Unsettled = "UNSETTLED";
     public const string PriceChanged = "PRICE_CHANGED";
     public const string StaleVersion = "STALE_VERSION";
     public const string IdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED";

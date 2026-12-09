@@ -35,6 +35,7 @@ import type {
   CheckOutOrderHeaders,
   CheckOutRequest,
   CloseOrderHeaders,
+  CloseOrderRequest,
   ConfirmOrderHeaders,
   ConfirmOrderRequest,
   CreateOrderHeaders,
@@ -42,6 +43,7 @@ import type {
   GetBranchBoardParams,
   GetOrderAvailabilityParams,
   HttpValidationProblemDetails,
+  InvoiceResponse,
   ListOrdersParams,
   OrderDepositResponse,
   OrderEventResponse,
@@ -1398,12 +1400,14 @@ export const getCloseOrderUrl = (id: number) => {
 export const closeOrder = async (
   id: number,
   headers: CloseOrderHeaders,
+  nullCloseOrderRequest?: null | CloseOrderRequest,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<OrderResponse> => {
   return apiFetch<OrderResponse>(getCloseOrderUrl(id), {
     ...options,
     method: 'POST',
-    headers: getHeaders(headers, options?.headers),
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(nullCloseOrderRequest),
   });
 };
 
@@ -1437,18 +1441,22 @@ export const getCloseOrderMutationOptions = <
     Awaited<ReturnType<typeof closeOrder>>,
     CloseOrderMutationVariables
   > = (props) => {
-    const { id, headers } = props ?? {};
+    const { id, headers, data } = props ?? {};
 
-    return closeOrder(id, headers, requestOptions);
+    return closeOrder(id, headers, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
 export type CloseOrderMutationResult = NonNullable<Awaited<ReturnType<typeof closeOrder>>>;
-
+export type CloseOrderMutationBody = null | CloseOrderRequest | undefined;
 export type CloseOrderMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
-export type CloseOrderMutationVariables = { id: number; headers: CloseOrderHeaders };
+export type CloseOrderMutationVariables = {
+  id: number;
+  headers: CloseOrderHeaders;
+  data?: null | CloseOrderRequest;
+};
 
 export const useCloseOrder = <
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1769,6 +1777,123 @@ export const useAddOrderPayment = <
 > => {
   return useMutation(getAddOrderPaymentMutationOptions(options), queryClient);
 };
+export const getGetOrderInvoiceUrl = (id: number) => {
+  return `/api/orders/${id}/invoice`;
+};
+
+export const getOrderInvoice = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<InvoiceResponse> => {
+  return apiFetch<InvoiceResponse>(getGetOrderInvoiceUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderInvoiceQueryKey = (id: number) => {
+  return [`/api/orders/${id}/invoice`] as const;
+};
+
+export const getGetOrderInvoiceQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderInvoice>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderInvoiceQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderInvoice>>> = ({ signal }) =>
+    getOrderInvoice(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderInvoiceQueryResult = NonNullable<Awaited<ReturnType<typeof getOrderInvoice>>>;
+export type GetOrderInvoiceQueryError = ErrorType<ProblemDetails>;
+
+export function useGetOrderInvoice<
+  TData = Awaited<ReturnType<typeof getOrderInvoice>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderInvoice>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderInvoice>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderInvoice<
+  TData = Awaited<ReturnType<typeof getOrderInvoice>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderInvoice>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderInvoice>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderInvoice<
+  TData = Awaited<ReturnType<typeof getOrderInvoice>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderInvoice<
+  TData = Awaited<ReturnType<typeof getOrderInvoice>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderInvoiceQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getRemoveOrderChargeUrl = (id: number, chargeId: number) => {
   return `/api/orders/${id}/charges/${chargeId}`;
 };

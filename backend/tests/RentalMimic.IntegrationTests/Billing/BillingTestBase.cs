@@ -20,11 +20,11 @@ public abstract class BillingTestBase(ApiFactory api) : OrderTestBase(api)
     protected const string OrderTotal = "621.00";
 
     /// <summary>Checks out a reserved order and takes it back on Thursday, EXC-0001 damaged when <paramref name="damaged"/>. The client it returns is signed in Thursday.</summary>
-    protected async Task<(HttpClient Staff, OrderResponse Order)> ReturnedAsync(bool damaged = true, int quantity = 1)
+    protected async Task<(HttpClient Staff, OrderResponse Order)> ReturnedAsync(bool damaged = true, int quantity = 1, int? customerId = null)
     {
         using (var monday = await SignedInClientAsync(TestData.AucklandStaffEmail))
         {
-            var created = await CreateOrderAsync(monday, NewOrder(lines: (Mini.Id, quantity)));
+            var created = await CreateOrderAsync(monday, NewOrder(customerId: customerId, lines: (Mini.Id, quantity)));
             _ = await ConfirmedAsync(monday, created);
             var tuesday = await LaterAsync(ToPickup);
             var reserved = await GetOrderAsync(tuesday, created.Id);
@@ -41,6 +41,56 @@ public abstract class BillingTestBase(ApiFactory api) : OrderTestBase(api)
             return (thursday, returned);
         }
     }
+
+    /// <summary>
+    /// <paramref name="count"/> orders at Auckland, each for one mini excavator (more are made so
+    /// every order has a unit), all returned in good condition on Thursday. The client is signed in Thursday.
+    /// </summary>
+    protected async Task<(HttpClient Staff, List<OrderResponse> Orders)> ReturnedManyAsync(int count)
+    {
+        for (var i = 3; i <= count; i++)
+        {
+            await Api.CreateAssetAsync(Mini, World.Auckland, $"EXC-09{i:D2}");
+        }
+
+        using var monday = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var created = new List<OrderResponse>();
+        for (var i = 0; i < count; i++)
+        {
+            var order = await CreateOrderAsync(monday, NewOrder());
+            created.Add(await ConfirmedAsync(monday, order));
+        }
+
+        var tuesday = await LaterAsync(ToPickup);
+        var onRent = new List<OrderResponse>();
+        foreach (var order in created)
+        {
+            onRent.Add(await CheckedOutAsync(tuesday, await GetOrderAsync(tuesday, order.Id)));
+        }
+
+        var thursday = await LaterAsync(ToReturn);
+        var returned = new List<OrderResponse>();
+        foreach (var order in onRent)
+        {
+            returned.Add(await CheckedInAsync(thursday, order));
+        }
+
+        return (thursday, returned);
+    }
+
+    protected static Task<HttpResponseMessage> CloseAsync(HttpClient client, OrderResponse order, object? body = null, string? key = null) =>
+        SendAsync(client, HttpMethod.Post, $"/api/orders/{order.Id}/close", body, IfMatch(order), key);
+
+    protected static Task<HttpResponseMessage> CloseAsync(HttpClient client, int orderId, string version, object? body = null) =>
+        SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/close", body, $"\"{version}\"");
+
+    protected static object WriteOff(string reason) => new { writeOff = new { reason } };
+
+    protected static Task<InvoiceResponse> InvoiceOfAsync(HttpClient client, int orderId) =>
+        GetAsync<InvoiceResponse>(client, $"/api/orders/{orderId}/invoice");
+
+    protected Task<List<Invoice>> InvoicesAsync() =>
+        Api.QueryAsync(db => db.Set<Invoice>().AsNoTracking().OrderBy(i => i.Id).ToListAsync(Ct));
 
     protected static Task<HttpResponseMessage> AddChargeAsync(
         HttpClient client, OrderResponse order, object body, string? ifMatch = null, string? key = null) =>

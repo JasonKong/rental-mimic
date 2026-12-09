@@ -74,6 +74,9 @@ public static class SettlementEndpoints
             .WithValidation<AddPaymentRequest>()
             .WithIdempotency<AddPaymentRequest>()
             .Change();
+        orders.MapGet("/{id:int}/invoice", GetInvoiceAsync)
+            .WithName("GetOrderInvoice")
+            .ProducesProblem(StatusCodes.Status404NotFound);
         orders.MapDelete("/{id:int}/charges/{chargeId:int}", RemoveChargeAsync)
             .WithName("RemoveOrderCharge")
             .Change();
@@ -96,7 +99,23 @@ public static class SettlementEndpoints
         }
 
         ETags.Write(http.Response, order.RowVersion);
-        return TypedResults.Ok(await SettlementViews.BuildAsync(db, order, branch, ct));
+        return TypedResults.Ok(await SettlementViews.BuildAsync(
+            db, order, branch, await authorization.IsAllowedAsync(http.User, branch.Ref, Policies.ManageBranch), ct));
+    }
+
+    /// <summary>The order's invoice; 404 for an order without one, or one the user cannot see.</summary>
+    private static async Task<Results<Ok<InvoiceResponse>, ProblemHttpResult>> GetInvoiceAsync(
+        int id, AppDbContext db, IAuthorizationService authorization, HttpContext http, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (await OrderViews.LoadAsync(db, id, authorization, http.User, ct, tracked: false) is not var (_, branch))
+        {
+            return OrderEndpoints.NotFound();
+        }
+
+        return await InvoiceViews.ForOrderAsync(db, id, branch.TimeZoneId, ct) is { } invoice
+            ? TypedResults.Ok(invoice)
+            : InvoiceViews.NotFound();
     }
 
     /// <summary>
