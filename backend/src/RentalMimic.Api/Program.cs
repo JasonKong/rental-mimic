@@ -75,6 +75,19 @@ if (args is [LargeSeedCommand.Name, ..])
     return;
 }
 
+// migrate and reset do their own migrating, whatever Database:MigrateOnStartup says.
+if (args is [MigrateCommand.Name, ..])
+{
+    Environment.ExitCode = await MigrateCommand.RunAsync(app.Services, Console.Out);
+    return;
+}
+
+if (args is [ResetCommand.Name, ..])
+{
+    Environment.ExitCode = await ResetCommand.RunAsync(app.Services, Console.Out);
+    return;
+}
+
 await app.MigrateDatabaseIfConfiguredAsync();
 
 if (args is [SeedCommand.Name, ..])

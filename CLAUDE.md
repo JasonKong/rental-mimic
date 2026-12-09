@@ -24,6 +24,8 @@ rental-mimic is a practice back office for a made-up equipment rental company, b
 | `backend/` | `dotnet ef migrations add <Name> --project src/RentalMimic.Api --output-dir Infrastructure/Data/Migrations` | Add a migration; Development applies it on start |
 | `backend/` | `dotnet run --project src/RentalMimic.Api -- seed` | Development only: add the made-up company (regions, branches, users, the catalogue and its assets, customers and price lists) to the database; running it again adds nothing |
 | `backend/` | `dotnet run --project src/RentalMimic.Api -- seed-large` | Development only: build `RentalMimicLarge` from nothing (the migrations, the seed, then about 10,000 assets and 100,000 bookings) to measure queries at size; the configured database is not opened |
+| `backend/` | `dotnet run --project src/RentalMimic.Api -- migrate` | Apply the pending migrations and exit, in any environment; a deployment runs it as a step of its own (M14) |
+| `backend/` | `ASPNETCORE_ENVIRONMENT=Demo Seed__Password=... dotnet run --project src/RentalMimic.Api -- reset` | Demo only, and it deletes everything: migrate, empty every table, seed again; the deployed demo's nightly reset (M14) |
 | `backend/` | `dotnet run --project src/RentalMimic.Api` | The API on `http://localhost:5180`; Scalar (API reference) at `/scalar` |
 | `frontend/` | `pnpm install` | Install dependencies |
 | `frontend/` | `pnpm dev` | Vite on `http://localhost:5173`, with `/api` proxied to the API |
