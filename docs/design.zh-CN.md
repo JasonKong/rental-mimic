@@ -976,7 +976,7 @@ stateDiagram-v2
 - 它的服务器代码从 `API_URL`（开发时是 `http://localhost:5180`）调用 API。浏览器只和前台自己的源打交道：前台在它的 proxy（`src/proxy.ts`）里把 `/api/public/*`（从 M12 起还有 `/api/shop/*`）转给 API。proxy 在请求到达时读取 `API_URL`，所以同一个镜像在哪里都能运行；`next.config.ts` 里的 rewrites 会在构建时把地址固定下来。其他 API 路径一律不转。cookie 不按端口隔离，所以后台的端点绝不能经前台访问到。
 - 前台的服务器调用 API 时带一个共享令牌（`X-Storefront-Token`；前台里是 `API_TOKEN`，API 里是 `Storefront:ApiToken`）。它替访客转发的请求还会写明访客（`X-Storefront-Visitor`）：`X-Forwarded-For` 里的最后一个地址，这个头缺失时 Next.js 会用连接的地址补上。没有令牌时，API 不理会这个头。
 - 开发时它在 `http://localhost:5190` 运行；在 compose 的 `app` profile 里，它的镜像在 `http://localhost:8280` 运行（`STOREFRONT_PORT`）。
-- 它的镜像（`storefront/Dockerfile`）是 Node 24 Alpine 上的 Next.js standalone 服务器，以 `node` 用户运行；这个用户拥有应用的文件，这样服务器可以把缓存的 API 读取保存在 `.next/cache` 下。它在运行时配置：`API_URL`、`API_TOKEN`、`REVALIDATE_SECRET` 和 `SITE_URL`。compose 给前台和应用相同的一次性 token 和密钥，并让应用的 `Storefront:RevalidateUrl` 指向 compose 网络里的前台。
+- 它的镜像（`storefront/Dockerfile`）是 Node 24 Alpine 上的 Next.js standalone 服务器，以 `node` 用户运行；这个用户拥有应用的文件，这样服务器可以把缓存的 API 读取保存在 `.next/cache` 下。它在运行时配置：`API_URL`、`API_TOKEN`、`REVALIDATE_SECRET`、`SITE_URL`，公开演示站点还有 `NO_INDEX`。compose 给前台和应用相同的一次性 token 和密钥，并让应用的 `Storefront:RevalidateUrl` 指向 compose 网络里的前台。
 - 它的客户端由 orval 从同一个 `openapi/rental-mimic.json` 生成到 `storefront/src/api/`，只包含 `Public` 标签（从 M12 起还有 `Shop`），从不手改。
 
 | 路径 | 显示 | API 读取 |
@@ -1365,8 +1365,8 @@ sequenceDiagram
 - **部署**：`main` 上的 CI 变绿后，一个 workflow 用 GitHub 的 OIDC 身份登录 Azure（不保存密码），构建应用和前台的镜像，用提交号打标签，推送到 GitHub 的容器镜像仓库，单独一步运行数据库迁移（应用镜像的 `migrate` 命令，在一个 Container Apps 作业里），然后把应用切到新镜像，作为一个新的修订版本。任何一步失败，应用都保留旧修订版本；回滚就是重新部署上一个提交的标签。
 - **演示数据**每晚由一个定时的 Container Apps 作业重置，它运行应用镜像的 `reset` 命令：清空数据库，重新写入种子数据。图片和其他数据库里没有的状态由种子重建。
 - **邮件**从不离开演示环境：应用通过 SMTP 把邮件发给 Mailpit 应用，只有应用能连到它。它的网页只在设了项目负责人的密码之后才对互联网开放。
-- **搜索引擎**被告知不要收录演示站点：`robots.txt` 禁止一切，每个页面都带 `noindex`，由前台的一个设置控制。
-- **监控**：应用的 `/health/live` 和 `/health/ready`（数据库有响应）以及前台的 `/health`，平台的探针使用它们；链路追踪和指标经 OpenTelemetry 导出到 Application Insights；出错告警，再加一个从外部发起的可用性测试，站点不响应时几分钟内发邮件告警给项目负责人。
+- **搜索引擎**被告知不要收录演示站点：`robots.txt` 禁止一切，每个页面都带 `noindex`，由前台的 `NO_INDEX=true` 打开（不设置就是关闭）。
+- **监控**：应用的 `/api/health/live` 和 `/api/health/ready`（数据库有响应；没有响应时 5 秒内返回 503），不进 OpenAPI 文档和链路追踪，以及前台的 `/health`（它不读 API），平台的探针使用它们；链路追踪和指标经 OpenTelemetry 导出到 Application Insights；出错告警，再加一个从外部发起的可用性测试，站点不响应时几分钟内发邮件告警给项目负责人。
 - **机密**：连接字符串、种子密码、Stripe 密钥、前台的 token 和重新验证的密钥放在托管平台的机密存储里，从不进仓库或镜像。
 
 **测试**

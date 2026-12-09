@@ -20,6 +20,15 @@ export async function siteUrl(): Promise<URL> {
   return parseSiteUrl(process.env.SITE_URL || developmentUrl);
 }
 
+/**
+ * Whether search engines may index the site. A public demo sets `NO_INDEX=true` (M14): robots.txt
+ * then disallows everything and every page says `noindex`. Read when a page is asked for, like
+ * `SITE_URL`.
+ */
+export function indexingAllowed(): boolean {
+  return process.env.NO_INDEX !== 'true';
+}
+
 /** The origin of an absolute http or https URL; anything else is a mistake in the settings. */
 export function parseSiteUrl(value: string): URL {
   let url: URL;
