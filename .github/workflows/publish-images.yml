@@ -1,0 +1,69 @@
+name: Publish images
+
+# The app image and the storefront image (M15), pushed to GitHub's container registry once CI has
+# passed on main, tagged with the commit. Nothing here needs a cloud account: it signs in with the
+# workflow's own token. A pull request publishes nothing. Run by hand, it builds both images and
+# pushes only when asked to.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Also push the images (they are only built otherwise)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # After CI: only when it passed, and only for a push to main.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PUSH: ${{ github.event_name == 'workflow_run' || inputs.push }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Name the images
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "APP_IMAGE=ghcr.io/$owner/rental-mimic" >> "$GITHUB_ENV"
+          echo "STOREFRONT_IMAGE=ghcr.io/$owner/rental-mimic-storefront" >> "$GITHUB_ENV"
+      - name: Build the app image
+        run: |
+          docker build --tag "$APP_IMAGE:$SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" .
+      - name: Build the storefront image
+        run: |
+          docker build --tag "$STOREFRONT_IMAGE:$SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" storefront
+      - name: Sign in to the registry
+        if: env.PUSH == 'true'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push the images
+        if: env.PUSH == 'true'
+        run: |
+          docker push "$APP_IMAGE:$SHA"
+          docker push "$STOREFRONT_IMAGE:$SHA"
+          {
+            echo "### Published"
+            echo "- \`$APP_IMAGE:$SHA\`"
+            echo "- \`$STOREFRONT_IMAGE:$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
