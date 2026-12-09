@@ -16,7 +16,10 @@ vi.mock('@/lib/catalogue', async (importOriginal) => ({
   getAllProducts: vi.fn(),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('the sitemap', () => {
   it('lists the pages, the categories, every active product and the branches', async () => {
@@ -73,5 +76,11 @@ describe('robots.txt', () => {
       },
       sitemap: 'https://hire.example.nz/sitemap.xml',
     });
+  });
+
+  it('disallows everything and names no sitemap when NO_INDEX is true', async () => {
+    vi.stubEnv('NO_INDEX', 'true');
+
+    expect(await robots()).toEqual({ rules: { userAgent: '*', disallow: '/' } });
   });
 });
