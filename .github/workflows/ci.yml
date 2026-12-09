@@ -161,6 +161,35 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # The Bicep files (M14) build and have no lint warnings, and the parameters file builds with the
+  # environment it reads. Building needs no Azure login and creates nothing in the cloud.
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Bicep version the files are written for
+        run: az bicep install --version v0.49.2
+      - name: Build and lint the Bicep files
+        run: |
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep lint --file infra/main.bicep 2> lint.txt || true
+          cat lint.txt
+          if grep --quiet --extended-regexp '(Warning|Error) ' lint.txt; then
+            echo "::error::infra/main.bicep has Bicep warnings or errors."
+            exit 1
+          fi
+      - name: Build the parameters file with placeholder values
+        env:
+          SQL_ADMIN_PASSWORD: placeholder
+          SEED_PASSWORD: placeholder
+          STOREFRONT_TOKEN: placeholder
+          REVALIDATE_SECRET: placeholder-placeholder-placeholder-placeholder
+          MAILPIT_PASSWORD: placeholder
+          ALERT_EMAIL: owner@example.test
+          MONTHLY_BUDGET: '20'
+        run: az bicep build-params --file infra/main.bicepparam --stdout > /dev/null
+
   # The demo images, the app's and the storefront's, built on every push and started with SQL
   # Server and the dashboard as a fresh clone starts them (docker compose --profile app up), then
   # checked from outside: the SPA, the API, a seeded user, the request's trace in the dashboard,
