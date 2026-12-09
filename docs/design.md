@@ -1387,7 +1387,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Goal**: close the money loop of an order. After a return, staff add what the customer owes beyond the hire (a damaged unit, cleaning), take payment at the branch or give money back, and close the order with an invoice. M14's deposit is the first payment on an online order; M16 is where it is used up. Money still moves nowhere: what staff take at the branch is a record, and Stripe stays in test mode.
 
-**Billing module.** A new module, `Billing`, holds charges, the payments taken at the branch and invoices. It calls the Orders module and reads the Payments module's deposit, so the arrows are `Billing → Orders` and `Billing → Payments`. Orders cannot call it back, so closing an order goes through a port that Orders defines, `IOrderSettlement`, and Billing implements, as Payments' `IDepositNotices` is implemented in Shop. The `close` action calls it inside its own transaction.
+**Billing module.** A new module, `Billing`, holds charges, the payments taken at the branch and invoices. It calls the Orders module and reads the Payments module's deposit, so the arrows are `Billing → Orders` and `Billing → Payments`. The Shop module reads Billing for the customer's side (`Shop → Billing`: the settlement and the invoice of a customer's own order) and implements `IInvoiceNotices`. Orders cannot call it back, so closing an order goes through a port that Orders defines, `IOrderSettlement`, and Billing implements, as Payments' `IDepositNotices` is implemented in Shop. The `close` action calls it inside its own transaction.
 
 **Data**
 
@@ -1417,7 +1417,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - Charges are added and removed only while the order is `Returned`, by staff who work at the order's branch, region managers of its region and admins. A damage charge may name a unit that came back `Damaged` on this order. The amount is more than 0 and at most 100,000; the description is 1 to 200 characters.
 - Payments and refunds can be taken while the order is `OnRent` or `Returned`, by the same people. A payment while `OnRent` is an advance on the balance as it will be.
 - `close` (Returned → Closed) needs a balance of zero. Otherwise it answers 409 `UNSETTLED`, with the balance, and does nothing. A region manager of the order's region or an admin may close an order that still owes money by sending `writeOff` with a reason (1 to 200 characters): the balance becomes a `WrittenOff` event and the invoice records it. A balance the branch owes the customer cannot be written off; it must be refunded first.
-- The invoice is made in the same transaction as the close. Its number is `<RegionCode>-INV-<000000>`, gap-free per region: the close takes the region's row in `InvoiceCounters` with an update, which holds the row until the transaction ends, so two closes in one region queue and a close that fails uses no number. (An order's own number comes from a `SEQUENCE` and may have gaps; an invoice's may not.)
+- The invoice is made in the same transaction as the close. Its number is `<RegionCode>-INV-<000000>`, gap-free per region: the close takes the region's row in `InvoiceCounters` with a `MERGE ... WITH (HOLDLOCK)`, which holds the row until the transaction ends, so two closes in one region queue and a close that fails uses no number. (An order's own number comes from a `SEQUENCE` and may have gaps; an invoice's may not.)
 - An invoice copies what it needs: the customer, the lines at their rates and breakdowns, the charges, the totals, the deposit applied and what was paid at the branch. Changing a price list, a customer or a product later changes no invoice.
 - An order closed before M16 has no invoice, and its page says so.
 
@@ -1440,9 +1440,9 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - "Close and invoice" shows the balance first. A balance still owed offers "Write off" to people who may, with a reason.
 - The invoice is a page of its own, `/orders/{id}/invoice`, with a print stylesheet, so the browser's own print makes the paper or PDF copy. No PDF library is added.
 
-**Storefront**: a customer's returned or closed order shows its charges and balance, and a closed one links to its invoice at `/account/orders/{number}/invoice`, which prints the same way.
+**Storefront**: a customer's returned or closed order shows its charges and balance (`settlement` on the order the API answers with, null before it is returned), and a closed one links to its invoice at `/account/orders/{number}/invoice`, which prints the same way.
 
-**Seed**: the seed's closed orders have invoices, a payment and, for one, a refund; its returned order with a damaged unit has a damage charge and a balance that is still owed.
+**Seed**: each branch's two closed orders are paid at the branch and invoiced, and one of them was paid 20.00 too much in cash, with the difference refunded; its returned order has a charge of 100.00 before tax (for its damaged unit, or for cleaning when no unit could be sent for repair) and a balance that is still owed. `InvoiceIssuer` makes the seeded invoices, as it does a close's.
 
 **Tests**
 
@@ -1451,7 +1451,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - Concurrency: twenty closes in one region at once give invoice numbers 1 to 20 with no gap; a close that fails in the middle leaves no gap; two payments racing for the last of a balance let one in.
 - Authorization: staff of another branch get 404; a customer's login is refused every staff endpoint and sees only its own invoice; the new routes are in the separation matrix.
 - Storefront and back office (Vitest): the settlement section, the dialogs, `UNSETTLED` and the write-off, the invoice pages.
-- End to end: an online order is returned with a damaged unit, a charge is added, the remaining balance is paid, the order is closed, the invoice is on the screen, the customer's email arrives in Mailpit, and the customer sees the invoice on the storefront.
+- End to end: an order for a customer with a storefront login is returned with a damaged unit, a charge is added, closing is refused while money is owed, the balance is paid, the order is closed, the invoice is on the screen, the customer's email arrives in Mailpit, and the customer sees the invoice on the storefront.
 
 **Exit criteria**: an order cannot be closed with money owed except by a write-off that is recorded; every invoice number in a region is used once with no gap, also under concurrency; the balance identity holds over random inputs; the end-to-end path passes in CI; the staff order tests pass, changed only where they close an order that still owes money.
 ## Roadmap
