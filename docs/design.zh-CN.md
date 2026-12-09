@@ -1393,7 +1393,7 @@ sequenceDiagram
 
 | 表 | 列 |
 | --- | --- |
-| OrderCharges | Id、OrderId、Type（`Damage`、`Cleaning`、`Other`）、Description、AssetId（可选，订单里的一台设备）、Net、TaxRate、Tax、Total、RowVersion、审计列 |
+| OrderCharges | Id、OrderId、Type（`Damage`、`Cleaning`、`Other`）、Description、AssetId（可选，订单里的一台设备）、Net、TaxRate、Tax、Total、审计列 |
 | OrderPayments | Id、OrderId、Kind（`Payment`、`Refund`）、Method（`Cash`、`Card`、`BankTransfer`）、Amount、Reference（可选）、At、TakenBy；只能插入 |
 | Invoices | Id、OrderId（唯一）、Number（唯一）、IssuedAt、Currency、TaxRate、Lines（JSON）、Gross、Discount、Subtotal、Charges、Tax、Total、DepositApplied、PaidAtBranch、WrittenOff；只能插入 |
 | InvoiceCounters | RegionId、Last：一个区域用过的最后一个发票号 |
@@ -1426,7 +1426,7 @@ sequenceDiagram
 - `GET /api/orders/{id}/settlement`：订单总额、附加费用、押金（金额和状态）、付款和退款、余额，以及调用者能否核销。在调用者范围之外是 404。
 - `POST /api/orders/{id}/charges`（`type`、`description`、`amount`、可选的 `assetId`）和 `DELETE /api/orders/{id}/charges/{chargeId}`。
 - `POST /api/orders/{id}/payments`（`kind`、`method`、`amount`、可选的 `reference`，最多 100 个字符）。
-- 这三个都需要 `If-Match`，接受 `Idempotency-Key`，在同一个事务里写一条事件，并让订单有新的版本，和订单动作一样，返回结算信息。
+- 这三个都需要 `If-Match`，在同一个事务里写一条事件，并让订单有新的版本，和订单动作一样，返回结算信息。添加附加费用和记录付款接受 `Idempotency-Key`；删除附加费用不接受，因为重复发送时已经没有东西可删。
 - `POST /api/orders/{id}/close` 接受可选的 `writeOff`（带 `reason`）。余额不为零又没有它，是 409 `UNSETTLED`。
 - `GET /api/orders/{id}/invoice`：发票，订单没有发票则 404。`GET /api/shop/orders/{number}/invoice`：客户自己已关闭订单的同样内容；别的客户的订单和没有发票的订单都是 404。
 - 员工的订单答复不变。新的错误：409 `UNSETTLED`；状态不对时的附加费用或付款是 409 `INVALID_TRANSITION`；金额超过余额是 `amount` 上的字段错误。

@@ -19,4 +19,7 @@ export interface OrderEventData {
   /** @nullable */
   reason?: string | null;
   deposit?: null | Money;
+  amount?: null | Money;
+  /** @nullable */
+  detail?: string | null;
 }

@@ -519,6 +519,73 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.OrderCharge", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("OrderCharges", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderCharges_Amounts", "[Net] > 0 AND [Net] <= 100000 AND [TaxRate] >= 0 AND [Tax] >= 0 AND [Total] = [Net] + [Tax]");
+
+                            t.HasCheckConstraint("CK_OrderCharges_Type", "[Type] IN ('Damage', 'Cleaning', 'Other')");
+                        });
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Branches.Branch", b =>
                 {
                     b.Property<int>("Id")
@@ -1292,7 +1359,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_OrderEvents_Data", "[Data] IS NULL OR ISJSON([Data]) = 1");
 
-                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled', 'DepositPaid', 'DepositRefunded')");
+                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled', 'DepositPaid', 'DepositRefunded', 'ChargeAdded', 'ChargeRemoved', 'PaymentTaken', 'RefundGiven', 'WrittenOff')");
                         });
                 });
 
@@ -2005,6 +2072,20 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)
                         .WithMany()
                         .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.OrderCharge", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

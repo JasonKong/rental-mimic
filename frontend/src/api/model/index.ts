@@ -6,6 +6,8 @@
  * OpenAPI spec version: v1
  */
 
+export * from './addChargeRequest';
+export * from './addOrderChargeHeaders';
 export * from './adjustRatesRequest';
 export * from './adjustRatesResponse';
 export * from './appliedRate';
@@ -41,6 +43,7 @@ export * from './categoryTreeNode';
 export * from './changeAssetStatusHeaders';
 export * from './changeAssetStatusRequest';
 export * from './changePasswordRequest';
+export * from './chargeType';
 export * from './chargeUnit';
 export * from './checkInOrderHeaders';
 export * from './checkInRequest';
@@ -156,9 +159,13 @@ export * from './receiveTransferHeaders';
 export * from './recoveryCodesResponse';
 export * from './regionClosureResponse';
 export * from './regionResponse';
+export * from './removeOrderChargeHeaders';
 export * from './returnCondition';
 export * from './searchAvailabilityParams';
 export * from './setPasswordRequest';
+export * from './settlementCharge';
+export * from './settlementDeposit';
+export * from './settlementResponse';
 export * from './stream';
 export * from './timelineAsset';
 export * from './timelineBooking';

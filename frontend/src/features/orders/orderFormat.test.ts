@@ -42,6 +42,15 @@ describe('order event details', () => {
     ]);
   });
 
+  it('gives a charge event its amount and what it is for', () => {
+    expect(
+      describeEventData({
+        amount: { amount: '115.00', currency: 'NZD' },
+        detail: 'Bent bucket teeth',
+      }),
+    ).toEqual(['Amount NZD 115.00', 'Bent bucket teeth']);
+  });
+
   it('gives a deposit event its amount and what caused it', () => {
     expect(
       describeEventData({

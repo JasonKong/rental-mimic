@@ -1393,7 +1393,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 | Table | Columns |
 | --- | --- |
-| OrderCharges | Id, OrderId, Type (`Damage`, `Cleaning`, `Other`), Description, AssetId (optional, a unit of the order), Net, TaxRate, Tax, Total, RowVersion, audit columns |
+| OrderCharges | Id, OrderId, Type (`Damage`, `Cleaning`, `Other`), Description, AssetId (optional, a unit of the order), Net, TaxRate, Tax, Total, audit columns |
 | OrderPayments | Id, OrderId, Kind (`Payment`, `Refund`), Method (`Cash`, `Card`, `BankTransfer`), Amount, Reference (optional), At, TakenBy; insert only |
 | Invoices | Id, OrderId (unique), Number (unique), IssuedAt, Currency, TaxRate, Lines (JSON), Gross, Discount, Subtotal, Charges, Tax, Total, DepositApplied, PaidAtBranch, WrittenOff; insert only |
 | InvoiceCounters | RegionId, Last: the last invoice number a region has used |
@@ -1426,7 +1426,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - `GET /api/orders/{id}/settlement`: the order's total, its charges, the deposit (amount and status), the payments and refunds, the balance, and whether the caller may write it off. 404 outside the caller's scope.
 - `POST /api/orders/{id}/charges` (`type`, `description`, `amount`, optional `assetId`) and `DELETE /api/orders/{id}/charges/{chargeId}`.
 - `POST /api/orders/{id}/payments` (`kind`, `method`, `amount`, optional `reference` of up to 100 characters).
-- All three need `If-Match`, accept `Idempotency-Key`, write an event in the same transaction and give the order a new version, as the order actions do, and answer with the settlement.
+- All three need `If-Match`, write an event in the same transaction and give the order a new version, as the order actions do, and answer with the settlement. Adding a charge and taking a payment accept `Idempotency-Key`; removing a charge does not, since a repeat finds nothing to remove.
 - `POST /api/orders/{id}/close` takes an optional `writeOff` with a `reason`. A balance that is not zero without it is 409 `UNSETTLED`.
 - `GET /api/orders/{id}/invoice`: the invoice, or 404 when the order has none. `GET /api/shop/orders/{number}/invoice`: the same for a customer's own closed order; another customer's order and an order with no invoice are 404.
 - The staff order answers do not change. The new errors: 409 `UNSETTLED`; a charge or a payment in the wrong status is 409 `INVALID_TRANSITION`; an amount over the balance is a field error on `amount`.
