@@ -19,11 +19,17 @@ public static class ResetCommand
 
     /// <summary>
     /// Every table but <see cref="Kept"/> is emptied with its constraints switched off, in no
-    /// particular order, and switched on again and checked. The audit log's trigger refuses deletes,
-    /// so it is disabled around the delete and enabled again, in the same transaction.
+    /// particular order, and switched on again and checked. The insert-only tables' triggers (the
+    /// audit log, the branch payments and the invoices) refuse deletes, so every trigger is disabled
+    /// around the delete and enabled again, in the same transaction.
     /// </summary>
     private const string EmptyEverything = """
-        DISABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];
+        DECLARE @withTriggers nvarchar(max) = N'', @triggersOn nvarchar(max) = N'';
+        SELECT @withTriggers += N'DISABLE TRIGGER ALL ON ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N'; ',
+               @triggersOn += N'ENABLE TRIGGER ALL ON ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N'; '
+            FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id);
+        EXEC sys.sp_executesql @withTriggers;
         DECLARE @tables TABLE (Name nvarchar(300));
         INSERT INTO @tables
             SELECT QUOTENAME(s.name) + N'.' + QUOTENAME(t.name)
@@ -34,7 +40,7 @@ public static class ResetCommand
         SELECT @sql += N'DELETE FROM ' + Name + N'; ' FROM @tables;
         SELECT @sql += N'ALTER TABLE ' + Name + N' WITH CHECK CHECK CONSTRAINT ALL; ' FROM @tables;
         EXEC sys.sp_executesql @sql;
-        ENABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];
+        EXEC sys.sp_executesql @triggersOn;
         """;
 
     public static async Task<int> RunAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)

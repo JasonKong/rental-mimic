@@ -79,17 +79,27 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             });
         }
 
-        // The audit log's trigger refuses every delete; only the reset may empty it.
-        await ExecuteAsync(connection, "DISABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];");
+        // The insert-only tables' triggers (the audit log, the branch payments, the invoices) refuse
+        // every delete; only the reset may empty them.
+        await ExecuteAsync(connection, TriggersSql("DISABLE"));
         try
         {
             await _respawner.ResetAsync(connection);
         }
         finally
         {
-            await ExecuteAsync(connection, "ENABLE TRIGGER [AuditEntries_InsertOnly] ON [AuditEntries];");
+            await ExecuteAsync(connection, TriggersSql("ENABLE"));
         }
     }
+
+    /// <summary><c>DISABLE</c> or <c>ENABLE</c> every trigger of every table that has one.</summary>
+    private static string TriggersSql(string verb) => $"""
+        DECLARE @sql nvarchar(max) = N'';
+        SELECT @sql += N'{verb} TRIGGER ALL ON ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N'; '
+            FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id);
+        EXEC sys.sp_executesql @sql;
+        """;
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)
     {

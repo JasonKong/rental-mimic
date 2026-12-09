@@ -24,6 +24,8 @@ import type {
 import type {
   AddChargeRequest,
   AddOrderChargeHeaders,
+  AddOrderPaymentHeaders,
+  AddPaymentRequest,
   AvailabilityResponse,
   BranchBoard,
   CancelOrderHeaders,
@@ -1677,6 +1679,95 @@ export const useAddOrderCharge = <
   TContext
 > => {
   return useMutation(getAddOrderChargeMutationOptions(options), queryClient);
+};
+export const getAddOrderPaymentUrl = (id: number) => {
+  return `/api/orders/${id}/payments`;
+};
+
+export const addOrderPayment = async (
+  id: number,
+  addPaymentRequest: AddPaymentRequest,
+  headers: AddOrderPaymentHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getAddOrderPaymentUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(addPaymentRequest),
+  });
+};
+
+export const getAddOrderPaymentMutationKey = () => ['addOrderPayment'] as const;
+
+export const getAddOrderPaymentMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addOrderPayment>>,
+    TError,
+    AddOrderPaymentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof addOrderPayment>>,
+  TError,
+  AddOrderPaymentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAddOrderPaymentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof addOrderPayment>>,
+    AddOrderPaymentMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return addOrderPayment(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AddOrderPaymentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof addOrderPayment>>
+>;
+export type AddOrderPaymentMutationBody = AddPaymentRequest;
+export type AddOrderPaymentMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type AddOrderPaymentMutationVariables = {
+  id: number;
+  data: AddPaymentRequest;
+  headers: AddOrderPaymentHeaders;
+};
+
+export const useAddOrderPayment = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof addOrderPayment>>,
+      TError,
+      AddOrderPaymentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof addOrderPayment>>,
+  TError,
+  AddOrderPaymentMutationVariables,
+  TContext
+> => {
+  return useMutation(getAddOrderPaymentMutationOptions(options), queryClient);
 };
 export const getRemoveOrderChargeUrl = (id: number, chargeId: number) => {
   return `/api/orders/${id}/charges/${chargeId}`;

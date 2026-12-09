@@ -57,6 +57,16 @@ public abstract class BillingTestBase(ApiFactory api) : OrderTestBase(api)
     protected static async Task<SettlementResponse> OkAsync(HttpResponseMessage response) =>
         await response.ReadOkJsonAsync<SettlementResponse>(HttpStatusCode.OK);
 
+    protected static Task<HttpResponseMessage> PayAsync(
+        HttpClient client, int orderId, string version, object body, string? key = null) =>
+        SendAsync(client, HttpMethod.Post, $"/api/orders/{orderId}/payments", body, $"\"{version}\"", key);
+
+    protected static object Money(decimal amount, string kind = "Payment", string method = "Cash", string? reference = null) =>
+        new { kind, method, amount, reference };
+
+    protected Task<List<OrderPayment>> BranchPaymentsAsync() =>
+        Api.QueryAsync(db => db.Set<OrderPayment>().AsNoTracking().OrderBy(p => p.Id).ToListAsync(Ct));
+
     protected Task<List<OrderCharge>> ChargesAsync() =>
         Api.QueryAsync(db => db.Set<OrderCharge>().AsNoTracking().OrderBy(c => c.Id).ToListAsync(Ct));
 }
