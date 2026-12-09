@@ -12,6 +12,7 @@ import { CheckInDialog } from './CheckInDialog';
 import { CheckOutDialog } from './CheckOutDialog';
 import { OrderActions, type OrderDialog } from './OrderActions';
 import { OrderDeposit } from './OrderDeposit';
+import { OrderSettlement } from './OrderSettlement';
 import { OrderLinePartsTable } from './OrderLinePartsTable';
 import { formatOrderTime } from './orderFormat';
 import { OrderStatusTag } from './OrderStatusTag';
@@ -91,6 +92,11 @@ function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
       {data.source === 'Online' && (
         <Section title="Deposit">
           <OrderDeposit orderId={data.id} />
+        </Section>
+      )}
+      {['OnRent', 'Returned', 'Closed'].includes(data.status) && (
+        <Section title="Settlement">
+          <OrderSettlement order={data} />
         </Section>
       )}
       <Section title="History">

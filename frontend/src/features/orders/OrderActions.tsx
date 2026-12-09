@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Space } from 'antd';
+import { App, Button, Form, Input, Modal, Space } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
@@ -14,6 +14,7 @@ import { reportError } from '../../app/errorBus';
 import type { ApiError } from '../../app/http';
 import { useIdempotencyKeys } from '../../app/idempotency';
 import { refreshOrder } from './orderCache';
+import { CloseDialog } from './settlementDialogs';
 
 /** The longest cancellation reason the API keeps. */
 export const maxReasonLength = 200;
@@ -34,6 +35,7 @@ export function OrderActions({ order }: { order: OrderResponse }) {
   const queryClient = useQueryClient();
   const { notification } = App.useApp();
   const [cancelling, setCancelling] = useState(false);
+  const [closing, setClosing] = useState(false);
   const keys = useIdempotencyKeys();
 
   const handlers = (done: string) => ({
@@ -43,6 +45,7 @@ export function OrderActions({ order }: { order: OrderResponse }) {
       void refreshOrder(queryClient, saved);
       notification.success({ title: `Order ${saved.number} ${done}.` });
       setCancelling(false);
+      setClosing(false);
     },
     onError: (error: ApiError) => {
       keys.settle(error);
@@ -50,6 +53,7 @@ export function OrderActions({ order }: { order: OrderResponse }) {
       void queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(order.id) });
       void queryClient.invalidateQueries({ queryKey: getListOrderEventsQueryKey(order.id) });
       setCancelling(false);
+      setClosing(false);
       if (error.code !== 'STALE_VERSION') {
         reportError(error);
         return;
@@ -102,17 +106,14 @@ export function OrderActions({ order }: { order: OrderResponse }) {
       </Link>
     ),
     Close: (
-      <Popconfirm
-        title="Close this order?"
-        description="Its totals become final."
-        okText="Close order"
-        cancelText="Not now"
-        onConfirm={() => close.mutate({ id: order.id, headers: headers('Close') })}
+      <Button
+        type="primary"
+        loading={close.isPending}
+        disabled={busy}
+        onClick={() => setClosing(true)}
       >
-        <Button type="primary" loading={close.isPending} disabled={busy}>
-          Close
-        </Button>
-      </Popconfirm>
+        Close
+      </Button>
     ),
     Cancel: (
       <Button danger disabled={busy} onClick={() => setCancelling(true)}>
@@ -132,6 +133,21 @@ export function OrderActions({ order }: { order: OrderResponse }) {
             ))}
         </Space>
       </div>
+      {closing && (
+        <CloseDialog
+          order={order}
+          busy={close.isPending}
+          onClose={() => setClosing(false)}
+          onConfirm={(reason) => {
+            const data = reason === null ? undefined : { writeOff: { reason } };
+            close.mutate({
+              id: order.id,
+              data,
+              headers: headers('Close', data),
+            });
+          }}
+        />
+      )}
       {cancelling && (
         <CancelOrderModal
           order={order}

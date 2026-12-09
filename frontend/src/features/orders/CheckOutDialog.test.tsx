@@ -6,7 +6,7 @@ import type { OrderResponse } from '../../api/model';
 import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
-import { onRentOrder, reservedEvents, reservedOrder } from './orderTestData';
+import { onRentOrder, reservedEvents, reservedOrder, owingSettlement } from './orderTestData';
 
 const path = `/orders/${reservedOrder.id}`;
 
@@ -19,6 +19,9 @@ function serveOrder(order: OrderResponse = reservedOrder) {
       return HttpResponse.json(current.order);
     }),
     http.get(`/api/orders/${reservedOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+      HttpResponse.json(owingSettlement),
+    ),
   );
   return current;
 }
