@@ -42,6 +42,13 @@ export const routes: RouteObject[] = [
                   import('../features/orders/OrderPage').then((m) => ({ Component: m.OrderPage })),
               },
               {
+                path: 'orders/:id/invoice',
+                lazy: () =>
+                  import('../features/orders/InvoicePage').then((m) => ({
+                    Component: m.InvoicePage,
+                  })),
+              },
+              {
                 path: 'orders/:id/edit',
                 lazy: () =>
                   import('../features/orders/EditOrderPage').then((m) => ({

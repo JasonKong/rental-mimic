@@ -7,6 +7,7 @@ import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
 import {
   nzd,
+  owingSettlement,
   partlyReturnedOrder,
   quoteOrder,
   reservedEvents,
@@ -26,6 +27,9 @@ function serveOrder(order: OrderResponse = reservedOrder) {
       return HttpResponse.json(current.order);
     }),
     http.get(`/api/orders/${reservedOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+      HttpResponse.json({ ...owingSettlement, balance: nzd('0.00') }),
+    ),
   );
   return current;
 }
@@ -405,19 +409,124 @@ describe('order page', () => {
     ).toBeInTheDocument();
   });
 
-  it('closes a returned order once asked, with no body', async () => {
+  it('closes a returned order whose balance is settled, with no body', async () => {
     serveOrder(returnedOrder);
     const sent = acceptAction('close', { ...returnedOrder, status: 'Closed', allowedActions: [] });
     const { user } = renderApp(path);
 
     await screen.findByRole('heading', { name: 'Order AKL01-000123' });
     await user.click(actions().getByRole('button', { name: 'Close' }));
-    await user.click(await screen.findByRole('button', { name: 'Close order' }));
+    await user.click(await screen.findByRole('button', { name: 'Close and invoice' }));
 
     expect(await screen.findByText('Order AKL01-000123 closed.')).toBeInTheDocument();
     expect(sent).toMatchObject({ ifMatch: `"${returnedOrder.version}"`, body: undefined });
     expect(screen.getByText('Closed', { selector: '.ant-tag' })).toBeInTheDocument();
     expect(actions().queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('will not close an order that still owes money unless a manager writes it off with a reason', async () => {
+    serveOrder(returnedOrder);
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json({ ...owingSettlement, canWriteOff: true }),
+      ),
+    );
+    const sent = acceptAction('close', { ...returnedOrder, status: 'Closed', allowedActions: [] });
+    const { user } = renderApp(path);
+
+    await screen.findByRole('heading', { name: 'Order AKL01-000123' });
+    await user.click(actions().getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('The customer still owes NZD 621.00')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Reason for the write-off'), 'Customer in hardship');
+    await user.click(screen.getByRole('button', { name: 'Write off and close' }));
+
+    expect(await screen.findByText('Order AKL01-000123 closed.')).toBeInTheDocument();
+    expect(sent.body).toEqual({ writeOff: { reason: 'Customer in hardship' } });
+  });
+
+  it('only lets staff who may not write off take the payment first', async () => {
+    serveOrder(returnedOrder);
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json(owingSettlement),
+      ),
+    );
+    const { user } = renderApp(path);
+
+    await screen.findByRole('heading', { name: 'Order AKL01-000123' });
+    await user.click(actions().getByRole('button', { name: 'Close' }));
+
+    expect(
+      await screen.findByText(/Only a region manager or an admin can write it off/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Write off and close' })).toBeDisabled();
+  });
+
+  it("shows a returned order's money, and takes a payment for the balance", async () => {
+    serveOrder(returnedOrder);
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json(owingSettlement),
+      ),
+    );
+    const sent: { body?: unknown; ifMatch?: string | null } = {};
+    server.use(
+      http.post(`/api/orders/${reservedOrder.id}/payments`, async ({ request }) => {
+        sent.ifMatch = request.headers.get('If-Match');
+        sent.body = await request.json();
+        return HttpResponse.json({
+          ...owingSettlement,
+          balance: nzd('0.00'),
+          taken: nzd('621.00'),
+        });
+      }),
+    );
+    const { user } = renderApp(path);
+
+    const money = await screen.findByRole('region', { name: 'Settlement' });
+    expect(await within(money).findByText('The customer owes NZD 621.00')).toBeInTheDocument();
+    await user.click(within(money).getByRole('button', { name: 'Take payment' }));
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }));
+
+    expect(await screen.findByText('Payment recorded on order AKL01-000123.')).toBeInTheDocument();
+    expect(sent).toMatchObject({
+      ifMatch: '"v1"',
+      body: { kind: 'Payment', method: 'Card', amount: 621 },
+    });
+  });
+
+  it('offers a refund when the branch owes the customer', async () => {
+    serveOrder(returnedOrder);
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json({ ...owingSettlement, balance: nzd('-50.00') }),
+      ),
+    );
+    renderApp(path);
+
+    const money = await screen.findByRole('region', { name: 'Settlement' });
+    expect(
+      await within(money).findByText('The branch owes the customer NZD 50.00'),
+    ).toBeInTheDocument();
+    expect(within(money).getByRole('button', { name: 'Give refund' })).toBeInTheDocument();
+    expect(within(money).queryByRole('button', { name: 'Take payment' })).not.toBeInTheDocument();
+  });
+
+  it("links a closed order's invoice", async () => {
+    serveOrder({ ...returnedOrder, status: 'Closed', allowedActions: [] });
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json({
+          ...owingSettlement,
+          status: 'Closed',
+          invoiceNumber: 'AKL-INV-000007',
+        }),
+      ),
+    );
+    renderApp(path);
+
+    const link = await screen.findByRole('link', { name: 'AKL-INV-000007' });
+    expect(link).toHaveAttribute('href', `/orders/${reservedOrder.id}/invoice`);
   });
 
   it('loads the order again when someone else changed it first', async () => {

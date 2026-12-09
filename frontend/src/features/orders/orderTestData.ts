@@ -1,4 +1,5 @@
 import type {
+  SettlementResponse,
   CalendarDay,
   HoldResponse,
   Money,
@@ -306,3 +307,21 @@ export const openTuesdayToThursday: CalendarDay[] = ['2027-03-02', '2027-03-03',
     closureReason: null,
   }),
 );
+
+/** The money of the returned order: 621.00 to pay, nothing taken yet (M16). */
+export const owingSettlement: SettlementResponse = {
+  orderId: 500,
+  orderNumber: 'AKL01-000123',
+  status: 'Returned',
+  orderTotal: nzd('621.00'),
+  charges: [],
+  chargesTotal: nzd('0.00'),
+  deposit: null,
+  payments: [],
+  taken: nzd('0.00'),
+  givenBack: nzd('0.00'),
+  balance: nzd('621.00'),
+  invoiceNumber: null,
+  canWriteOff: false,
+  version: 'v1',
+};
