@@ -1454,6 +1454,63 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 - End to end: an order for a customer with a storefront login is returned with a damaged unit, a charge is added, closing is refused while money is owed, the balance is paid, the order is closed, the invoice is on the screen, the customer's email arrives in Mailpit, and the customer sees the invoice on the storefront.
 
 **Exit criteria**: an order cannot be closed with money owed except by a write-off that is recorded; every invoice number in a region is used once with no gap, also under concurrency; the balance identity holds over random inputs; the end-to-end path passes in CI; the staff order tests pass, changed only where they close an order that still owes money.
+## M17 Reports
+
+**Goal**: let managers see how the business is doing from what it already records: which equipment earns its keep, what was invoiced, and who still owes money. Three read-only reports, each with a CSV export. Nothing is written; every figure comes from M5 to M16's tables. The interesting parts are queries over many rows, the same figure computed one way in SQL and in tested code, and a file that must not turn a customer's name into a spreadsheet formula.
+
+**Reports module.** A new module, `Reports`, only reads. It may read every other module's tables through their public query types, and no module reads it, so the arrow is `Reports → Orders, Availability, Catalogue, Branches, Billing, Payments`. It has no tables of its own.
+
+**Who may read.** Region managers read the branches of their region and admins read every branch; staff and customers get 403, since these are management reports. A branch outside the caller's scope is 404, as everywhere. The reports take `branchId` (one branch) or none (every branch the caller may read).
+
+**Time and money.** A period is two dates in the branch's own time zone, from the first date's opening to the end of the last date (so a report over several branches uses each branch's own days). Money is never added across currencies: the answer has one block per currency, and a report over NZD and AUD branches has two. Amounts are `decimal(19,2)`, summed in the database, and the front end only displays them.
+
+**1. Utilisation.** For each product at each branch: *available unit-days*, *hired unit-days* and their ratio.
+
+- A unit is available on a day while it is `InService` and not under a maintenance block or repair (M3, M8). Status changes are in `AssetStatusChanges`, so the answer is for the period asked, not for the units as they are today.
+- Hired unit-days come from the order bookings (M3), clipped to the period: a booking from before the period counts only its days inside it, and a booking ended early by a return counts to the actual return (M5, M8). Transfers and maintenance blocks are not hire.
+- `UtilisationCalculator` is pure: it takes the period, each unit's availability intervals and each booking's interval and answers the two figures per product. It uses the interval code of M3 (`BookingOverlap`), takes no `DbContext` and no clock, and is tested with FsCheck: hired never exceeds available, clipping to two halves of a period gives the sum of the halves, an empty period gives zero, and a booking outside the period counts for nothing.
+- The ratio is `hired / available`, or null when nothing was available. It is calculated in the API and sent as a decimal; the browser does not divide.
+
+**2. Revenue.** What was invoiced (M16), by month of the invoice's `IssuedAt` in the branch's time zone, by branch, and, for the hire, by product category. Charges are their own row, split by type.
+
+- Revenue is what was invoiced, before tax: `Subtotal` and `ChargesNet`. Tax is shown beside it, not counted in it. An order is revenue when it is closed, not when it is paid.
+- Alongside it, the money taken at the branch by method, and written off, for the same months, from `OrderPayments` and the invoices' `WrittenOff`.
+- The hire by category reads each invoice's line copy (`Lines`, JSON), so a product renamed or moved to another category later changes no past month. The invoice copies a SKU and a name, not the category, so M17 adds the category's name to the line copy for invoices from now on; an earlier invoice's lines are put under "Not recorded". (This is a change to `InvoiceLine`; invoices are insert only, so it is not back-filled.)
+
+**3. Receivables.** Orders that are `Returned` or `OnRent` with a balance above zero, and closed orders that were written off, with the age of the debt.
+
+- Age is the days since the order's actual return (or its planned return while it is still out), in the branch's time zone, in the buckets 0 to 7, 8 to 30, 31 to 60 and over 60 days. A bucket totals the balance by currency.
+- The balance is `SettlementCalculator`'s, read for each order through the same code as the settlement endpoint, so the report and the order page cannot disagree. A test checks that the report's total equals the sum of the orders' settlement balances.
+- It lists each order with its customer, branch, age and balance, newest debt last, and links to the order.
+
+**API**
+
+- `GET /api/reports/utilisation`, `/revenue` and `/receivables`, with `from` and `to` (dates, not for receivables), optional `branchId`, and `Accept: application/json` (the default) or `text/csv`.
+- A period longer than 366 days, `to` before `from`, or a branch outside the caller's scope gives 400 or 404 with a field error; a branch the caller may read but that has no data gives empty blocks.
+- The JSON answers are paged where they list rows (receivables, utilisation by product: 100 a page); totals are always over everything, not the page.
+
+**CSV export**
+
+- `text/csv; charset=utf-8` with a byte-order mark so a spreadsheet opens it as UTF-8, a header row, CRLF line ends, `Content-Disposition: attachment` with a file name that holds the report and the period. It is written row by row as the rows are read, not built in memory.
+- A cell is quoted when it holds a comma, a quote, a line break or a leading or trailing space, with quotes doubled. A cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets a single quote put in front, so a spreadsheet does not run a customer's name as a formula. A negative number is not text: amounts are written as numbers and never get the quote. `CsvWriter` is pure and tested with FsCheck: whatever the cells, reading the file back with a CSV reader gives the cells, apart from that one added quote, and no unquoted cell starts with a formula character.
+- Exports answer with the same totals as the screen, and are limited like it (366 days).
+
+**Back office.** A Reports area in the menu for those who may read it. Each report has the filters (branch, period) in the address, so a report can be linked, a table, a "Download CSV" button, and, for utilisation and revenue, a bar for each row drawn with plain CSS (no chart library is added). Amounts show with their currency, one table for each. An empty result says so.
+
+**Seed and size.** The seed gets closed, invoiced orders in each of the ten weeks before it runs, so a month of revenue has more than M16's two closed orders per branch. The large seed (about 100,000 bookings) is where the queries are measured.
+
+**Performance.** Each report's query is measured on the large seed before and after any index, as M7 did, and the design records the numbers. The targets are a median under 300 ms for one branch and 1.5 s for all branches, over a quarter. The indexes, if any, are added in a migration with the plan that asked for them. Reports are not cached: a manager who has just closed an order expects to see it.
+
+**Tests**
+
+- Unit: `UtilisationCalculator` and `CsvWriter` with FsCheck, as above; the age buckets' edges (day 7 and 8, 30 and 31, 60 and 61) over random dates; a receivables total's identity.
+- Integration: each report against orders built through the API (a hire and a partial return for utilisation, a closed order with a charge and a write-off for revenue, orders owing for receivables); a period cut through a booking; an asset that was under repair for part of the period; a product moved to another category after an invoice; two currencies; the scope matrix (admin, own region's manager, another region's manager, staff, customer, signed out) for every route; the CSV's headers, byte-order mark and an order whose customer is named `=HYPERLINK(...)`.
+- Frontend (Vitest): the filters in the address, the tables, a currency block each, the empty state, the download link.
+- Performance: `scripts/measure.sh` times the three reports; the design records the medians.
+- End to end: a manager signs in, opens each report, changes the period, and downloads a CSV whose first rows match the screen.
+
+**Exit criteria**: the three reports agree with the order pages and invoices they are made from (tests that compute the same figure from the settlement endpoint and from the report); no spreadsheet formula can be planted through a CSV, shown by a test; the large seed's medians meet the targets or the design says why not; the scope matrix passes; CI is green.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1474,6 +1531,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M14 | Payments and going live | A payment provider's test mode and webhooks, health checks, `migrate` and `reset` commands and Bicep files. Going live itself (deployment and monitoring) is paused by the owner, in the "Going live (deferred)" milestone |
 | M15 | Upkeep | Code scanning, a time zone test that depended on the machine, SMTP login settings, publishing images to a registry |
 | M16 | Settlement | Money that adds up: a pure balance calculation, gap-free invoice numbers under concurrency, tables that cannot be changed, an invoice that never changes after it is issued |
+| M17 | Reports | Queries over many rows measured at size, the same figure in SQL and in tested code, no sums across currencies, CSV that cannot run as a formula |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
