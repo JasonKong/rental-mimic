@@ -18,3 +18,14 @@
   outline: 3px solid var(--color-brand-900);
   outline-offset: 2px;
 }
+
+/* An invoice prints on its own: no site header, footer or buttons (M16). */
+@media print {
+  body > header,
+  body > footer,
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+}

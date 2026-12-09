@@ -7,6 +7,7 @@ using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Infrastructure.Idempotency;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Infrastructure.Validation;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
@@ -35,7 +36,7 @@ public sealed record ShopOrderLine(
 /// <summary>
 /// A customer's order as the storefront shows it. The times are instants at the branch's offset.
 /// The total is paid at the branch, less the <c>deposit</c> an online order placed from M14 takes
-/// (null for any other). <c>canCancel</c> says whether it can be cancelled online now,
+/// (null for any other), and, once it is returned or closed, its <c>settlement</c> (M16). <c>canCancel</c> says whether it can be cancelled online now,
 /// <c>cancelUntil</c> until when (for a reserved online order), and <c>cancelReason</c> why not.
 /// </summary>
 public sealed record ShopOrderResponse(
@@ -56,7 +57,25 @@ public sealed record ShopOrderResponse(
     DateTimeOffset? CancelUntil,
     string? CancelReason,
     DepositResponse? Deposit,
+    ShopSettlement? Settlement,
     string Version);
+
+/// <summary>A charge the branch added after the hire, as the customer sees it: no unit tag.</summary>
+public sealed record ShopCharge(ChargeType Type, string Description, Money Net, Money Tax, Money Total);
+
+/// <summary>
+/// What a returned or closed order comes to (M16): the charges, what was paid by deposit and at
+/// the branch and given back, and the balance (positive: the customer owes it; negative: the
+/// branch owes it). <c>invoiceNumber</c> is set once the order is closed and invoiced.
+/// </summary>
+public sealed record ShopSettlement(
+    IReadOnlyList<ShopCharge> Charges,
+    Money ChargesTotal,
+    Money DepositPaid,
+    Money PaidAtBranch,
+    Money RefundedAtBranch,
+    Money Balance,
+    string? InvoiceNumber);
 
 /// <summary>One of a customer's orders in their list, with its deposit (M14), if it takes one.</summary>
 public sealed record ShopOrderSummary(
@@ -85,6 +104,9 @@ public static class ShopOrderEndpoints
         orders.MapGet("", ListAsync).WithName("ListShopOrders");
         orders.MapGet("/{number}", GetAsync)
             .WithName("GetShopOrder")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        orders.MapGet("/{number}/invoice", GetInvoiceAsync)
+            .WithName("GetShopOrderInvoice")
             .ProducesProblem(StatusCodes.Status404NotFound);
         orders.MapPost("/{number}/cancel", CancelAsync)
             .WithName("CancelShopOrder")
@@ -299,6 +321,29 @@ public static class ShopOrderEndpoints
         return TypedResults.Ok(response);
     }
 
+    /// <summary>The invoice of one of the customer's orders (M16); another customer's order, or one with no invoice, is 404.</summary>
+    private static async Task<Results<Ok<InvoiceResponse>, ProblemHttpResult>> GetInvoiceAsync(
+        string number, HttpContext http, ShopCarts carts, AppDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        var order = await db.Orders().AsNoTracking()
+            .Where(o => o.Number == number && o.CustomerId == booker.CustomerId && o.Status != OrderStatus.Quote)
+            .Join(db.Branches(), o => o.BranchId, b => b.Id, (o, b) => new { o.Id, b.TimeZoneId })
+            .SingleOrDefaultAsync(ct);
+        if (order is null || await InvoiceViews.ForOrderAsync(db, order.Id, order.TimeZoneId, ct) is not { } invoice)
+        {
+            return InvoiceViews.NotFound();
+        }
+
+        return TypedResults.Ok(invoice);
+    }
+
     /// <summary>
     /// Cancels a reserved online order with <c>If-Match</c>, while <see cref="OnlineCancelRule"/>
     /// allows it: its units are released, the <c>Cancelled</c> event is written and an email is
@@ -398,7 +443,22 @@ public static class ShopOrderEndpoints
             cancel.Until is { } until ? BranchTime.AtBranch(until, branch.TimeZoneId) : null,
             cancel.Reason,
             deposit is null ? null : DepositViews.ToResponse(deposit, order.Total, branch.TimeZoneId, now),
+            order.Status is OrderStatus.Returned or OrderStatus.Closed ? await SettlementOfAsync(db, order, ct) : null,
             ETags.ToVersion(order.RowVersion));
+    }
+
+    private static async Task<ShopSettlement> SettlementOfAsync(AppDbContext db, Order order, CancellationToken ct)
+    {
+        var figures = await SettlementViews.FiguresAsync(db, order, ct);
+        Money M(decimal amount) => Money.Of(amount, order.Currency);
+        return new ShopSettlement(
+            [.. figures.Charges.Select(c => new ShopCharge(c.Charge.Type, c.Charge.Description, M(c.Charge.Net), M(c.Charge.Tax), M(c.Charge.Total)))],
+            M(figures.Charges.Sum(c => c.Charge.Total)),
+            M(figures.Deposit is { Status: PaymentStatus.Paid } ? figures.Deposit.Amount : 0m),
+            M(figures.Taken),
+            M(figures.GivenBack),
+            M(figures.Balance),
+            await db.Invoices().AsNoTracking().Where(i => i.OrderId == order.Id).Select(i => i.Number).SingleOrDefaultAsync(ct));
     }
 
     /// <summary>409 <c>PRICE_CHANGED</c> with the total the order would have now.</summary>

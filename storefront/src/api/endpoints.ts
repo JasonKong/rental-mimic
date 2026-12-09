@@ -14,6 +14,7 @@ import type {
   FakeCheckoutResponse,
   GetPublicAvailabilityParams,
   HttpValidationProblemDetails,
+  InvoiceResponse,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   PlaceShopOrderRequest,
@@ -1365,6 +1366,52 @@ export const getShopOrder = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getShopOrderResponse> => {
   return apiFetch<getShopOrderResponse>(getGetShopOrderUrl(number), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type getShopOrderInvoiceResponse200 = {
+  data: InvoiceResponse;
+  status: 200;
+};
+
+export type getShopOrderInvoiceResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopOrderInvoiceResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getShopOrderInvoiceResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getShopOrderInvoiceResponseSuccess = getShopOrderInvoiceResponse200 & {
+  headers: Headers;
+};
+export type getShopOrderInvoiceResponseError = (
+  getShopOrderInvoiceResponse401 | getShopOrderInvoiceResponse403 | getShopOrderInvoiceResponse404
+) & {
+  headers: Headers;
+};
+
+export type getShopOrderInvoiceResponse =
+  getShopOrderInvoiceResponseSuccess | getShopOrderInvoiceResponseError;
+
+export const getGetShopOrderInvoiceUrl = (number: string) => {
+  return `/api/shop/orders/${number}/invoice`;
+};
+
+export const getShopOrderInvoice = async (
+  number: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopOrderInvoiceResponse> => {
+  return apiFetch<getShopOrderInvoiceResponse>(getGetShopOrderInvoiceUrl(number), {
     ...options,
     method: 'GET',
   });
