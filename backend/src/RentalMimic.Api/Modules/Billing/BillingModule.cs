@@ -10,7 +10,7 @@ namespace RentalMimic.Api.Modules.Billing;
 public static class BillingModule
 {
     public static IServiceCollection AddBillingModule(this IServiceCollection services) =>
-        services.AddScoped<SettlementContext>().AddScoped<IOrderSettlement, OrderSettlement>();
+        services.AddScoped<SettlementContext>().AddScoped<InvoiceIssuer>().AddScoped<IOrderSettlement, OrderSettlement>();
 
     public static RouteGroupBuilder MapBillingModule(this RouteGroupBuilder api) => api.MapSettlement();
 }

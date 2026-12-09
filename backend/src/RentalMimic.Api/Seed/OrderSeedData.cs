@@ -16,6 +16,22 @@ public enum SeedOrderStage
     CancelledReservation,
 }
 
+/// <summary>What a seeded order's money looks like (M16).</summary>
+public enum SeedMoney
+{
+    /// <summary>Nothing taken, and no charge.</summary>
+    None,
+
+    /// <summary>A closed order paid in full by card, and invoiced.</summary>
+    Paid,
+
+    /// <summary>A closed order paid 20.00 too much in cash, which the branch gave back, and invoiced.</summary>
+    PaidWithRefund,
+
+    /// <summary>A returned order with a charge of 100.00 before tax (for its damaged unit if it has one), still to be paid.</summary>
+    DamageCharge,
+}
+
 /// <summary>
 /// One order that every branch gets. Days count from the day the seed runs at the branch and move
 /// to the nearest open day: later for today and the days ahead, earlier for the days before. A
@@ -35,14 +51,16 @@ public sealed record OrderSeed(
     int? SameUnitAs = null,
     string? Reason = null,
     string? Notes = null,
-    int UnitsBack = 0);
+    int UnitsBack = 0,
+    SeedMoney Money = SeedMoney.None);
 
 /// <summary>
 /// Orders in every status at every branch, so the order list, the order page and the branch board
 /// have something to show on the day the seed runs: quotes (one about to expire), reserved orders
 /// due today and later, orders on rent (one overdue, with its unit due out again tomorrow, which
 /// the board shows as a conflict, and one with one of its two units back), a returned order with a damaged unit, closed orders (one
-/// returned late) and cancelled ones.
+/// returned late), each paid and invoiced (one overpaid, with the difference refunded), a damage
+/// charge on the returned order, and cancelled ones.
 /// </summary>
 public static class OrderSeedData
 {
@@ -51,9 +69,9 @@ public static class OrderSeedData
     [
         new(SeedOrderStage.OnRent, -4, -1, Notes: "Customer asked for an extra day by phone."),
         new(SeedOrderStage.Reserved, 1, 2, SameUnitAs: 0),
-        new(SeedOrderStage.Closed, -14, -10, Lines: 2, ReturnedLate: true),
-        new(SeedOrderStage.Closed, -9, -8),
-        new(SeedOrderStage.Returned, -6, -2, DamageNote: "Cracked side mirror"),
+        new(SeedOrderStage.Closed, -14, -10, Lines: 2, ReturnedLate: true, Money: SeedMoney.Paid),
+        new(SeedOrderStage.Closed, -9, -8, Money: SeedMoney.PaidWithRefund),
+        new(SeedOrderStage.Returned, -6, -2, DamageNote: "Cracked side mirror", Money: SeedMoney.DamageCharge),
         new(SeedOrderStage.OnRent, -2, 2, Quantity: 2, UnitsBack: 1),
         new(SeedOrderStage.Reserved, 0, 2, Notes: "Deliver to the site gate before 09:00."),
         new(SeedOrderStage.Reserved, 3, 7, Lines: 2),
