@@ -8,5 +8,9 @@ services:
       # The tests sign in a dozen times within a minute, all from this machine: more than the ten
       # a minute the app lets one address try. The integration tests cover the limit itself.
       RateLimiting__SignIn__PermitLimit: "100"
+      # The same for the public reads: the tests and the pages' own browser reads (prices, bands,
+      # alternatives) come from this one address, and the finding test searches for a booked-out
+      # product with many requests.
+      RateLimiting__Public__PermitLimit: "5000"
       # The script starts the app alone, without the dashboard: nothing to send telemetry to.
       OTEL_EXPORTER_OTLP_ENDPOINT: ""

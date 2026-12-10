@@ -1548,6 +1548,8 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Performance.** The three new reads (rates, product bands, alternatives) and the search are measured on the large seed before and after any index, as M7 did, and the design records the numbers. The target is a median under 150 ms for a page of 24 products, since a visitor is waiting for each.
 
+**Measured.** On the large seed (60 products, 10,000 assets, 100,168 bookings), in Release, 10 timed runs after 10 to warm up, at Auckland for a Wednesday to a Friday, with the public rate limit raised so the runs are not refused: the rates of a page of 24 products took a median of 11.9 ms (slowest 19.9 ms), their bands and prices for the dates 18.3 ms (24.9 ms), the alternatives for one product 77.6 ms (127.5 ms), a search for "excavator" 8.9 ms (10.5 ms) and a search that finds nothing 7.9 ms (11.6 ms). All are under the 150 ms target, so no index was added. The alternatives cost the most: they read each of the six other branches, the units and bookings of Auckland once for the fourteen moved periods, and the prices of the five chosen. The catalogue has only 60 products, so the search is over a small table; the page of bands is the read that grows with bookings, and it is one query.
+
 **Tests**
 
 - Unit: `AlternativeFinder` with FsCheck, as above; the search rank's order; the escaping of search text.
