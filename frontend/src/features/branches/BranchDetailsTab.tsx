@@ -1,6 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Descriptions, Form } from 'antd';
-import { getGetBranchQueryKey, useUpdateBranch } from '../../api/endpoints/branches/branches';
+import { App, Descriptions, Form, Switch, Typography } from 'antd';
+import {
+  getGetBranchQueryKey,
+  useSetBranchReminders,
+  useUpdateBranch,
+} from '../../api/endpoints/branches/branches';
 import { useListRegions } from '../../api/endpoints/regions/regions';
 import type { BranchResponse } from '../../api/model';
 import { slugOrNull } from '../../app/formRules';
@@ -31,6 +35,11 @@ export function BranchDetailsTab({ branch }: { branch: BranchResponse }) {
         { key: 'postcode', label: 'Postcode', children: branch.postcode },
         { key: 'phone', label: 'Phone', children: branch.phone },
         { key: 'status', label: 'Status', children: branch.isActive ? 'Active' : 'Inactive' },
+        {
+          key: 'reminders',
+          label: 'Customer reminders',
+          children: branch.remindersEnabled ? 'On' : 'Off',
+        },
       ]}
     />
   );
@@ -66,39 +75,77 @@ function EditBranch({ branch }: { branch: BranchResponse }) {
   });
 
   return (
-    <BranchDetailsForm
-      form={form}
-      mode="edit"
-      initialValues={branch}
-      regions={regions.data}
-      saving={update.isPending}
-      onFinish={({
-        name,
-        slug,
-        regionId,
-        timeZoneId,
-        addressLine,
-        city,
-        postcode,
-        phone,
-        isActive,
-      }) =>
-        update.mutate({
-          id: branch.id,
-          data: {
-            name,
-            slug: slugOrNull(slug),
-            regionId,
-            timeZoneId,
-            addressLine,
-            city,
-            postcode,
-            phone,
-            isActive,
-          },
-          headers: { 'If-Match': `"${branch.version}"` },
-        })
-      }
-    />
+    <>
+      <RemindersSwitch branch={branch} />
+      <BranchDetailsForm
+        form={form}
+        mode="edit"
+        initialValues={branch}
+        regions={regions.data}
+        saving={update.isPending}
+        onFinish={({
+          name,
+          slug,
+          regionId,
+          timeZoneId,
+          addressLine,
+          city,
+          postcode,
+          phone,
+          isActive,
+        }) =>
+          update.mutate({
+            id: branch.id,
+            data: {
+              name,
+              slug: slugOrNull(slug),
+              regionId,
+              timeZoneId,
+              addressLine,
+              city,
+              postcode,
+              phone,
+              isActive,
+            },
+            headers: { 'If-Match': `"${branch.version}"` },
+          })
+        }
+      />
+    </>
+  );
+}
+
+/** Whether customers of this branch's orders are emailed before a pickup and a return (M19). */
+function RemindersSwitch({ branch }: { branch: BranchResponse }) {
+  const queryClient = useQueryClient();
+  const { notification } = App.useApp();
+  const set = useSetBranchReminders({
+    mutation: {
+      onSuccess: (saved) => {
+        queryClient.setQueryData(getGetBranchQueryKey(saved.id), saved);
+        void invalidateBranchLists(queryClient);
+        notification.success({
+          title: saved.remindersEnabled ? 'Reminders are on.' : 'Reminders are off.',
+        });
+      },
+    },
+  });
+
+  return (
+    <Typography.Paragraph>
+      <Switch
+        checked={branch.remindersEnabled}
+        loading={set.isPending}
+        aria-label="Send reminders to customers"
+        onChange={(enabled) =>
+          set.mutate({
+            id: branch.id,
+            data: { enabled },
+            headers: { 'If-Match': `"${branch.version}"` },
+          })
+        }
+      />{' '}
+      Send customers a reminder before a pickup and a return
+    </Typography.Paragraph>
   );
 }

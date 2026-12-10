@@ -128,6 +128,9 @@ export function serveOrderForm({
     }),
     http.get(`/api/orders/${order.id}`, () => HttpResponse.json(order)),
     http.get(`/api/orders/${order.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${order.id}/reminders`, () =>
+      HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: true, sent: [] }),
+    ),
   );
   return requests;
 }

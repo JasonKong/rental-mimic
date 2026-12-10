@@ -167,7 +167,8 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Build());
 
     /// <summary>A reminder about a pickup or a return (M19), to the customer's email, with times in the branch's time zone.</summary>
-    public void QueueReminder(string to, string? name, ReminderKind kind, string orderNumber, Branch branch, DateTimeOffset at)
+    public void QueueReminder(
+        string to, string? name, ReminderKind kind, string orderNumber, Branch branch, DateTimeOffset at, BranchOpeningHours? hours, bool online)
     {
         var local = BranchTime.AtBranch(at, branch.TimeZoneId);
         var (subject, line) = kind switch
@@ -182,15 +183,22 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
                 $"Your hire {orderNumber} is overdue",
                 $"Your booking {orderNumber} was due back at {branch.Name} on {When(local)} and has not been returned. Please return it, or call the branch on {branch.Phone}."),
         };
-        outbox.Queue(
-            to,
-            Purposes.Reminder,
-            new EmailBuilder(subject)
-                .Paragraph(Greeting(name))
-                .Paragraph(line)
-                .Paragraph($"The branch is at {branch.AddressLine}, {branch.City}. Call it on {branch.Phone} if your plans have changed.")
-                .Build());
+        var email = new EmailBuilder(subject).Paragraph(Greeting(name)).Paragraph(line);
+        if (hours is not null)
+        {
+            email.Paragraph($"{branch.Name} is open that day from {Clock(hours.OpensAt)} to {Clock(hours.ClosesAt)}.");
+        }
+
+        email.Paragraph($"The branch is at {branch.AddressLine}, {branch.City}. Call it on {branch.Phone} if your plans have changed.");
+        if (online)
+        {
+            email.Link("See your booking", options.Value.Link($"{OrdersPath}/{orderNumber}", new Dictionary<string, string>()));
+        }
+
+        outbox.Queue(to, Purposes.Reminder, email.Build());
     }
+
+    private static string Clock(TimeOnly time) => time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
     internal static string When(DateTimeOffset atBranch) =>

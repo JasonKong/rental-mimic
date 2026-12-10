@@ -1946,6 +1946,114 @@
         }
       }
     },
+    "/api/branches/{id}/reminders": {
+      "put": {
+        "tags": [
+          "Branches"
+        ],
+        "operationId": "SetBranchReminders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version that was loaded, as a strong ETag: the version field in double quotes.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRemindersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/branches/{id}/opening-hours": {
       "get": {
         "tags": [
@@ -6214,6 +6322,57 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/reminders": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetOrderReminders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReminders"
                 }
               }
             }
@@ -11456,6 +11615,7 @@
           "postcode",
           "phone",
           "isActive",
+          "remindersEnabled",
           "version"
         ],
         "type": "object",
@@ -11502,6 +11662,9 @@
             "type": "string"
           },
           "isActive": {
+            "type": "boolean"
+          },
+          "remindersEnabled": {
             "type": "boolean"
           },
           "version": {
@@ -13857,6 +14020,28 @@
           }
         }
       },
+      "OrderReminders": {
+        "required": [
+          "branchRemindersEnabled",
+          "customerHasEmail",
+          "sent"
+        ],
+        "type": "object",
+        "properties": {
+          "branchRemindersEnabled": {
+            "type": "boolean"
+          },
+          "customerHasEmail": {
+            "type": "boolean"
+          },
+          "sent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentReminder"
+            }
+          }
+        }
+      },
       "OrderResponse": {
         "required": [
           "id",
@@ -16017,6 +16202,13 @@
           }
         }
       },
+      "ReminderKind": {
+        "enum": [
+          "PickupTomorrow",
+          "ReturnTomorrow",
+          "ReturnOverdue"
+        ]
+      },
       "ReturnCondition": {
         "enum": [
           "Good",
@@ -16218,6 +16410,22 @@
           }
         }
       },
+      "SentReminder": {
+        "required": [
+          "kind",
+          "sentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ReminderKind"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SetCartRequest": {
         "required": [
           "branch",
@@ -16247,6 +16455,17 @@
         "properties": {
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "SetRemindersRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

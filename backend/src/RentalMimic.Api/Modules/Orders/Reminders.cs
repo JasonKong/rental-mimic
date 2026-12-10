@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Telemetry;
+using RentalMimic.Api.Modules.Branches;
 
 namespace RentalMimic.Api.Modules.Orders;
 
@@ -141,7 +142,9 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var soon = now + ReminderPlanner.Ahead;
+        var enabled = db.Set<Branch>().Where(b => b.RemindersEnabled).Select(b => b.Id);
         var orders = await db.Orders().AsNoTracking()
+            .Where(o => enabled.Contains(o.BranchId))
             .Where(o => (o.Status == OrderStatus.Reserved && o.PickupAt <= soon && o.PickupAt > now)
                 || (o.Status == OrderStatus.OnRent && o.ReturnAt <= soon))
             .OrderBy(o => o.PickupAt)

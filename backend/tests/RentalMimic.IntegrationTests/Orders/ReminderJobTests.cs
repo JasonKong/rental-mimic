@@ -135,4 +135,84 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
 
         Assert.Equal(new ReminderJobRun(0, 0), await Job.RunAsync(Ct));
     }
+
+    [Fact]
+    public async Task The_email_gives_the_hours_that_day_and_no_link_for_an_order_placed_in_the_back_office()
+    {
+        await ReservedForAccountAsync();
+
+        await Job.RunAsync(Ct);
+
+        var email = Assert.Single(await ReminderEmailsAsync());
+        Assert.Contains("Auckland is open that day from", email.TextBody, StringComparison.Ordinal);
+        Assert.Contains("Call it on", email.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("/account/orders/", email.TextBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_branch_with_reminders_off_sends_none_and_sends_them_again_once_they_are_on()
+    {
+        await ReservedForAccountAsync();
+        using var admin = await SignedInClientAsync(TestData.AdminEmail);
+        var branch = await GetAsync<RentalMimic.Api.Modules.Branches.BranchResponse>(admin, $"/api/branches/{World.Auckland.Id}");
+        var off = await admin.SendJsonAsync(HttpMethod.Put, $"/api/branches/{World.Auckland.Id}/reminders", new { enabled = false }, $"\"{branch.Version}\"");
+        var turnedOff = await off.ReadOkJsonAsync<RentalMimic.Api.Modules.Branches.BranchResponse>();
+
+        Assert.False(turnedOff.RemindersEnabled);
+        Assert.Equal(new ReminderJobRun(0, 0), await Job.RunAsync(Ct));
+
+        var on = await admin.SendJsonAsync(HttpMethod.Put, $"/api/branches/{World.Auckland.Id}/reminders", new { enabled = true }, $"\"{turnedOff.Version}\"");
+        Assert.True((await on.ReadOkJsonAsync<RentalMimic.Api.Modules.Branches.BranchResponse>()).RemindersEnabled);
+        Assert.Equal(new ReminderJobRun(1, 0), await Job.RunAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Only_an_admin_may_turn_a_branchs_reminders_off_and_it_needs_the_current_version()
+    {
+        foreach (var email in new[] { TestData.NorthManagerEmail, TestData.AucklandStaffEmail })
+        {
+            using var other = await SignedInClientAsync(email);
+            var response = await other.SendJsonAsync(HttpMethod.Put, $"/api/branches/{World.Auckland.Id}/reminders", new { enabled = false }, "\"AAAAAAAAB9E=\"");
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        using var admin = await SignedInClientAsync(TestData.AdminEmail);
+        var stale = await admin.SendJsonAsync(HttpMethod.Put, $"/api/branches/{World.Auckland.Id}/reminders", new { enabled = false }, "\"AAAAAAAAB9E=\"");
+        Assert.Equal(System.Net.HttpStatusCode.PreconditionFailed, stale.StatusCode);
+        var missing = await admin.SendJsonAsync(HttpMethod.Put, $"/api/branches/{World.Auckland.Id}/reminders", new { enabled = false });
+        Assert.Equal(System.Net.HttpStatusCode.PreconditionRequired, missing.StatusCode);
+        Assert.Equal(new ReminderJobRun(0, 0), await Job.RunAsync(Ct));
+    }
+
+    [Fact]
+    public async Task The_order_shows_what_was_sent_and_whether_a_customer_has_an_email()
+    {
+        var order = await ReservedForAccountAsync();
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var before = await GetAsync<OrderReminders>(staff, $"/api/orders/{order.Id}/reminders");
+        Assert.Equal((true, true, 0), (before.BranchRemindersEnabled, before.CustomerHasEmail, before.Sent.Count));
+
+        await Job.RunAsync(Ct);
+
+        var after = await GetAsync<OrderReminders>(staff, $"/api/orders/{order.Id}/reminders");
+        var sent = Assert.Single(after.Sent);
+        Assert.Equal((ReminderKind.PickupTomorrow, Api.Time.GetUtcNow()), (sent.Kind, sent.SentAt));
+
+        var walkIn = await CreateOrderAsync(staff, NewOrder());
+        var noEmail = await GetAsync<OrderReminders>(staff, $"/api/orders/{walkIn.Id}/reminders");
+        Assert.False(noEmail.CustomerHasEmail);
+    }
+
+    [Fact]
+    public async Task Another_branchs_staff_do_not_see_the_orders_reminders()
+    {
+        var order = await ReservedForAccountAsync();
+
+        using var anon = Api.CreateClient();
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await anon.GetAsync(new Uri($"/api/orders/{order.Id}/reminders", UriKind.Relative), Ct)).StatusCode);
+        using var australia = await SignedInClientAsync(TestData.AustraliaManagerEmail);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await australia.GetAsync(new Uri($"/api/orders/{order.Id}/reminders", UriKind.Relative), Ct)).StatusCode);
+        using var north = await SignedInClientAsync(TestData.NorthManagerEmail);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await north.GetAsync(new Uri($"/api/orders/{order.Id}/reminders", UriKind.Relative), Ct)).StatusCode);
+    }
 }

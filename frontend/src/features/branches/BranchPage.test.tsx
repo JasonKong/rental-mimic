@@ -15,6 +15,38 @@ function serveAuckland(current: { branch: BranchResponse } = { branch: auckland 
   return current;
 }
 
+describe('branch reminders', () => {
+  it('lets an admin turn them off with the version that was loaded', async () => {
+    serveAuckland();
+    let sent: unknown;
+    let ifMatch: string | null = null;
+    server.use(
+      signedInAs(admin),
+      http.put(`/api/branches/${auckland.id}/reminders`, async ({ request }) => {
+        ifMatch = request.headers.get('If-Match');
+        sent = await request.json();
+        return HttpResponse.json({ ...auckland, remindersEnabled: false, version: 'AAAAAAAAB9I=' });
+      }),
+    );
+    const { user } = renderApp(`/branches/${auckland.id}`);
+
+    await user.click(await screen.findByRole('switch', { name: 'Send reminders to customers' }));
+
+    expect(await screen.findByText('Reminders are off.')).toBeInTheDocument();
+    expect(sent).toEqual({ enabled: false });
+    expect(ifMatch).toBe(`"${auckland.version}"`);
+  });
+
+  it('shows staff whether they are on, without a switch', async () => {
+    serveAuckland();
+    server.use(signedInAs(aucklandStaff));
+    renderApp(`/branches/${auckland.id}`);
+
+    expect(await screen.findByText('Customer reminders')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Send reminders to customers' })).toBeNull();
+  });
+});
+
 describe('branch details', () => {
   it('saves with the version that was loaded', async () => {
     serveAuckland();

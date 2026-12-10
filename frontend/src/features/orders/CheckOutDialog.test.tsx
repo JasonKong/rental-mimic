@@ -19,6 +19,9 @@ function serveOrder(order: OrderResponse = reservedOrder) {
       return HttpResponse.json(current.order);
     }),
     http.get(`/api/orders/${reservedOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${reservedOrder.id}/reminders`, () =>
+      HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: true, sent: [] }),
+    ),
     http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
       HttpResponse.json(owingSettlement),
     ),

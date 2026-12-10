@@ -31,6 +31,7 @@ public sealed record BranchResponse(
     string Postcode,
     string Phone,
     bool IsActive,
+    bool RemindersEnabled,
     string Version);
 
 /// <summary>The fields a branch's create and update requests share.</summary>
@@ -75,6 +76,9 @@ public sealed record UpdateBranchRequest(
     string Phone,
     bool IsActive,
     string? Slug = null) : IBranchDetails;
+
+/// <summary>Whether a branch's customers get reminders (M19).</summary>
+public sealed record SetRemindersRequest(bool Enabled);
 
 internal sealed class BranchDetailsValidator : AbstractValidator<IBranchDetails>
 {
@@ -131,6 +135,13 @@ public static class BranchEndpoints
             .WithName("UpdateBranch")
             .RequireAuthorization(Policies.Admin)
             .WithValidation<UpdateBranchRequest>()
+            .WritesETag()
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        branches.MapPut("/{id:int}/reminders", SetRemindersAsync)
+            .WithName("SetBranchReminders")
+            .RequireAuthorization(Policies.Admin)
             .WritesETag()
             .RequiresIfMatch()
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -275,6 +286,27 @@ public static class BranchEndpoints
         return TypedResults.Ok(ToResponse(branch));
     }
 
+    /// <summary>Turns the branch's pickup and return reminders (M19) on or off. Needs <c>If-Match</c>, like an update.</summary>
+    private static async Task<Results<Ok<BranchResponse>, ProblemHttpResult>> SetRemindersAsync(
+        int id, SetRemindersRequest request, AppDbContext db, HttpContext http, CancellationToken ct)
+    {
+        var branch = await db.Branches().Include(b => b.Region).SingleOrDefaultAsync(b => b.Id == id, ct);
+        if (branch is null)
+        {
+            return ApiProblem.NotFound("The branch");
+        }
+
+        if (ETags.CheckIfMatch(http.Request, branch.RowVersion) is { } versionProblem)
+        {
+            return versionProblem;
+        }
+
+        branch.RemindersEnabled = request.Enabled;
+        await db.SaveChangesAsync(ct);
+        ETags.Write(http.Response, branch.RowVersion);
+        return TypedResults.Ok(ToResponse(branch));
+    }
+
     private static void Apply(Branch branch, IBranchDetails details)
     {
         branch.Name = details.Name.Trim();
@@ -300,6 +332,7 @@ public static class BranchEndpoints
         b.Postcode,
         b.Phone,
         b.IsActive,
+        b.RemindersEnabled,
         ETags.ToVersion(b.RowVersion));
 
     private const string SlugIndex = "IX_Branches_Slug";
