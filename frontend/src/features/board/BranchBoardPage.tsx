@@ -16,6 +16,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useListServiceDue } from '../../api/endpoints/availability/availability';
 import { useGetBranchBoard } from '../../api/endpoints/orders/orders';
 import type { BoardConflict, BoardOrder, BoardTransfer } from '../../api/model';
 import { ErrorResult } from '../../app/ErrorPages';
@@ -59,6 +60,11 @@ export function BranchBoardPage() {
       meta: { handlesErrors: true },
     },
   });
+  const serviceDue = useListServiceDue(
+    branchId ?? 0,
+    { within: 0 },
+    { query: { enabled: branchId !== undefined, meta: { handlesErrors: true } } },
+  );
   const live = useLiveBoard(branchId, () => void board.refetch());
 
   // Today is kept out of the URL, so a bookmarked board moves on with the days.
@@ -226,6 +232,20 @@ export function BranchBoardPage() {
               other="From"
               time={{ title: 'Due', show: (t) => formatOrderTime(t.arriveAt) }}
             />
+          </BoardSection>
+          <BoardSection
+            title="Service due"
+            count={serviceDue.data?.length ?? 0}
+            detail="Units due for service now or overdue, as of now."
+          >
+            {serviceDue.data && serviceDue.data.length > 0 ? (
+              <Link to={`/branches/${branchId}?tab=service`}>
+                {serviceDue.data.length} {serviceDue.data.length === 1 ? 'unit is' : 'units are'}{' '}
+                due for service
+              </Link>
+            ) : (
+              <Typography.Text type="secondary">No units are due for service.</Typography.Text>
+            )}
           </BoardSection>
           <BoardSection
             title="Expiring quotes"

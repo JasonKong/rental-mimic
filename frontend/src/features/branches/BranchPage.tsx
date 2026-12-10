@@ -5,10 +5,11 @@ import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { BranchDetailsTab } from './BranchDetailsTab';
 import { ClosuresTab } from './ClosuresTab';
 import { OpeningHoursTab } from './OpeningHoursTab';
+import { ServiceDueTab } from './ServiceDueTab';
 
-const tabs = ['details', 'hours', 'closures'];
+const tabs = ['details', 'hours', 'closures', 'service'];
 
-/** One branch: its details, opening hours and closures, with the open tab kept in the URL. */
+/** One branch: its details, opening hours, closures and the units due for service, with the open tab kept in the URL. */
 export function BranchPage() {
   const { id } = useParams();
   if (id === undefined || !/^[1-9][0-9]{0,8}$/.test(id)) {
@@ -54,6 +55,7 @@ function Branch({ id }: { id: number }) {
           { key: 'details', label: 'Details', children: <BranchDetailsTab branch={data} /> },
           { key: 'hours', label: 'Opening hours', children: <OpeningHoursTab branch={data} /> },
           { key: 'closures', label: 'Closures', children: <ClosuresTab branch={data} /> },
+          { key: 'service', label: 'Service due', children: <ServiceDueTab branch={data} /> },
         ]}
       />
     </Card>
