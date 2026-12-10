@@ -5,9 +5,10 @@ const reports = [
   { path: '/reports/utilisation', label: 'Utilisation' },
   { path: '/reports/revenue', label: 'Revenue' },
   { path: '/reports/receivables', label: 'Receivables' },
+  { path: '/reports/repairs', label: 'Repairs' },
 ];
 
-/** The three reports, one link each; the current one keeps the branch and period in the address. */
+/** The reports, one link each; the current one keeps the branch and period in the address. */
 export function ReportsNav() {
   const { search } = useLocation();
   return (

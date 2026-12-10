@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   ReceivablesReportResponse,
+  RepairsReportResponse,
   RevenueReportResponse,
   UtilisationReportResponse,
 } from '../../api/model';
@@ -134,6 +135,49 @@ const receivables: ReceivablesReportResponse = {
   },
 };
 
+const repairs: RepairsReportResponse = {
+  from: '2027-03-01',
+  to: '2027-03-07',
+  openRepairs: 2,
+  totals: [
+    {
+      currency: 'NZD',
+      figures: {
+        repairs: 3,
+        retired: 1,
+        daysOut: 9,
+        cost: '450.00',
+        charged: '300.00',
+        notRecovered: '200.00',
+      },
+    },
+  ],
+  rows: {
+    items: [
+      {
+        branchId: 10,
+        branchCode: 'AKL01',
+        branchName: 'Auckland',
+        productId: 1,
+        sku: 'EXC-17',
+        productName: '1.7 t mini excavator',
+        currency: 'NZD',
+        figures: {
+          repairs: 3,
+          retired: 1,
+          daysOut: 9,
+          cost: '450.00',
+          charged: '300.00',
+          notRecovered: '200.00',
+        },
+      },
+    ],
+    page: 1,
+    pageSize: 100,
+    total: 1,
+  },
+};
+
 function serve() {
   const requests: URL[] = [];
   server.use(
@@ -141,6 +185,10 @@ function serve() {
     http.get('/api/reports/utilisation', ({ request }) => {
       requests.push(new URL(request.url));
       return HttpResponse.json(utilisation);
+    }),
+    http.get('/api/reports/repairs', ({ request }) => {
+      requests.push(new URL(request.url));
+      return HttpResponse.json(repairs);
     }),
     http.get('/api/reports/revenue', ({ request }) => {
       requests.push(new URL(request.url));
@@ -254,6 +302,20 @@ describe('reports', () => {
     expect(row.getByText('NZD 621.00')).toBeInTheDocument();
     expect(screen.getByText(/NZD: NZD 621.00 owed on 1 order/)).toBeInTheDocument();
     expect(screen.getByText('8 to 30 days')).toBeInTheDocument();
+  });
+
+  it('shows the repairs closed in the period with what they cost and what customers were charged, and how many are still open', async () => {
+    server.use(signedInAs(northManager));
+    const requests = serve();
+    renderApp(`/reports/repairs?${period}&branchId=10`);
+
+    const row = (await screen.findByRole('row', { name: /EXC-17/ })) as HTMLElement;
+    expect(within(row).getByText('NZD 450.00')).toBeInTheDocument();
+    expect(within(row).getByText('NZD 300.00')).toBeInTheDocument();
+    expect(within(row).getByText('NZD 200.00')).toBeInTheDocument();
+    expect(screen.getByText(/2 repairs are still open and not counted/)).toBeInTheDocument();
+    expect(screen.getByText('Charged to customers')).toBeInTheDocument();
+    expect(requests[0]?.searchParams.get('branchId')).toBe('10');
   });
 
   it('downloads the CSV with the same branch and period as the screen', async () => {
