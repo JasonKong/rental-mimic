@@ -50,11 +50,12 @@ export async function findCategory(slug: string): Promise<CategoryPlace | null> 
 }
 
 /**
- * One page of a category's active products in name order. A search is read fresh each time:
+ * One page of a category's active products in name order, or of every category's when
+ * `category` is undefined. A search ranks its results and is read fresh each time:
  * caching every phrase a visitor types would fill the cache with reads nobody repeats.
  */
 export async function getProducts(
-  category: string,
+  category: string | undefined,
   page: number,
   search?: string,
 ): Promise<PagedResultOfPublicProductSummary> {
@@ -69,7 +70,7 @@ export async function getProducts(
 
   const response = await listPublicProducts({ category, q, page, pageSize }, options);
   if (response.status !== 200) {
-    throw new ApiReadError(`the products in ${category}`, response.status);
+    throw new ApiReadError(`the products in ${category ?? 'all categories'}`, response.status);
   }
 
   return response.data;
@@ -127,6 +128,15 @@ export function pageFrom(value: string | string[] | undefined): number {
 /** The first value of a search parameter, if it has one. */
 export function firstOf(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** The longest search the API takes; the search box and the address are cut to it. */
+export const maxSearchLength = 80;
+
+/** A search from the address bar: trimmed and cut to the longest the API takes; undefined when empty. */
+export function searchFrom(value: string | string[] | undefined): string | undefined {
+  const text = firstOf(value)?.trim().slice(0, maxSearchLength).trimEnd();
+  return text ? text : undefined;
 }
 
 /** Where a product's page is: under its own subcategory. */

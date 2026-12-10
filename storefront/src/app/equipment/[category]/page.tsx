@@ -5,7 +5,14 @@ import { Breadcrumbs, type Crumb } from '@/components/Breadcrumbs';
 import { Pager } from '@/components/Pager';
 import { FromPricesProvider } from '@/components/catalogue/FromPrices';
 import { ProductCard } from '@/components/ProductCard';
-import { findCategory, firstOf, getProducts, pageFrom, type CategoryPlace } from '@/lib/catalogue';
+import {
+  findCategory,
+  getProducts,
+  maxSearchLength,
+  pageFrom,
+  searchFrom,
+  type CategoryPlace,
+} from '@/lib/catalogue';
 import { pageMetadata } from '@/lib/site';
 
 interface CategoryPageProps {
@@ -28,7 +35,7 @@ export async function generateMetadata({
 
   const { category, parent } = place;
   const query = await searchParams;
-  const search = firstOf(query.q)?.trim() || undefined;
+  const search = searchFrom(query.q);
   const page = pageFrom(query.page);
   const path = `/equipment/${category.slug}`;
   return pageMetadata({
@@ -47,7 +54,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   }
 
   const query = await searchParams;
-  const search = firstOf(query.q)?.trim() || undefined;
+  const search = searchFrom(query.q);
   const page = pageFrom(query.page);
   const { category, children } = place;
   const path = `/equipment/${category.slug}`;
@@ -88,7 +95,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             type="search"
             name="q"
             defaultValue={search}
-            maxLength={100}
+            maxLength={maxSearchLength}
             className="mt-1 w-72 rounded border border-brand-600 px-3 py-2 text-base"
           />
         </label>

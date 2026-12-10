@@ -56,6 +56,49 @@ public sealed class PublicCatalogueTests(ApiFactory api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task A_search_ranks_a_name_that_starts_with_it_then_one_that_contains_it_then_a_description()
+    {
+        var tools = await Api.CreateCategoryAsync("Tools");
+        await Api.CreateProductAsync(tools, "T-1", "Chain saw");
+        await Api.CreateProductAsync(tools, "T-2", "Saw bench");
+        var cutter = await Api.CreateProductAsync(tools, "T-3", "Abrasive cutter");
+        await Api.CreateProductAsync(tools, "T-4", "Bandsaw");
+        await Api.CreateProductAsync(tools, "T-5", "Saw horse");
+        await Api.QueryAsync(db => db.Set<Product>().Where(p => p.Id == cutter.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.Description, "Cuts like a saw."), Ct));
+        using var client = CreateClient();
+
+        Assert.Equal(["Saw bench", "Saw horse", "Bandsaw", "Chain saw", "Abrasive cutter"], await NamesAsync(client, "?q=saw"));
+    }
+
+    [Fact]
+    public async Task A_search_takes_percent_sign_underscore_and_bracket_as_themselves()
+    {
+        var tools = await Api.CreateCategoryAsync("Tools");
+        await Api.CreateProductAsync(tools, "T-1", "50% off tool");
+        await Api.CreateProductAsync(tools, "T-2", "Plain drill");
+        await Api.CreateProductAsync(tools, "T-3", "Tool_kit [big]");
+        using var client = CreateClient();
+
+        Assert.Equal(["50% off tool"], await NamesAsync(client, "?q=%25"));
+        Assert.Equal(["Tool_kit [big]"], await NamesAsync(client, "?q=_"));
+        Assert.Equal(["Tool_kit [big]"], await NamesAsync(client, "?q=%5Bbig%5D"));
+        Assert.Empty(await NamesAsync(client, "?q=%5Ba-z%5D"));
+    }
+
+    [Fact]
+    public async Task A_search_longer_than_eighty_characters_is_cut_off_and_still_answers()
+    {
+        var tools = await Api.CreateCategoryAsync("Tools");
+        await Api.CreateProductAsync(tools, "T-1", "Plain drill");
+        using var client = CreateClient();
+
+        var tooLong = "plain drill".PadRight(80, ' ') + "zzzz";
+        Assert.Equal(["Plain drill"], await NamesAsync(client, "?q=" + Uri.EscapeDataString(tooLong)));
+        Assert.Empty(await NamesAsync(client, "?q=" + new string('x', 200)));
+    }
+
+    [Fact]
     public async Task Products_come_a_page_at_a_time()
     {
         await ShopAsync();

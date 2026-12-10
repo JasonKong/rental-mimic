@@ -24,6 +24,15 @@ describe('SiteHeader', () => {
     );
   });
 
+  it('has a search box that sends the text to the search page', () => {
+    render(<SiteHeader />);
+
+    const form = screen.getByRole('search');
+    expect(form).toHaveAttribute('action', '/search');
+    expect(within(form).getByLabelText('Search the equipment')).toHaveAttribute('name', 'q');
+    expect(within(form).getByLabelText('Search the equipment')).toHaveAttribute('maxlength', '80');
+  });
+
   it('offers to sign in until the browser finds a signed-in customer', async () => {
     render(<SiteHeader />);
 

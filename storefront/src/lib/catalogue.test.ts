@@ -7,8 +7,10 @@ import {
   getAllProducts,
   getProduct,
   getProducts,
+  maxSearchLength,
   pageFrom,
   productHref,
+  searchFrom,
 } from './catalogue';
 
 vi.mock('next/server', () => ({ connection: vi.fn(async () => undefined) }));
@@ -145,4 +147,15 @@ it('puts a product under its own subcategory', () => {
   expect(productHref({ slug: 'mini-excavator', category: { slug: 'excavators' } })).toBe(
     '/equipment/excavators/mini-excavator',
   );
+});
+
+describe('searchFrom', () => {
+  it('trims, cuts to the most the API takes, and is undefined when there is nothing', () => {
+    expect(searchFrom('  mini  ')).toBe('mini');
+    expect(searchFrom(['saw', 'other'])).toBe('saw');
+    expect(searchFrom('x'.repeat(200))).toHaveLength(maxSearchLength);
+    expect(searchFrom(`drill${' '.repeat(100)}zzz`)).toBe('drill');
+    expect(searchFrom('   ')).toBeUndefined();
+    expect(searchFrom(undefined)).toBeUndefined();
+  });
 });
