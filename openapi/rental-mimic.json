@@ -8789,6 +8789,62 @@
         }
       }
     },
+    "/api/public/rates": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "GetPublicRates",
+        "parameters": [
+          {
+            "name": "product",
+            "in": "query",
+            "description": "Product slugs, repeated: up to 50.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicProductRates"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/auth/register": {
       "post": {
         "tags": [
@@ -14969,6 +15025,21 @@
           }
         }
       },
+      "PublicFromRate": {
+        "required": [
+          "dayRate",
+          "branch"
+        ],
+        "type": "object",
+        "properties": {
+          "dayRate": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/PublicRateBranch"
+          }
+        }
+      },
       "PublicImage": {
         "required": [
           "url",
@@ -15093,6 +15164,24 @@
           }
         }
       },
+      "PublicProductRates": {
+        "required": [
+          "product",
+          "rates"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFromRate"
+            }
+          }
+        }
+      },
       "PublicProductSummary": {
         "required": [
           "slug",
@@ -15124,6 +15213,21 @@
                 "$ref": "#/components/schemas/PublicImage"
               }
             ]
+          }
+        }
+      },
+      "PublicRateBranch": {
+        "required": [
+          "slug",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

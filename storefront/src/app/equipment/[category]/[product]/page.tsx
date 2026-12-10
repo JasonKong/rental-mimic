@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
+import { FromPrice, FromPricesProvider } from '@/components/catalogue/FromPrices';
 import { BookingPanel } from '@/components/booking/BookingPanel';
 import { getBranches } from '@/lib/branches';
 import { getProduct, productHref } from '@/lib/catalogue';
@@ -97,6 +98,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <div>
           <h1 className="text-3xl font-bold">{product.name}</h1>
           <p className="mt-1 text-brand-700">{product.category.name}</p>
+          <FromPricesProvider slugs={[product.slug]}>
+            <FromPrice slug={product.slug} />
+          </FromPricesProvider>
           {product.description && <p className="mt-4 whitespace-pre-line">{product.description}</p>}
           <section aria-labelledby="specifications" className="mt-8">
             <h2 id="specifications" className="text-xl font-semibold">

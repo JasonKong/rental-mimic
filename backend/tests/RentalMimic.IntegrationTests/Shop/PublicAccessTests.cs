@@ -55,7 +55,7 @@ public sealed class PublicAccessTests(ApiFactory api) : ApiTest(api)
         foreach (var path in new[]
         {
             "/api/public/categories", "/api/public/products", "/api/public/products/mini-excavator",
-            "/api/public/branches", "/api/public/branches/auckland",
+            "/api/public/branches", "/api/public/branches/auckland", "/api/public/rates?product=mini-excavator",
         })
         {
             Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Get, path)).StatusCode);
