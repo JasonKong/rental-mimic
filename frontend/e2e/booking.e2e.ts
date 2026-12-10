@@ -91,8 +91,9 @@ test('a customer books on the storefront, reads the confirmation, and staff hand
   await page.goto('/equipment');
   await page.getByRole('link', { name: product.category.name, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.category.name);
-  await page.getByRole('searchbox').fill(product.name);
-  await page.getByRole('button', { name: 'Search' }).click();
+  const search = page.getByRole('main').getByRole('search');
+  await search.getByRole('searchbox').fill(product.name);
+  await search.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('link', { name: product.name, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.name);
 

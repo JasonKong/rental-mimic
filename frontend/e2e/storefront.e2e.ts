@@ -78,8 +78,10 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('link', { name: product.name, exact: true })).toBeVisible();
 
     const word = product.name.split(' ')[0] ?? product.name;
-    await page.getByRole('searchbox').fill(word);
-    await page.getByRole('button', { name: 'Search' }).click();
+    // The header has a search box too; this is the category's own.
+    const search = page.getByRole('main').getByRole('search');
+    await search.getByRole('searchbox').fill(word);
+    await search.getByRole('button', { name: 'Search' }).click();
 
     await expect(page).toHaveURL(new RegExp(`\\?q=${encodeURIComponent(word)}$`));
     await expect(page.getByText(new RegExp(`match "${word}"\\.$`))).toBeVisible();
