@@ -36,7 +36,7 @@ public sealed record UtilisationReportResponse(DateOnly From, DateOnly To, Utili
 /// </summary>
 internal static class UtilisationReport
 {
-    public static async Task<Results<Ok<UtilisationReportResponse>, ProblemHttpResult, ValidationProblem>> GetAsync(
+    public static async Task<Results<Ok<UtilisationReportResponse>, ProblemHttpResult, ValidationProblem, CsvResult>> GetAsync(
         [Description("First day, yyyy-MM-dd, in the branch's time zone.")] DateOnly? from,
         [Description("Last day, yyyy-MM-dd, included.")] DateOnly? to,
         [Description("Only this branch; otherwise every branch the caller may read.")] int? branchId,
@@ -60,6 +60,11 @@ internal static class UtilisationReport
         }
 
         var rows = await RowsAsync(db, branches, from!.Value, to!.Value, ct);
+        if (CsvResult.Wanted(http.Request))
+        {
+            return new CsvResult(CsvResult.FileName("utilisation", from, to), CsvRows(rows));
+        }
+
         var available = TimeSpan.FromTicks(rows.Sum(r => r.AvailableTicks));
         var hired = TimeSpan.FromTicks(rows.Sum(r => r.HiredTicks));
         var (p, size) = Paging.Normalize(page, pageSize);
@@ -69,6 +74,23 @@ internal static class UtilisationReport
             new UtilisationTotals(rows.Sum(r => r.Row.Units), UtilisationCalculator.Days(available), UtilisationCalculator.Days(hired), UtilisationCalculator.Ratio(available, hired)),
             new PagedResult<UtilisationRow>([.. rows.Skip((p - 1) * size).Take(size).Select(r => r.Row)], p, size, rows.Count)));
     }
+
+    private static IEnumerable<IReadOnlyList<CsvCell>> CsvRows(IReadOnlyList<Line> rows)
+    {
+        yield return ["Branch code", "Branch", "SKU", "Product", "Units", "Available unit-days", "Hired unit-days", "Utilisation"];
+        foreach (var line in rows)
+        {
+            var r = line.Row;
+            yield return
+            [
+                r.BranchCode, r.BranchName, r.Sku, r.ProductName, CsvCell.Number(r.Units),
+                CsvCell.Number(Fmt(r.AvailableUnitDays)), CsvCell.Number(Fmt(r.HiredUnitDays)),
+                r.Utilisation is { } u ? CsvCell.Number(Fmt(u, "0.0000")) : string.Empty,
+            ];
+        }
+    }
+
+    private static string Fmt(decimal value, string format = "0.00") => value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
 
     internal sealed record Line(UtilisationRow Row, long AvailableTicks, long HiredTicks);
 

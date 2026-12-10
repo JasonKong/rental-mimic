@@ -47,7 +47,7 @@ internal static class RevenueReport
 {
     public const string NotRecorded = "Not recorded";
 
-    public static async Task<Results<Ok<RevenueReportResponse>, ProblemHttpResult, ValidationProblem>> GetAsync(
+    public static async Task<Results<Ok<RevenueReportResponse>, ProblemHttpResult, ValidationProblem, CsvResult>> GetAsync(
         [Description("First day, yyyy-MM-dd, in the branch's time zone.")] DateOnly? from,
         [Description("Last day, yyyy-MM-dd, included.")] DateOnly? to,
         [Description("Only this branch; otherwise every branch the caller may read.")] int? branchId,
@@ -63,10 +63,57 @@ internal static class RevenueReport
         }
 
         var (branches, problem) = await ReportScope.BranchesAsync(db, user, branchId, ct);
-        return branches is null
-            ? (ProblemHttpResult)problem!
-            : TypedResults.Ok(await BuildAsync(db, branches, from!.Value, to!.Value, ct));
+        if (branches is null)
+        {
+            return (ProblemHttpResult)problem!;
+        }
+
+        var report = await BuildAsync(db, branches, from!.Value, to!.Value, ct);
+        return CsvResult.Wanted(http.Request)
+            ? new CsvResult(CsvResult.FileName("revenue", from, to), CsvRows(report))
+            : TypedResults.Ok(report);
     }
+
+    /// <summary>The screen's figures as one table: a row for each total, month, branch, category, charge type and payment method.</summary>
+    private static IEnumerable<IReadOnlyList<CsvCell>> CsvRows(RevenueReportResponse report)
+    {
+        yield return ["Currency", "Section", "Name", "Invoices", "Hire", "Charges", "Revenue", "Tax", "Written off", "Taken", "Given back"];
+        foreach (var block in report.Currencies)
+        {
+            var currency = block.Currency.ToString();
+            yield return FiguresRow(currency, "Total", string.Empty, block.Totals);
+            foreach (var m in block.Months)
+            {
+                yield return FiguresRow(currency, "Month", m.Month, m.Figures);
+            }
+
+            foreach (var b in block.Branches)
+            {
+                yield return FiguresRow(currency, "Branch", b.BranchCode, b.Figures);
+            }
+
+            foreach (var c in block.Categories)
+            {
+                yield return [currency, "Category", c.Category, string.Empty, CsvCell.Number(c.Hire), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
+            }
+
+            foreach (var c in block.Charges)
+            {
+                yield return [currency, "Charge", c.Type, string.Empty, string.Empty, CsvCell.Number(c.Net), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
+            }
+
+            foreach (var p in block.Payments)
+            {
+                yield return [currency, "Payment", p.Method, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, CsvCell.Number(p.Taken), CsvCell.Number(p.GivenBack)];
+            }
+        }
+    }
+
+    private static CsvCell[] FiguresRow(string currency, string section, string name, RevenueFigures f) =>
+    [
+        currency, section, name, CsvCell.Number(f.Invoices), CsvCell.Number(f.Hire), CsvCell.Number(f.Charges),
+        CsvCell.Number(f.Revenue), CsvCell.Number(f.Tax), CsvCell.Number(f.WrittenOff), string.Empty, string.Empty,
+    ];
 
     internal static async Task<RevenueReportResponse> BuildAsync(
         AppDbContext db, IReadOnlyList<ReportBranch> branches, DateOnly from, DateOnly to, CancellationToken ct)

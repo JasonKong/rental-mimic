@@ -74,7 +74,7 @@ internal static class ReceivablesReport
 {
     public const int PageSize = 100;
 
-    public static async Task<Results<Ok<ReceivablesReportResponse>, ProblemHttpResult>> GetAsync(
+    public static async Task<Results<Ok<ReceivablesReportResponse>, ProblemHttpResult, CsvResult>> GetAsync(
         [Description("Only this branch; otherwise every branch the caller may read.")] int? branchId,
         [Description("Page number, from 1.")] int? page,
         AppDbContext db,
@@ -91,12 +91,32 @@ internal static class ReceivablesReport
         }
 
         var rows = await RowsAsync(db, branches, time.GetUtcNow(), ct);
+        if (CsvResult.Wanted(http.Request))
+        {
+            return new CsvResult(CsvResult.FileName("receivables", null, null), CsvRows(rows));
+        }
+
         var (p, _) = Paging.Normalize(page, PageSize);
         var today = branches.Count == 0 ? DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime) : BranchRules.LocalDate(time.GetUtcNow(), branches[0].TimeZoneId);
         return TypedResults.Ok(new ReceivablesReportResponse(
             today,
             TotalsOf(rows),
             new PagedResult<ReceivableRow>([.. rows.Skip((p - 1) * PageSize).Take(PageSize).Select(r => r.Row)], p, PageSize, rows.Count)));
+    }
+
+    private static IEnumerable<IReadOnlyList<CsvCell>> CsvRows(IReadOnlyList<Line> rows)
+    {
+        yield return ["Order", "Status", "Kind", "Customer code", "Customer", "Branch", "Currency", "Since", "Age days", "Age bucket", "Balance"];
+        foreach (var line in rows)
+        {
+            var r = line.Row;
+            yield return
+            [
+                r.OrderNumber, r.Status.ToString(), r.Kind.ToString(), r.CustomerCode, r.CustomerName, r.BranchCode,
+                r.Currency.ToString(), r.Since.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                CsvCell.Number(r.AgeDays), r.Bucket.ToString(), CsvCell.Number(r.Balance),
+            ];
+        }
     }
 
     internal sealed record Line(ReceivableRow Row, decimal Amount);
