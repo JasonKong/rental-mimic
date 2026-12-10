@@ -9,6 +9,11 @@ export function isAdmin(me: MeResponse): boolean {
   return me.role === 'Admin';
 }
 
+/** The management reports: admins and region managers (the API refuses staff). */
+export function canReadReports(me: MeResponse): boolean {
+  return me.role === 'Admin' || me.role === 'RegionManager';
+}
+
 /** Locking and unlocking a customer's online login: admins and region managers, of any region. */
 export function canManageCustomerLogins(me: MeResponse): boolean {
   return me.role === 'Admin' || me.role === 'RegionManager';
