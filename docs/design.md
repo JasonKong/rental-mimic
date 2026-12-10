@@ -1563,6 +1563,39 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: a visitor can find a product from any page, see what it costs and whether it is free before adding it, and is offered something when it is not; the product list's bands and prices agree with the booking panel's for the same choice, shown by a test; no page that is cached depends on the visitor; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
 
+## M19 Reminders and servicing
+
+**Goal**: look ahead from what the app already records. Today it reacts: a customer forgets a pickup, a return runs late and the branch finds out on the board, a machine is hired until it breaks. M19 adds two things that watch the calendar: reminder emails to customers about a pickup or a return, and a service schedule that tells a branch which units are due for servicing and lets it book the time. It uses the email outbox (M12), the background services (M3, M14), maintenance blocks (M3) and the order state machine (M5); the only new tables hold what was sent and what was serviced.
+
+**1. Reminders.** A background service, `ReminderJob`, runs every 15 minutes on the app's clock and writes emails to the outbox in the same transaction as the record that says it did.
+
+- Three kinds, each sent at most once for an order: `PickupTomorrow` (a `Reserved` order whose first pickup is within the next 24 hours), `ReturnTomorrow` (an `OnRent` order whose planned return is within the next 24 hours) and `ReturnOverdue` (an `OnRent` order more than 2 hours past its planned return). A cancelled, returned or closed order gets nothing; an order made or changed inside the window gets the reminder at once, once.
+- The pure `ReminderPlanner` takes the orders as data (status, times, whether the customer has an email, what was already sent) and the current time, and answers which reminders are due. It takes no `DbContext` and no clock. Its tests (FsCheck): a reminder is never planned twice for one order and kind, a status that cannot be reminded plans nothing, and moving the clock forward never plans a kind that an earlier time did not eventually plan.
+- A new table `OrderReminders` (OrderId, Kind, SentAt, the outbox row's id) with a unique key on (OrderId, Kind): two instances of the job cannot both send, whichever commits second fails and is ignored. The email is written to `EmailOutbox` with `Purpose = Reminder`.
+- The email says what and when, in the branch's own time zone: the order number, the branch with its address and phone, the pickup or return time and the branch's opening hours that day. For an online order it links to the order on the storefront. The overdue email says who to call; it never states a late charge, since staff decide that at check-in (M5).
+- Reminders go to the customer's email when the customer has one (an online login's, or the email staff recorded). An order with no email is skipped and the order page says so.
+- Staff see on the order page which reminders were sent and when. A branch can switch them off: `Branches.RemindersEnabled`, default on, changed by an admin or the region's manager, with an audit entry (M10).
+
+**2. Service schedule.** A unit that is hired out is serviced on a schedule, by calendar days.
+
+- `Products.ServiceIntervalDays` (null: no schedule; 1 to 730), set where the product is edited (M2). A unit's *last service* is the end of its latest finished service block, or its `AcquiredOn` date if it has none; it is *due* when today (in its branch's time zone) is at least the interval after that.
+- A service is a maintenance block (M3) with `Purpose = Service`; ordinary maintenance blocks stay as they are and do not count. Finishing means the block's end has passed and the unit was not under repair for it. A service that was released before it ended does not count.
+- The pure `ServiceDueCalculator` takes the unit's acquired date, its interval and its service blocks as data and answers the last service, the due date and the days overdue. Its tests (FsCheck): a service never makes a unit due sooner, a longer interval never makes a unit due sooner, and a unit with no interval is never due.
+- `GET /api/branches/{id}/service-due?within=<days>` lists units due now or within the next `within` days (0 to 60, default 14), most overdue first, with the product, tag, last service, due date and whether the unit is booked from now to the due date. `POST /api/assets/{id}/service` books the block through the same code as a maintenance block, with a start, an end and a note, and refuses a period that conflicts with an order as M3 does, listing the conflicts. Authorization is per branch, as for maintenance blocks.
+- The back office gets a "Service due" page for a branch (staff of the branch may read it, region managers and admins book): a table with the days overdue, a "Book service" action that suggests the first free period of the product's usual service length, and a count on the branch board. `Products.ServiceMinutes` (default one day, 1 to 10,080) is that usual length.
+- Nothing is booked for a unit that is on rent, under repair or retired: such a unit is listed as "not available" with the reason.
+
+**3. Measurement and tests.** The due list is a query over every unit of a branch and its blocks; on the large seed (10,000 assets) it is measured with the others in `scripts/measure.sh`, and the design records the numbers (target: a median under 300 ms for one branch). The job is measured as one pass over the large seed's orders.
+
+**Tests**
+
+- Unit: `ReminderPlanner` and `ServiceDueCalculator` with FsCheck, as above.
+- Integration: each reminder kind is written once however often the job runs, and not for the wrong status, for an order outside the window, or for a branch with reminders off; two jobs at once send one email; the email carries the right times in the branch's time zone (a branch in Sydney); a service block makes a unit not due and a plain maintenance block does not; a released service does not count; the due list is limited to the branch and its order is by days overdue; booking a service over an order is refused with the conflicts; every new endpoint in the role matrix (admin, own region's manager, another region's manager, staff of the branch, staff of another branch, signed out).
+- Back office (Vitest): the Service due page and its booking, the reminder list on the order page, the branch switch.
+- End to end: a unit is overdue for service in the seed; staff open the page, book a service, and the unit stops being offered on the storefront for those days; an order due to be picked up tomorrow gets its reminder in Mailpit once.
+
+**Exit criteria**: a reminder is sent once for each order and kind and never for an order that no longer needs it, shown by tests that run the job repeatedly and concurrently; a unit is due for service by the rule above and the due list agrees with a hand count in the tests; a booked service blocks the unit in availability like any maintenance block; every new endpoint passes the role matrix; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1585,6 +1618,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M16 | Settlement | Money that adds up: a pure balance calculation, gap-free invoice numbers under concurrency, tables that cannot be changed, an invoice that never changes after it is issued |
 | M17 | Reports | Queries over many rows measured at size, the same figure in SQL and in tested code, no sums across currencies, CSV that cannot run as a formula |
 | M18 | Finding equipment | Reading prices and bands for a whole page in one query, ranking a search, suggestions computed from data in a pure function, keeping cached pages the same for every visitor |
+| M19 | Reminders and servicing | A background job that must send once however often it runs, a pure planner for what is due, a schedule computed from history, booking time through the same code as maintenance |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
