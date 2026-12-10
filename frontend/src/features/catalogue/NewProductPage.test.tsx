@@ -30,6 +30,7 @@ describe('new product', () => {
     await user.type(screen.getByLabelText('Name'), 'Mini excavator');
     await user.click(screen.getByRole('combobox', { name: 'Category' }));
     await user.click(await screen.findByTitle('Excavators'));
+    await user.type(screen.getByLabelText('Service every (days)'), '180');
     await user.click(screen.getByRole('button', { name: /Add a specification/ }));
     await user.type(screen.getByLabelText('Specification 1 name'), 'Operating weight');
     await user.type(screen.getByLabelText('Specification 1 value'), '1.7 t');
@@ -44,6 +45,8 @@ describe('new product', () => {
       description: '',
       categoryId: 21,
       turnaroundMinutes: 60,
+      serviceIntervalDays: 180,
+      serviceMinutes: 1440,
       specs: [{ name: 'Operating weight', value: '1.7 t' }],
       slug: null,
     });

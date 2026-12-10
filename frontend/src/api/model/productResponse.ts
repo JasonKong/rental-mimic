@@ -20,6 +20,9 @@ export interface ProductResponse {
   parentCategoryName: string;
   specs: ProductSpec[];
   turnaroundMinutes: number;
+  /** @nullable */
+  serviceIntervalDays: number | null;
+  serviceMinutes: number;
   isActive: boolean;
   version: string;
   images: ProductImageResponse[];

@@ -16,4 +16,7 @@ export interface CreateProductRequest {
   turnaroundMinutes: number;
   /** @nullable */
   slug?: string | null;
+  /** @nullable */
+  serviceIntervalDays?: number | null;
+  serviceMinutes?: number;
 }

@@ -49,7 +49,11 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
             // The board's late returns rely on it (CatalogueRules.MaxTurnaroundMinutes).
             table.HasCheckConstraint("CK_Products_Turnaround", $"[TurnaroundMinutes] BETWEEN 0 AND {CatalogueRules.MaxTurnaroundMinutes}");
+            table.HasCheckConstraint(
+                "CK_Products_Service",
+                $"([ServiceIntervalDays] IS NULL OR [ServiceIntervalDays] BETWEEN 1 AND {CatalogueRules.MaxServiceIntervalDays}) AND [ServiceMinutes] BETWEEN 1 AND {CatalogueRules.MaxServiceMinutes}");
         });
+        product.Property(p => p.ServiceMinutes).HasDefaultValue(CatalogueRules.DefaultServiceMinutes).ValueGeneratedNever();
         product.Property(p => p.Sku).HasMaxLength(20).IsUnicode(false);
         product.HasIndex(p => p.Sku).IsUnique();
         product.Property(p => p.Name).HasMaxLength(100);

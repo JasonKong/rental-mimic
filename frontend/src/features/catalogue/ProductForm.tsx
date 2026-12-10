@@ -2,7 +2,13 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Select, Space, Switch, type FormInstance } from 'antd';
 import type { CategoryTreeNode, ProductSpec } from '../../api/model';
 import { slugRules } from '../../app/formRules';
-import { maxSpecs, maxTurnaroundMinutes, productRules } from './productRules';
+import {
+  maxServiceIntervalDays,
+  maxServiceMinutes,
+  maxSpecs,
+  maxTurnaroundMinutes,
+  productRules,
+} from './productRules';
 
 export interface ProductFormValues {
   sku: string;
@@ -11,6 +17,8 @@ export interface ProductFormValues {
   description: string;
   categoryId: number;
   turnaroundMinutes: number;
+  serviceIntervalDays: number | null;
+  serviceMinutes: number;
   specs: ProductSpec[];
   isActive: boolean;
 }
@@ -45,7 +53,14 @@ export function ProductForm({
       form={form}
       layout="vertical"
       style={{ maxWidth: 640 }}
-      initialValues={{ description: '', turnaroundMinutes: 60, specs: [], ...initialValues }}
+      initialValues={{
+        description: '',
+        turnaroundMinutes: 60,
+        serviceIntervalDays: null,
+        serviceMinutes: 1440,
+        specs: [],
+        ...initialValues,
+      }}
       onFinish={onFinish}
     >
       <Form.Item
@@ -89,6 +104,22 @@ export function ProductForm({
         extra="How long a returned unit needs before it can go out again."
       >
         <InputNumber min={0} max={maxTurnaroundMinutes} precision={0} style={{ width: 160 }} />
+      </Form.Item>
+      <Form.Item
+        label="Service every (days)"
+        name="serviceIntervalDays"
+        rules={productRules.serviceIntervalDays}
+        extra="How often a unit is serviced. Leave it empty for no service schedule."
+      >
+        <InputNumber min={1} max={maxServiceIntervalDays} precision={0} style={{ width: 160 }} />
+      </Form.Item>
+      <Form.Item
+        label="A service takes (minutes)"
+        name="serviceMinutes"
+        rules={productRules.serviceMinutes}
+        extra="How long a service of one unit usually takes: the time suggested when booking one."
+      >
+        <InputNumber min={1} max={maxServiceMinutes} precision={0} style={{ width: 160 }} />
       </Form.Item>
       <Form.List name="specs">
         {(fields, { add, remove }) => (

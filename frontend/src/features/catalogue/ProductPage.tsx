@@ -103,6 +103,14 @@ function ProductDetails({ product }: { product: ProductResponse }) {
             label: 'Turnaround',
             children: formatMinutes(product.turnaroundMinutes),
           },
+          {
+            key: 'service',
+            label: 'Service',
+            children:
+              product.serviceIntervalDays === null || product.serviceIntervalDays === undefined
+                ? 'No schedule'
+                : `Every ${product.serviceIntervalDays} days, about ${formatMinutes(product.serviceMinutes)}`,
+          },
           { key: 'status', label: 'Status', children: product.isActive ? 'Active' : 'Inactive' },
         ]}
       />
@@ -165,6 +173,8 @@ function EditProduct({ product }: { product: ProductResponse }) {
         description,
         categoryId,
         turnaroundMinutes,
+        serviceIntervalDays,
+        serviceMinutes,
         specs,
         isActive,
       }) =>
@@ -177,6 +187,8 @@ function EditProduct({ product }: { product: ProductResponse }) {
             description,
             categoryId,
             turnaroundMinutes,
+            serviceIntervalDays,
+            serviceMinutes,
             specs,
             isActive,
           },

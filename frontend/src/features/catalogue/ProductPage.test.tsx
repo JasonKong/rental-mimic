@@ -115,6 +115,8 @@ describe('product page', () => {
       description: miniExcavator.description,
       categoryId: 21,
       turnaroundMinutes: 90,
+      serviceIntervalDays: null,
+      serviceMinutes: 1440,
       specs: [],
       isActive: false,
       slug: miniExcavator.slug,

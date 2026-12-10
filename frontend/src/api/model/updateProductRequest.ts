@@ -17,4 +17,7 @@ export interface UpdateProductRequest {
   isActive: boolean;
   /** @nullable */
   slug?: string | null;
+  /** @nullable */
+  serviceIntervalDays?: number | null;
+  serviceMinutes?: number;
 }

@@ -58,6 +58,12 @@ public sealed class Product : AuditableEntity
     /// <summary>How long a returned unit needs (cleaning, checks) before it can go out again.</summary>
     public int TurnaroundMinutes { get; set; }
 
+    /// <summary>Days between services of a unit (M19), or null when the product has no service schedule.</summary>
+    public int? ServiceIntervalDays { get; set; }
+
+    /// <summary>How long a service of one unit usually takes (M19); the "Book service" suggestion uses it. One day by default.</summary>
+    public int ServiceMinutes { get; set; } = CatalogueRules.DefaultServiceMinutes;
+
     public bool IsActive { get; set; } = true;
 
     public byte[] RowVersion { get; set; } = [];

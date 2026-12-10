@@ -12658,6 +12658,18 @@
               "null",
               "string"
             ]
+          },
+          "serviceIntervalDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1440
           }
         }
       },
@@ -15081,6 +15093,8 @@
           "parentCategoryName",
           "specs",
           "turnaroundMinutes",
+          "serviceIntervalDays",
+          "serviceMinutes",
           "isActive",
           "version",
           "images"
@@ -15124,6 +15138,17 @@
             }
           },
           "turnaroundMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serviceIntervalDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "serviceMinutes": {
             "type": "integer",
             "format": "int32"
           },
@@ -17851,6 +17876,18 @@
               "null",
               "string"
             ]
+          },
+          "serviceIntervalDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1440
           }
         }
       },
