@@ -30,6 +30,13 @@ public static class TransferBookings
     public static readonly DateTimeOffset OpenEnd = new(9999, 12, 31, 0, 0, 0, TimeSpan.Zero);
 }
 
+/// <summary>Why a maintenance block was made (M19). A block with no purpose is ordinary maintenance.</summary>
+public enum BookingPurpose
+{
+    /// <summary>A scheduled service of the unit; the block's end, once passed, counts as its last service.</summary>
+    Service,
+}
+
 public enum BookingStatus
 {
     Active,
@@ -69,4 +76,7 @@ public sealed class Booking : AuditableEntity
     public int? OrderLineId { get; set; }
 
     public string? Note { get; set; }
+
+    /// <summary>Set for maintenance blocks only (M19): <see cref="BookingPurpose.Service"/> for a scheduled service.</summary>
+    public BookingPurpose? Purpose { get; set; }
 }

@@ -23,6 +23,15 @@ public static partial class CatalogueRules
     /// </summary>
     public const int MaxTurnaroundMinutes = 7 * 24 * 60;
 
+    /// <summary>The longest service schedule (M19), in days.</summary>
+    public const int MaxServiceIntervalDays = 730;
+
+    /// <summary>A service takes one day unless the product says otherwise (M19).</summary>
+    public const int DefaultServiceMinutes = 24 * 60;
+
+    /// <summary>The longest a service of one unit may take (M19): a week, as for the turnaround.</summary>
+    public const int MaxServiceMinutes = 7 * 24 * 60;
+
     /// <summary>A product's pictures (M11): at most eight, each at most 2 MB, with alt text of at most 200 characters.</summary>
     public const int MaxImagesPerProduct = 8;
 

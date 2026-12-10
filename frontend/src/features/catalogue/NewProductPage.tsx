@@ -49,7 +49,17 @@ function NewProduct() {
         mode="create"
         categories={categories.data}
         saving={create.isPending}
-        onFinish={({ sku, name, slug, description, categoryId, turnaroundMinutes, specs }) =>
+        onFinish={({
+          sku,
+          name,
+          slug,
+          description,
+          categoryId,
+          turnaroundMinutes,
+          serviceIntervalDays,
+          serviceMinutes,
+          specs,
+        }) =>
           create.mutate({
             data: {
               sku,
@@ -58,6 +68,8 @@ function NewProduct() {
               description,
               categoryId,
               turnaroundMinutes,
+              serviceIntervalDays,
+              serviceMinutes,
               specs,
             },
           })

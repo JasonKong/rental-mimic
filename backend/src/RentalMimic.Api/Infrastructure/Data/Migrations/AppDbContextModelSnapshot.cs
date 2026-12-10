@@ -482,6 +482,11 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Property<int?>("OrderLineId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<DateTimeOffset>("StartAt")
                         .HasColumnType("datetimeoffset");
 
@@ -516,6 +521,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_Bookings_Expiry", "([Kind] = 'Hold' AND [ExpiresAt] IS NOT NULL) OR ([Kind] <> 'Hold' AND [ExpiresAt] IS NULL)");
 
                             t.HasCheckConstraint("CK_Bookings_Period", "[EndAt] > [StartAt] AND [BlockedUntil] >= [EndAt]");
+
+                            t.HasCheckConstraint("CK_Bookings_Purpose", "[Purpose] IS NULL OR ([Kind] = 'Maintenance' AND [Purpose] = 'Service')");
                         });
                 });
 
@@ -1188,6 +1195,14 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("ServiceIntervalDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServiceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1440);
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1227,6 +1242,8 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.ToTable("Products", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Products_Service", "([ServiceIntervalDays] IS NULL OR [ServiceIntervalDays] BETWEEN 1 AND 730) AND [ServiceMinutes] BETWEEN 1 AND 10080");
+
                             t.HasCheckConstraint("CK_Products_Specs", "ISJSON([Specs]) = 1");
 
                             t.HasCheckConstraint("CK_Products_Turnaround", "[TurnaroundMinutes] BETWEEN 0 AND 10080");

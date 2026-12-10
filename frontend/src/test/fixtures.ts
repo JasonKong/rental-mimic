@@ -175,6 +175,8 @@ export const miniExcavator: ProductResponse = {
   parentCategoryName: 'Earthmoving',
   specs: [{ name: 'Operating weight', value: '1.7 t' }],
   turnaroundMinutes: 90,
+  serviceIntervalDays: null,
+  serviceMinutes: 1440,
   isActive: true,
   version: 'AAAAAAAAC9E=',
   images: [],

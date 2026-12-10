@@ -130,6 +130,10 @@ public sealed class ProductTests(ApiFactory api) : ApiTest(api)
         { "no category", new { categoryId = 0 }, "categoryId" },
         { "negative turnaround", new { turnaroundMinutes = -1 }, "turnaroundMinutes" },
         { "turnaround over a week", new { turnaroundMinutes = 10_081 }, "turnaroundMinutes" },
+        { "service interval of zero", new { serviceIntervalDays = 0 }, "serviceIntervalDays" },
+        { "service interval over two years", new { serviceIntervalDays = 731 }, "serviceIntervalDays" },
+        { "service of no time", new { serviceMinutes = 0 }, "serviceMinutes" },
+        { "service over a week", new { serviceMinutes = 10_081 }, "serviceMinutes" },
         { "empty spec name", new { specs = new[] { new { name = "", value = "1" } } }, "specs[0].name" },
         { "empty spec value", new { specs = new[] { new { name = "Weight", value = " " } } }, "specs[0].value" },
         { "long spec name", new { specs = new[] { new { name = new string('s', 51), value = "1" } } }, "specs[0].name" },
@@ -275,6 +279,65 @@ public sealed class ProductTests(ApiFactory api) : ApiTest(api)
             () => Api.CreateProductAsync(c.Excavators, "EXC-17", "Mini excavator", turnaroundMinutes: minutes));
 
         Assert.Contains("CK_Products_Turnaround", error.InnerException?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_service_schedule_is_saved_read_and_cleared_and_a_new_product_has_none()
+    {
+        var (_, c) = await CatalogueAsync();
+        using var admin = await SignedInClientAsync(TestData.AdminEmail);
+        var created = await (await admin.SendJsonAsync(HttpMethod.Post, "/api/products", NewProduct(c.Excavators.Id)))
+            .ReadOkJsonAsync<ProductResponse>(HttpStatusCode.Created);
+        Assert.Equal((null, CatalogueRules.DefaultServiceMinutes), (created.ServiceIntervalDays, created.ServiceMinutes));
+
+        var withSchedule = await (await admin.SendJsonAsync(
+                HttpMethod.Put,
+                $"/api/products/{created.Id}",
+                new
+                {
+                    sku = "EXC-17", name = "Mini excavator", description = "", categoryId = c.Excavators.Id,
+                    specs = Array.Empty<ProductSpec>(), turnaroundMinutes = 60, isActive = true,
+                    serviceIntervalDays = 180, serviceMinutes = 240,
+                },
+                $"\"{created.Version}\""))
+            .ReadOkJsonAsync<ProductResponse>();
+        Assert.Equal((180, 240), (withSchedule.ServiceIntervalDays, withSchedule.ServiceMinutes));
+        var read = await (await admin.SendJsonAsync(HttpMethod.Get, $"/api/products/{created.Id}")).ReadOkJsonAsync<ProductResponse>();
+        Assert.Equal((180, 240), (read.ServiceIntervalDays, read.ServiceMinutes));
+
+        var cleared = await (await admin.SendJsonAsync(
+                HttpMethod.Put,
+                $"/api/products/{created.Id}",
+                new
+                {
+                    sku = "EXC-17", name = "Mini excavator", description = "", categoryId = c.Excavators.Id,
+                    specs = Array.Empty<ProductSpec>(), turnaroundMinutes = 60, isActive = true, serviceMinutes = 240,
+                },
+                $"\"{withSchedule.Version}\""))
+            .ReadOkJsonAsync<ProductResponse>();
+        Assert.Equal((null, 240), (cleared.ServiceIntervalDays, cleared.ServiceMinutes));
+    }
+
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(CatalogueRules.MaxServiceIntervalDays + 1, 60)]
+    [InlineData(30, 0)]
+    [InlineData(30, CatalogueRules.MaxServiceMinutes + 1)]
+    public async Task The_database_refuses_a_service_schedule_out_of_range(int days, int minutes)
+    {
+        var (_, c) = await CatalogueAsync();
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => Api.SaveAsync(new Product
+        {
+            CategoryId = c.Excavators.Id,
+            Sku = "EXC-17",
+            Name = "Mini excavator",
+            Slug = "mini-excavator",
+            ServiceIntervalDays = days,
+            ServiceMinutes = minutes,
+        }));
+
+        Assert.Contains("CK_Products_Service", error.InnerException?.Message, StringComparison.Ordinal);
     }
 
     internal sealed record Categories(Category Earthmoving, Category Excavators, Category Loaders, Category ScissorLifts);

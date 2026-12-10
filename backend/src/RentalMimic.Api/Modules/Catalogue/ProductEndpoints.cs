@@ -30,6 +30,8 @@ public sealed record ProductResponse(
     string ParentCategoryName,
     IReadOnlyList<ProductSpec> Specs,
     int TurnaroundMinutes,
+    int? ServiceIntervalDays,
+    int ServiceMinutes,
     bool IsActive,
     string Version,
     IReadOnlyList<ProductImageResponse> Images);
@@ -55,6 +57,12 @@ public interface IProductDetails
     IReadOnlyList<ProductSpec> Specs { get; }
 
     int TurnaroundMinutes { get; }
+
+    /// <summary>Days between services of a unit (M19); null for no schedule.</summary>
+    int? ServiceIntervalDays { get; }
+
+    /// <summary>How long a service usually takes (M19).</summary>
+    int ServiceMinutes { get; }
 }
 
 public sealed record CreateProductRequest(
@@ -64,7 +72,9 @@ public sealed record CreateProductRequest(
     int CategoryId,
     IReadOnlyList<ProductSpec> Specs,
     int TurnaroundMinutes,
-    string? Slug = null) : IProductDetails;
+    string? Slug = null,
+    int? ServiceIntervalDays = null,
+    int ServiceMinutes = CatalogueRules.DefaultServiceMinutes) : IProductDetails;
 
 public sealed record UpdateProductRequest(
     string Sku,
@@ -74,7 +84,9 @@ public sealed record UpdateProductRequest(
     IReadOnlyList<ProductSpec> Specs,
     int TurnaroundMinutes,
     bool IsActive,
-    string? Slug = null) : IProductDetails;
+    string? Slug = null,
+    int? ServiceIntervalDays = null,
+    int ServiceMinutes = CatalogueRules.DefaultServiceMinutes) : IProductDetails;
 
 internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetails>
 {
@@ -92,6 +104,11 @@ internal sealed class ProductDetailsValidator : AbstractValidator<IProductDetail
         RuleFor(p => p.CategoryId).GreaterThan(0).WithMessage(ProductEndpoints.ChooseSubcategory);
         RuleFor(p => p.TurnaroundMinutes).InclusiveBetween(0, CatalogueRules.MaxTurnaroundMinutes)
             .WithMessage("Use 0 to 10,080 minutes (one week).");
+        RuleFor(p => p.ServiceIntervalDays).InclusiveBetween(1, CatalogueRules.MaxServiceIntervalDays)
+            .When(p => p.ServiceIntervalDays is not null)
+            .WithMessage($"Use 1 to {CatalogueRules.MaxServiceIntervalDays} days, or leave it empty for no schedule.");
+        RuleFor(p => p.ServiceMinutes).InclusiveBetween(1, CatalogueRules.MaxServiceMinutes)
+            .WithMessage("Use 1 to 10,080 minutes (one week).");
         RuleFor(p => p.Specs).Must(specs => specs.Count <= MaxSpecs).WithMessage($"Use at most {MaxSpecs} specifications.");
         RuleForEach(p => p.Specs).ChildRules(spec =>
         {
@@ -357,6 +374,8 @@ public static class ProductEndpoints
         product.Category = category;
         product.Specs = [.. details.Specs.Select(s => new ProductSpec(s.Name.Trim(), s.Value.Trim()))];
         product.TurnaroundMinutes = details.TurnaroundMinutes;
+        product.ServiceIntervalDays = details.ServiceIntervalDays;
+        product.ServiceMinutes = details.ServiceMinutes;
     }
 
     private static Expression<Func<Product, ProductSummary>> ToSummary(AppDbContext db) =>
@@ -381,6 +400,8 @@ public static class ProductEndpoints
         p.Category.Parent.Name,
         p.Specs,
         p.TurnaroundMinutes,
+        p.ServiceIntervalDays,
+        p.ServiceMinutes,
         p.IsActive,
         ETags.ToVersion(p.RowVersion),
         p.Images.OrderBy(i => i.SortOrder).Select(ProductImageEndpoints.ToResponse).ToList());

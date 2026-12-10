@@ -4,6 +4,12 @@ import { requiredText } from '../../app/formRules';
 /** The longest turnaround the API accepts: one week, in minutes. */
 export const maxTurnaroundMinutes = 10_080;
 
+/** The longest service schedule the API accepts: two years, in days (M19). */
+export const maxServiceIntervalDays = 730;
+
+/** The longest a service may take: one week, in minutes (M19). */
+export const maxServiceMinutes = 10_080;
+
 /** The most specifications a product can have. */
 export const maxSpecs = 20;
 
@@ -26,6 +32,23 @@ export const productRules = {
       min: 0,
       max: maxTurnaroundMinutes,
       message: 'Use 0 to 10,080 minutes (one week).',
+    },
+  ],
+  serviceIntervalDays: [
+    {
+      type: 'integer',
+      min: 1,
+      max: maxServiceIntervalDays,
+      message: 'Use 1 to 730 days, or leave it empty for no schedule.',
+    },
+  ],
+  serviceMinutes: [
+    {
+      required: true,
+      type: 'integer',
+      min: 1,
+      max: maxServiceMinutes,
+      message: 'Use 1 to 10,080 minutes (one week).',
     },
   ],
   specName: requiredText('Enter a name.', 50),
