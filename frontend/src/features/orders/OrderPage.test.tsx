@@ -33,6 +33,7 @@ function serveOrder(order: OrderResponse = reservedOrder) {
     http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
       HttpResponse.json({ ...owingSettlement, balance: nzd('0.00') }),
     ),
+    http.get(`/api/orders/${reservedOrder.id}/repairs`, () => HttpResponse.json([])),
   );
   return current;
 }
@@ -290,6 +291,55 @@ describe('order page', () => {
     expect(units.getByText('Damaged')).toBeInTheDocument();
     expect(units.getByText('Cracked side mirror')).toBeInTheDocument();
     expect(units.getByText('Under repair')).toBeInTheDocument();
+  });
+
+  it("lists the repairs the check-in opened, each linking to the branch's repairs", async () => {
+    serveOrder(returnedOrder);
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/repairs`, () =>
+        HttpResponse.json([
+          {
+            id: 7,
+            assetId: 1,
+            assetTag: 'EXC-0001',
+            productId: 5,
+            productName: 'Mini excavator',
+            branchId: 10,
+            orderId: reservedOrder.id,
+            description: 'Cracked side mirror',
+            openedAt: '2027-03-04T15:45:00+13:00',
+            openedByName: 'Sam Staff',
+            status: 'Open',
+            outcome: null,
+            cost: null,
+            currency: 'NZD',
+            closedAt: null,
+            closedByName: null,
+            closingNote: null,
+            daysOpen: 0,
+            version: 'AAAAAAAAB9E=',
+          },
+        ]),
+      ),
+    );
+
+    renderApp(path);
+
+    const repairs = within(await screen.findByRole('region', { name: 'Repairs' }));
+    expect(repairs.getByText(/EXC-0001: Cracked side mirror/)).toBeInTheDocument();
+    expect(repairs.getByRole('link', { name: 'Under repair' })).toHaveAttribute(
+      'href',
+      '/branches/10?tab=repairs',
+    );
+  });
+
+  it('has no repairs section when the check-in opened none', async () => {
+    serveOrder(returnedOrder);
+
+    renderApp(path);
+
+    await screen.findByText('Actual pickup');
+    expect(screen.queryByRole('region', { name: 'Repairs' })).toBeNull();
   });
 
   it('shows the units still out and the parts of a line returned at different times', async () => {

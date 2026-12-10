@@ -1,4 +1,4 @@
-import { SwapOutlined } from '@ant-design/icons';
+import { SwapOutlined, ToolOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   App,
@@ -23,13 +23,15 @@ import {
 import type { AssetResponse, AssetStatusChangeResponse } from '../../api/model';
 import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { formatInstant } from '../../app/format';
-import { canManageBranch, isAdmin } from '../../app/permissions';
+import { canManageBranch, canWorkAt, isAdmin } from '../../app/permissions';
 import { useSession } from '../../app/session';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
 import { refreshAsset } from './assetCache';
 import { assetRules } from './assetRules';
 import { assetStatusLabels } from './assetStatus';
+import { AssetRepairs } from './AssetRepairs';
 import { AssetStatusTag } from './AssetStatusTag';
+import { SendForRepairModal } from './SendForRepairModal';
 import { StatusChangeModal } from './StatusChangeModal';
 
 /** One asset: its details, its status (changed by those who may) and the status history. */
@@ -46,6 +48,7 @@ function Asset({ id }: { id: number }) {
   const me = useSession();
   const asset = useGetAsset(id, { query: { meta: { handlesErrors: true } } });
   const [changing, setChanging] = useState(false);
+  const [sending, setSending] = useState(false);
 
   if (asset.isPending) {
     return <Skeleton active />;
@@ -57,6 +60,8 @@ function Asset({ id }: { id: number }) {
 
   const data = asset.data;
   const mayChangeStatus = canManageBranch(me, data) && data.status === 'InService';
+  const mayWork = canWorkAt(me, { id: data.branchId, regionId: data.regionId });
+  const maySendForRepair = mayWork && data.status === 'InService';
   return (
     <Flex vertical gap="middle">
       <Card>
@@ -66,11 +71,18 @@ function Asset({ id }: { id: number }) {
             <Typography.Title level={3}>{data.assetTag}</Typography.Title>
             <AssetStatusTag status={data.status} />
           </Flex>
-          {mayChangeStatus && (
-            <Button icon={<SwapOutlined />} onClick={() => setChanging(true)}>
-              Change status
-            </Button>
-          )}
+          <Flex gap="small">
+            {maySendForRepair && (
+              <Button icon={<ToolOutlined />} onClick={() => setSending(true)}>
+                Send for repair
+              </Button>
+            )}
+            {mayChangeStatus && (
+              <Button icon={<SwapOutlined />} onClick={() => setChanging(true)}>
+                Change status
+              </Button>
+            )}
+          </Flex>
         </Flex>
         <Typography.Paragraph type="secondary">
           <Link to={`/catalogue/products/${data.productId}`}>
@@ -90,10 +102,16 @@ function Asset({ id }: { id: number }) {
           />
         )}
       </Card>
+      {mayWork && (
+        <Card title="Repairs">
+          <AssetRepairs asset={data} />
+        </Card>
+      )}
       <Card title="Status history">
         <StatusHistory asset={data} />
       </Card>
       {changing && <StatusChangeModal asset={data} onClose={() => setChanging(false)} />}
+      {sending && <SendForRepairModal asset={data} onClose={() => setSending(false)} />}
     </Flex>
   );
 }

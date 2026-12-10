@@ -26,6 +26,7 @@ function serveOrder(order: OrderResponse = onRentOrder) {
       HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: true, sent: [] }),
     ),
     http.get(`/api/orders/${onRentOrder.id}/settlement`, () => HttpResponse.json(owingSettlement)),
+    http.get(`/api/orders/${onRentOrder.id}/repairs`, () => HttpResponse.json([])),
   );
   return current;
 }
