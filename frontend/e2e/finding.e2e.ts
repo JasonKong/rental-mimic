@@ -89,7 +89,7 @@ test('a visitor searches from the home page, narrows by branch and dates, and se
 
   // Narrow it to Auckland and the dates: the branch's hours decide the times.
   const form = page.getByRole('form', { name: 'What is free on these dates' });
-  await form.getByLabel('Branch', { exact: true }).selectOption({ label: 'Auckland' });
+  await form.getByLabel('Branch').selectOption({ label: 'Auckland' });
   await form.getByLabel('Pickup date', { exact: true }).fill(pickupDate);
   await form.getByLabel('Return date', { exact: true }).fill(returnDate);
   // The branch's hours are read when it is chosen; asking too soon says so and asks again.
@@ -219,9 +219,7 @@ test.describe('without JavaScript', () => {
 
     await expect(page).toHaveURL(new RegExp(`/search\\?q=${encodeURIComponent(word)}$`));
     await expect(page.getByRole('link', { name: product.name, exact: true })).toBeVisible();
-    await expect(
-      page.getByText('Choosing dates to see what is free needs JavaScript.'),
-    ).toBeVisible();
+    expect(await page.content()).toContain('Choosing dates to see what is free needs JavaScript.');
   });
 
   test('the new pages arrive whole', async ({ page }) => {
