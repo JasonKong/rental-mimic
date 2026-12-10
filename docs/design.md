@@ -1565,7 +1565,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 ## M19 Reminders and servicing
 
-**Goal**: look ahead from what the app already records. Today it reacts: a customer forgets a pickup, a return runs late and the branch finds out on the board, a machine is hired until it breaks. M19 adds two things that watch the calendar: reminder emails to customers about a pickup or a return, and a service schedule that tells a branch which units are due for servicing and lets it book the time. It uses the email outbox (M12), the background services (M3, M14), maintenance blocks (M3) and the order state machine (M5); the only new tables hold what was sent and what was serviced.
+**Goal**: look ahead from what the app already records. Today it reacts: a customer forgets a pickup, a return runs late and the branch finds out on the board, a machine is hired until it breaks. M19 adds two things that watch the calendar: reminder emails to customers about a pickup or a return, and a service schedule that tells a branch which units are due for servicing and lets it book the time. It uses the email outbox (M12), the background services (M3, M14), maintenance blocks (M3) and the order state machine (M5); the only new table holds what was sent; what was serviced is read from maintenance blocks.
 
 **1. Reminders.** A background service, `ReminderJob`, runs every 15 minutes on the app's clock and writes emails to the outbox in the same transaction as the record that says it did.
 
