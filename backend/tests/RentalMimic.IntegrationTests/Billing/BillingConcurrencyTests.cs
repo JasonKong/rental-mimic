@@ -21,8 +21,10 @@ public sealed class BillingConcurrencyTests(ApiFactory api) : BillingTestBase(ap
             PayAsync(staff, order.Id, order.Version, Money(621m, reference: "A")),
             PayAsync(staff, order.Id, order.Version, Money(621m, reference: "B")));
 
+        // The loser is refused either for its stale version (412) or, when the winner had already
+        // committed by the time it read the balance, for asking for more than is owed (400).
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.PreconditionFailed);
+        Assert.Single(responses, r => r.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.BadRequest);
         Assert.Equal(621m, Assert.Single(await BranchPaymentsAsync()).Amount);
     }
 
