@@ -59,7 +59,7 @@ public sealed record OrderSeed(
 /// have something to show on the day the seed runs: quotes (one about to expire), reserved orders
 /// due today and later, orders on rent (one overdue, with its unit due out again tomorrow, which
 /// the board shows as a conflict, and one with one of its two units back), a returned order with a damaged unit, closed orders (one
-/// returned late), each paid and invoiced (one overpaid, with the difference refunded), a damage
+/// returned late, and ten more, one in each of the ten weeks before), each paid and invoiced (one overpaid, with the difference refunded), a damage
 /// charge on the returned order, and cancelled ones.
 /// </summary>
 public static class OrderSeedData
@@ -79,5 +79,22 @@ public static class OrderSeedData
         new(SeedOrderStage.CancelledQuote, 9, 10),
         new(SeedOrderStage.Quote, 7, 10, Quantity: 2),
         new(SeedOrderStage.Quote, 5, 6, QuoteAgeDays: 12),
+        .. History(),
     ];
+
+    /// <summary>The weeks of closed, invoiced orders before the seed runs (M17), one a week.</summary>
+    public const int HistoryWeeks = 10;
+
+    /// <summary>
+    /// A closed, invoiced order in each of the ten weeks before the first of the others (M17), a
+    /// two-line one every third week, so a month of revenue has more than a couple of orders. Every
+    /// fourth is paid with a refund of the 20.00 overpaid.
+    /// </summary>
+    private static IEnumerable<OrderSeed> History() =>
+        Enumerable.Range(0, HistoryWeeks).Select(week => new OrderSeed(
+            SeedOrderStage.Closed,
+            -(21 + (7 * week)),
+            -(20 + (7 * week)),
+            Lines: week % 3 == 2 ? 2 : 1,
+            Money: week % 4 == 3 ? SeedMoney.PaidWithRefund : SeedMoney.Paid));
 }

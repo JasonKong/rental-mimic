@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
 # count, calendar and timeline for its largest product, the order list and its text search, the
-# asset search, an order and the branch board. It is meant for the database that
+# asset search, an order, the branch board and (M17) the three reports over a quarter. It is meant for the database that
 # `dotnet run -- seed-large` builds; the design's M6 section has the numbers and how to start the
 # API on that database.
 #
@@ -28,6 +28,7 @@ get() { curl --silent --fail --cookie "$jar" "$base$1"; }
 day() { TZ=Pacific/Auckland jq --null-input --raw-output "now + 86400 * $1 | localtime | strftime(\"%Y-%m-%d\")"; }
 
 today="$(day 0)"
+quarter="from=$(day -90)&to=$today"
 from="$(day 1)T08:00"
 to="$(day 3)T17:00"
 branch="$(get '/api/branches?pageSize=100' | jq '.items[] | select(.code == "AKL01") | .id')"
@@ -70,6 +71,12 @@ requests=(
   "Assets, search, nothing found|/api/assets?q=no-such-asset"
   "Order|/api/orders/$order"
   "Branch board, today|/api/branches/$branch/board?date=$today"
+  "Utilisation, branch, a quarter|/api/reports/utilisation?branchId=$branch&$quarter&pageSize=100"
+  "Utilisation, all branches, a quarter|/api/reports/utilisation?$quarter&pageSize=100"
+  "Revenue, branch, a quarter|/api/reports/revenue?branchId=$branch&$quarter"
+  "Revenue, all branches, a quarter|/api/reports/revenue?$quarter"
+  "Receivables, branch|/api/reports/receivables?branchId=$branch"
+  "Receivables, all branches|/api/reports/receivables"
 )
 
 echo "Branch $branch (AKL01), product $product, order $order, '$customer', $runs runs each after as many to warm up"
