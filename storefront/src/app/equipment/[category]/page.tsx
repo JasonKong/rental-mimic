@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs, type Crumb } from '@/components/Breadcrumbs';
 import { Pager } from '@/components/Pager';
+import { FromPricesProvider } from '@/components/catalogue/FromPrices';
 import { ProductCard } from '@/components/ProductCard';
 import { findCategory, firstOf, getProducts, pageFrom, type CategoryPlace } from '@/lib/catalogue';
 import { pageMetadata } from '@/lib/site';
@@ -120,13 +121,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             </p>
           )
         ) : (
-          <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {products.items.map((product) => (
-              <li key={product.slug}>
-                <ProductCard product={product} />
-              </li>
-            ))}
-          </ul>
+          <FromPricesProvider slugs={products.items.map((product) => product.slug)}>
+            <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {products.items.map((product) => (
+                <li key={product.slug}>
+                  <ProductCard product={product} />
+                </li>
+              ))}
+            </ul>
+          </FromPricesProvider>
         )}
         <Pager path={path} page={page} pages={pages} search={search} />
       </section>

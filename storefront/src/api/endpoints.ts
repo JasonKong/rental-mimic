@@ -13,6 +13,7 @@ import type {
   DepositResponse,
   FakeCheckoutResponse,
   GetPublicAvailabilityParams,
+  GetPublicRatesParams,
   HttpValidationProblemDetails,
   InvoiceResponse,
   ListPublicProductsParams,
@@ -24,6 +25,7 @@ import type {
   PublicBranchSummary,
   PublicCategory,
   PublicProduct,
+  PublicProductRates,
   SetCartRequest,
   ShopConfirmRequest,
   ShopForgotRequest,
@@ -356,6 +358,63 @@ export const getPublicAvailability = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getPublicAvailabilityResponse> => {
   return apiFetch<getPublicAvailabilityResponse>(getGetPublicAvailabilityUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type getPublicRatesResponse200 = {
+  data: PublicProductRates[];
+  status: 200;
+};
+
+export type getPublicRatesResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type getPublicRatesResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type getPublicRatesResponseSuccess = getPublicRatesResponse200 & {
+  headers: Headers;
+};
+export type getPublicRatesResponseError = (
+  getPublicRatesResponse400 | getPublicRatesResponse429
+) & {
+  headers: Headers;
+};
+
+export type getPublicRatesResponse = getPublicRatesResponseSuccess | getPublicRatesResponseError;
+
+export const getGetPublicRatesUrl = (params?: GetPublicRatesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['product'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/public/rates?${stringifiedParams}`
+    : `/api/public/rates`;
+};
+
+export const getPublicRates = async (
+  params?: GetPublicRatesParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getPublicRatesResponse> => {
+  return apiFetch<getPublicRatesResponse>(getGetPublicRatesUrl(params), {
     ...options,
     method: 'GET',
   });

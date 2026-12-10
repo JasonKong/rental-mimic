@@ -69,7 +69,18 @@ public interface IPricingService
     /// with <see cref="PriceCalculator"/>. Expects a request that has passed its validator.
     /// </summary>
     Task<QuoteResult> QuoteAsync(QuoteQuery query, CancellationToken ct);
+
+    /// <summary>
+    /// For each product that has one, the lowest day rate of the list prices that apply on
+    /// <paramref name="today"/> at the active branches, for each currency: the list a quote would
+    /// use (the region's latest version, else the default list), never a customer's own. Rates
+    /// exclude tax. Currencies are never compared with each other.
+    /// </summary>
+    Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct);
 }
+
+/// <summary>The lowest day rate for a product in one currency, and the first active branch (by name) that has it.</summary>
+public sealed record ProductDayRate(int ProductId, Currency Currency, decimal DayRate, int BranchId);
 
 internal sealed class PricingService(AppDbContext db) : IPricingService
 {
@@ -236,6 +247,76 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
         }
 
         return found.ToDictionary(p => p.Id, p => (p.Id, p.Sku, p.Name));
+    }
+
+    public async Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(
+        IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct)
+    {
+        if (productIds.Count == 0)
+        {
+            return [];
+        }
+
+        var branches = await db.Set<Branch>().AsNoTracking()
+            .Where(b => b.IsActive)
+            .OrderBy(b => b.Name).ThenBy(b => b.Id)
+            .Select(b => new { b.Id, b.RegionId, b.Region.Currency })
+            .ToListAsync(ct);
+        var regionIds = branches.Select(b => b.RegionId).Distinct().ToList();
+        var regional = await db.PriceLists().AsNoTracking()
+            .Where(l => l.RegionId != null && regionIds.Contains(l.RegionId.Value) && l.ValidFrom <= today)
+            .Select(l => new { l.Id, RegionId = l.RegionId!.Value, l.Currency, l.ValidFrom })
+            .ToListAsync(ct);
+        var fallback = await db.PriceLists().AsNoTracking()
+            .Where(l => l.RegionId == null && l.CustomerId == null && l.ValidFrom <= today)
+            .OrderByDescending(l => l.ValidFrom)
+            .Select(l => new { l.Id, l.Currency })
+            .FirstOrDefaultAsync(ct);
+
+        // Each branch's list, as a quote picks it: the region's latest version in the region's currency, else the default.
+        var listOf = new Dictionary<int, (int ListId, Currency Currency)>();
+        foreach (var branch in branches)
+        {
+            var own = regional
+                .Where(l => l.RegionId == branch.RegionId && l.Currency == branch.Currency)
+                .OrderByDescending(l => l.ValidFrom)
+                .FirstOrDefault();
+            if (own is not null)
+            {
+                listOf[branch.Id] = (own.Id, branch.Currency);
+            }
+            else if (fallback is not null)
+            {
+                listOf[branch.Id] = (fallback.Id, branch.Currency);
+            }
+        }
+
+        var ids = productIds.ToList();
+        var listIds = listOf.Values.Select(v => v.ListId).Distinct().ToList();
+        var rates = await db.PriceRates().AsNoTracking()
+            .Where(r => listIds.Contains(r.PriceListId) && ids.Contains(r.ProductId))
+            .Select(r => new { r.PriceListId, r.ProductId, r.DayRate })
+            .ToListAsync(ct);
+
+        var best = new Dictionary<(int ProductId, Currency Currency), ProductDayRate>();
+        foreach (var branch in branches)
+        {
+            if (!listOf.TryGetValue(branch.Id, out var list))
+            {
+                continue;
+            }
+
+            foreach (var rate in rates.Where(r => r.PriceListId == list.ListId))
+            {
+                var key = (rate.ProductId, list.Currency);
+                if (!best.TryGetValue(key, out var current) || rate.DayRate < current.DayRate)
+                {
+                    best[key] = new ProductDayRate(rate.ProductId, list.Currency, rate.DayRate, branch.Id);
+                }
+            }
+        }
+
+        return best.Values.OrderBy(r => r.ProductId).ThenBy(r => r.Currency).ToList();
     }
 
     private Task<Dictionary<int, PriceRate>> RatesAsync(int listId, List<int> productIds, CancellationToken ct) =>
