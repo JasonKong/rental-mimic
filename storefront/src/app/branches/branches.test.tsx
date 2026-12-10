@@ -6,6 +6,11 @@ import BranchPage, { generateMetadata } from './[branch]/page';
 import BranchesPage from './page';
 
 vi.mock('@/lib/branches', () => ({ getBranches: vi.fn(), getBranch: vi.fn() }));
+vi.mock('@/lib/catalogue', () => ({
+  getCategories: vi.fn(async () => [
+    { slug: 'earthmoving', name: 'Earthmoving', productCount: 3, children: [] },
+  ]),
+}));
 
 const auckland: PublicBranch = {
   slug: 'auckland-central',
@@ -97,6 +102,22 @@ describe('branch page', () => {
     expect(within(closures).getByText('Friday, 2 April 2027')).toHaveAttribute(
       'datetime',
       '2027-04-02',
+    );
+  });
+
+  it('links the categories and how hiring works', async () => {
+    vi.mocked(getBranch).mockResolvedValue(auckland);
+
+    render(await BranchPage({ params: Promise.resolve({ branch: 'auckland-central' }) }));
+
+    expect(screen.getByRole('heading', { name: 'Hire from Auckland Central' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Earthmoving' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving',
+    );
+    expect(screen.getByRole('link', { name: 'Read how hiring works' })).toHaveAttribute(
+      'href',
+      '/how-hiring-works',
     );
   });
 

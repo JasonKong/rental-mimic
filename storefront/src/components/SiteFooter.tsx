@@ -7,7 +7,17 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-brand-900 sm:flex-row sm:items-center sm:justify-between">
         <p>Mimic Hire is a made-up company in a practice project. Nothing here can be hired.</p>
         <nav aria-label="Footer">
-          <ul className="flex gap-4">
+          <ul className="flex flex-wrap gap-4">
+            <li>
+              <Link href="/how-hiring-works" className="underline hover:text-brand-600">
+                How hiring works
+              </Link>
+            </li>
+            <li>
+              <Link href="/deposits" className="underline hover:text-brand-600">
+                Deposits and cancelling
+              </Link>
+            </li>
             <li>
               <Link href="/privacy" className="underline hover:text-brand-600">
                 Privacy

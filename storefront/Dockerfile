@@ -19,7 +19,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # The server keeps its cached API reads under .next/cache, so its user owns the app's files.
 COPY --from=build --chown=node:node /src/.next/standalone ./
 COPY --from=build --chown=node:node /src/.next/static ./.next/static
-# public/ holds nothing yet; copy it here too (the standalone server leaves it out) once it does.
+# public/ holds the card pages are shared with; the standalone server leaves it out, so copy it.
+COPY --from=build --chown=node:node /src/public ./public
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

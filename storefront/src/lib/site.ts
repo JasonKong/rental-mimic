@@ -52,6 +52,14 @@ export interface PageImage {
   altText: string;
 }
 
+/** The picture a page without one of its own is shared with (M18): a made-up card in `public/`. */
+export const defaultImage: PageImage = {
+  url: '/og-default.png',
+  width: 1200,
+  height: 630,
+  altText: 'Mimic Hire, equipment hire, a made-up company',
+};
+
 export interface PageInfo {
   /** The page's own title; the layout adds the site's name. Leave it out for the home page. */
   title?: string;
@@ -69,6 +77,8 @@ export interface PageInfo {
  * so each one carries the site's name and locale again.
  */
 export function pageMetadata({ title, description, path, image, noIndex }: PageInfo): Metadata {
+  const picture = image ?? defaultImage;
+  const shownTitle = title === undefined ? defaultTitle : `${title} · ${siteName}`;
   return {
     ...(title === undefined ? {} : { title }),
     description,
@@ -78,15 +88,17 @@ export function pageMetadata({ title, description, path, image, noIndex }: PageI
       siteName,
       locale: 'en_NZ',
       url: path,
-      title: title === undefined ? defaultTitle : `${title} · ${siteName}`,
+      title: shownTitle,
       description,
-      ...(image
-        ? {
-            images: [
-              { url: image.url, width: image.width, height: image.height, alt: image.altText },
-            ],
-          }
-        : {}),
+      images: [
+        { url: picture.url, width: picture.width, height: picture.height, alt: picture.altText },
+      ],
+    },
+    twitter: {
+      card: image ? 'summary' : 'summary_large_image',
+      title: shownTitle,
+      description,
+      images: [{ url: picture.url, alt: picture.altText }],
     },
     ...(noIndex ? { robots: { index: false, follow: true } } : {}),
   };
