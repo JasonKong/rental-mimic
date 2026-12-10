@@ -12,7 +12,7 @@ test('a region manager reads the three reports and downloads a CSV that matches 
 }) => {
   await signIn('north.manager@example.test');
   await page.getByRole('menuitem', { name: /Reports/ }).click();
-  await expect(page).toHaveURL(/\/reports\/utilisation\?/);
+  await expect(page).toHaveURL(/\/reports\/utilisation$/);
   await expect(page.getByRole('row', { name: /EXC-/ }).first()).toBeVisible();
 
   // Revenue over the ten weeks the seed holds, from the address.
@@ -20,7 +20,7 @@ test('a region manager reads the three reports and downloads a CSV that matches 
     .getByRole('navigation', { name: 'Reports' })
     .getByRole('link', { name: 'Revenue' })
     .click();
-  await expect(page).toHaveURL(/\/reports\/revenue\?/);
+  await expect(page).toHaveURL(/\/reports\/revenue$/);
   await page.goto('/reports/revenue?from=2026-12-01&to=2027-03-02');
   const nzd = page.getByRole('region', { name: 'NZD revenue' });
   await expect(nzd).toBeVisible();
@@ -44,7 +44,7 @@ test('a region manager reads the three reports and downloads a CSV that matches 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download CSV/ }).click();
   const file = await (await download).path();
-  const text = (await readFile(file, 'utf8')).replace(/^﻿/, '');
+  const text = (await readFile(file, 'utf8')).replace(/^\u{FEFF}/u, '');
   const lines = text.split('\r\n');
   expect(lines[0]).toBe(
     'Currency,Section,Name,Invoices,Hire,Charges,Revenue,Tax,Written off,Taken,Given back',
