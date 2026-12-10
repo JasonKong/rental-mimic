@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
 # count, calendar and timeline for its largest product, the order list and its text search, the
-# asset search, an order, the branch board and (M17) the three reports over a quarter. It is meant for the database that
+# asset search, an order, the branch board, (M17) the three reports over a quarter and (M18) the public
+# reads of the catalogue: rates, product bands and alternatives for a page of 24 products, and a search. It is meant for the database that
 # `dotnet run -- seed-large` builds; the design's M6 section has the numbers and how to start the
 # API on that database.
 #
@@ -38,6 +39,17 @@ order="$(get "/api/orders?branchId=$branch&status=OnRent&pageSize=1" | jq '.item
 customer="$(get "/api/orders/$order" | jq --raw-output '.customer.name' | cut -d' ' -f1)"
 number="$(get "/api/orders/$order" | jq --raw-output '.number')"
 serial="$(get "/api/assets?branchId=$branch&pageSize=1" | jq --raw-output '.items[0].serialNumber')"
+
+# M18: the public reads for a page of 24 products at Auckland, for a Wednesday to a Friday that is open.
+wednesday=2
+while [ "$(TZ=Pacific/Auckland jq --null-input --raw-output "now + 86400 * $wednesday | localtime | strftime(\"%u\")")" != 3 ]; do
+  wednesday=$((wednesday + 1))
+done
+public_from="$(day "$wednesday")T08:00"
+public_to="$(day $((wednesday + 2)))T17:00"
+branch_slug="$(get '/api/public/branches' | jq --raw-output '.[] | select(.name == "Auckland") | .slug')"
+page_products="$(get '/api/public/products?pageSize=24' | jq --raw-output '[.items[].slug | "product=" + .] | join("&")')"
+product_slug="$(get "/api/products/$product" | jq --raw-output '.slug')"
 
 time_it() {
   curl --silent --fail --cookie "$jar" --output /dev/null --write-out '%{time_total}' "$base$1"
@@ -77,6 +89,11 @@ requests=(
   "Revenue, all branches, a quarter|/api/reports/revenue?$quarter"
   "Receivables, branch|/api/reports/receivables?branchId=$branch"
   "Receivables, all branches|/api/reports/receivables"
+  "Public rates, 24 products|/api/public/rates?$page_products"
+  "Public bands, 24 products|/api/public/availability/products?branch=$branch_slug&from=$public_from&to=$public_to&$page_products"
+  "Public alternatives|/api/public/availability/alternatives?branch=$branch_slug&product=$product_slug&quantity=1&from=$public_from&to=$public_to"
+  "Public search, 'excavator'|/api/public/products?q=excavator&pageSize=24"
+  "Public search, nothing found|/api/public/products?q=no-such-product&pageSize=24"
 )
 
 echo "Branch $branch (AKL01), product $product, order $order, '$customer', $runs runs each after as many to warm up"
