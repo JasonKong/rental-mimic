@@ -51,7 +51,10 @@ export function StatusChangeModal({
     },
   });
 
-  const choices = Object.values(AssetStatus).filter((status) => status !== asset.status);
+  // A unit goes under repair and comes back through its repair (M20), so only Retired is chosen here.
+  const choices = Object.values(AssetStatus).filter(
+    (status) => status !== asset.status && status !== 'UnderRepair',
+  );
 
   return (
     <Modal

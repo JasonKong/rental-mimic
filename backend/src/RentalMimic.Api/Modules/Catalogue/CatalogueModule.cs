@@ -6,5 +6,5 @@ public static class CatalogueModule
         services.AddScoped<IAssetRepairs, AssetRepairService>().AddScoped<IAssetMoves, AssetMoveService>();
 
     public static RouteGroupBuilder MapCatalogueModule(this RouteGroupBuilder api) =>
-        api.MapCategories().MapProducts().MapProductImages().MapAssets();
+        api.MapCategories().MapProducts().MapProductImages().MapAssets().MapRepairs();
 }

@@ -170,25 +170,33 @@ public sealed class AssetTests(ApiFactory api) : ApiTest(api)
         var s = await StockAsync();
         using var client = await SignedInClientAsync(TestData.NorthManagerEmail);
         var url = $"/api/assets/{s.Auckland1.Id}";
-
-        var toRepair = await (await client.SendJsonAsync(
-            HttpMethod.Post, url + "/status", new { status = "UnderRepair", reason = " Hydraulic leak " }, HttpTestExtensions.ETagOf(s.Auckland1.RowVersion)))
-            .ReadOkJsonAsync<AssetResponse>();
         Api.Time.Advance(TimeSpan.FromHours(2));
-        var back = await client.SendJsonAsync(
-            HttpMethod.Post, url + "/status", new { status = "InService", reason = "Seal replaced" }, $"\"{toRepair.Version}\"");
 
-        Assert.Equal(AssetStatus.UnderRepair, toRepair.Status);
-        var inService = await back.ReadOkJsonAsync<AssetResponse>();
-        Assert.Equal(AssetStatus.InService, inService.Status);
-        Assert.Equal($"\"{inService.Version}\"", back.Headers.ETag?.ToString());
+        var retired = await (await client.SendJsonAsync(
+            HttpMethod.Post, url + "/status", new { status = "Retired", reason = " Written off " }, HttpTestExtensions.ETagOf(s.Auckland1.RowVersion)))
+            .ReadOkJsonAsync<AssetResponse>();
+
+        Assert.Equal(AssetStatus.Retired, retired.Status);
         var history = await (await client.SendJsonAsync(HttpMethod.Get, url + "/status-changes")).ReadOkJsonAsync<List<AssetStatusChangeResponse>>();
         Assert.Equal(
-            [
-                (AssetStatus.UnderRepair, AssetStatus.InService, "Seal replaced", ApiFactory.StartTime.AddHours(2), s.World.NorthManager.Id, "north.manager"),
-                (AssetStatus.InService, AssetStatus.UnderRepair, "Hydraulic leak", ApiFactory.StartTime, s.World.NorthManager.Id, "north.manager"),
-            ],
+            [(AssetStatus.InService, AssetStatus.Retired, "Written off", ApiFactory.StartTime.AddHours(2), s.World.NorthManager.Id, "north.manager")],
             history.Select(h => (h.FromStatus, h.ToStatus, h.Reason, h.At, h.By, h.ByName)));
+    }
+
+    [Fact]
+    public async Task A_unit_goes_under_repair_and_comes_back_through_its_repair_not_a_status_change()
+    {
+        var s = await StockAsync();
+        using var client = await SignedInClientAsync(TestData.AdminEmail);
+        var url = $"/api/assets/{s.Auckland1.Id}/status";
+
+        var toRepair = await client.SendJsonAsync(HttpMethod.Post, url, new { status = "UnderRepair", reason = "Leak" }, HttpTestExtensions.ETagOf(s.Auckland1.RowVersion));
+        var underRepair = await Api.QueryAsync(db => db.Set<Asset>().SingleAsync(a => a.AssetTag == "EXC-0002", Ct));
+        var fromRepair = await client.SendJsonAsync(HttpMethod.Post, $"/api/assets/{underRepair.Id}/status", new { status = "InService", reason = "Fixed" }, HttpTestExtensions.ETagOf(underRepair.RowVersion));
+
+        await AssertProblem(toRepair, HttpStatusCode.Conflict, "INVALID_TRANSITION");
+        await AssertProblem(fromRepair, HttpStatusCode.Conflict, "INVALID_TRANSITION");
+        Assert.Equal(0, await Api.QueryAsync(db => db.Set<AssetStatusChange>().CountAsync(Ct)));
     }
 
     [Fact]
@@ -219,12 +227,12 @@ public sealed class AssetTests(ApiFactory api) : ApiTest(api)
         await Api.QueryAsync(db => db.Set<Asset>().Where(a => a.Id == s.Auckland1.Id)
             .ExecuteUpdateAsync(a => a.SetProperty(x => x.SerialNumber, "Changed elsewhere"), Ct));
 
-        await AssertFieldError(await client.SendJsonAsync(HttpMethod.Post, url, new { status = "UnderRepair", reason = "" }, current), "reason");
+        await AssertFieldError(await client.SendJsonAsync(HttpMethod.Post, url, new { status = "Retired", reason = "" }, current), "reason");
         await AssertFieldError(
-            await client.SendJsonAsync(HttpMethod.Post, url, new { status = "UnderRepair", reason = new string('r', 201) }, current), "reason");
-        await AssertProblem(await client.SendJsonAsync(HttpMethod.Post, url, new { status = "UnderRepair", reason = "Leak" }), (HttpStatusCode)428, "VERSION_REQUIRED");
+            await client.SendJsonAsync(HttpMethod.Post, url, new { status = "Retired", reason = new string('r', 201) }, current), "reason");
+        await AssertProblem(await client.SendJsonAsync(HttpMethod.Post, url, new { status = "Retired", reason = "Leak" }), (HttpStatusCode)428, "VERSION_REQUIRED");
         await AssertProblem(
-            await client.SendJsonAsync(HttpMethod.Post, url, new { status = "UnderRepair", reason = "Leak" }, current),
+            await client.SendJsonAsync(HttpMethod.Post, url, new { status = "Retired", reason = "Leak" }, current),
             HttpStatusCode.PreconditionFailed,
             "STALE_VERSION");
         Assert.Equal(0, await Api.QueryAsync(db => db.Set<AssetStatusChange>().CountAsync(Ct)));

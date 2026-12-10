@@ -95,8 +95,8 @@ describe('asset page', () => {
       http.post(`/api/assets/${aucklandExcavator.id}/status`, async ({ request }) => {
         ifMatch = request.headers.get('If-Match');
         sent = await request.json();
-        current.asset = { ...aucklandExcavator, status: 'UnderRepair', version: 'AAAAAAAAD9I=' };
-        current.history = [{ ...repaired[1]!, at: '2027-03-01T09:00:00Z' }];
+        current.asset = { ...aucklandExcavator, status: 'Retired', version: 'AAAAAAAAD9I=' };
+        current.history = [{ ...repaired[1]!, toStatus: 'Retired', at: '2027-03-01T09:00:00Z' }];
         return HttpResponse.json(current.asset);
       }),
     );
@@ -105,15 +105,15 @@ describe('asset page', () => {
     await user.click(await screen.findByRole('button', { name: /Change status/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Change the status of EXC-0001' });
     expect(within(dialog).queryByRole('radio', { name: 'In service' })).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('radio', { name: 'Under repair' }));
-    await user.type(within(dialog).getByLabelText('Reason'), 'Hydraulic leak');
+    await user.click(within(dialog).getByRole('radio', { name: 'Retired' }));
+    await user.type(within(dialog).getByLabelText('Reason'), 'Written off');
     await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
 
-    expect(await screen.findByText('EXC-0001 is now under repair.')).toBeInTheDocument();
+    expect(await screen.findByText('EXC-0001 is now retired.')).toBeInTheDocument();
     expect(ifMatch).toBe(`"${aucklandExcavator.version}"`);
-    expect(sent).toEqual({ status: 'UnderRepair', reason: 'Hydraulic leak' });
-    expect(await screen.findByText('In service → Under repair')).toBeInTheDocument();
-    expect(screen.getByText('Under repair', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(sent).toEqual({ status: 'Retired', reason: 'Written off' });
+    expect(await screen.findByText('In service → Retired')).toBeInTheDocument();
+    expect(screen.getByText('Retired', { selector: '.ant-tag' })).toBeInTheDocument();
   });
 
   it('warns that retired is final and asks for a reason', async () => {
@@ -143,7 +143,7 @@ describe('asset page', () => {
 
     await user.click(await screen.findByRole('button', { name: /Change status/ }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: 'Under repair' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Retired' }));
     await user.type(within(dialog).getByLabelText('Reason'), 'Leak');
     await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
 
@@ -166,7 +166,7 @@ describe('asset page', () => {
 
     await user.click(await screen.findByRole('button', { name: /Change status/ }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: 'Under repair' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Retired' }));
     await user.type(within(dialog).getByLabelText('Reason'), 'Leak');
     await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
 

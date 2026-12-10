@@ -557,6 +557,15 @@ internal sealed class OrderSeeder(
                 By = by,
             });
             asset.Status = AssetStatus.UnderRepair;
+            db.Repairs().Add(new Repair
+            {
+                AssetId = asset.Id,
+                OrderId = order.Id,
+                Description = $"Returned damaged on {order.Number}: {damageNote}",
+                OpenedAt = at,
+                OpenedBy = by,
+                Status = RepairStatus.Open,
+            });
             damagedTags = [asset.AssetTag];
         }
 

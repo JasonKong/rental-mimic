@@ -12,6 +12,9 @@ public enum StatusChangeCheck
 
     /// <summary>The asset is retired, and <c>Retired</c> is final.</summary>
     Final,
+
+    /// <summary>A unit goes under repair, and comes back, through repairs (M20), not by a status change.</summary>
+    UseRepairs,
 }
 
 /// <summary>The catalogue rules that need no database.</summary>
@@ -48,9 +51,13 @@ public static partial class CatalogueRules
     /// <summary>Like <c>EXC-0042</c>: three capital letters, a hyphen and four digits.</summary>
     public static bool IsAssetTag(string? tag) => tag is not null && AssetTagPattern().IsMatch(tag);
 
-    /// <summary><c>Retired</c> is final; any other change to a different status is allowed.</summary>
+    /// <summary>
+    /// <c>Retired</c> is final; a move to or from <c>UnderRepair</c> is made by a repair; any other
+    /// change to a different status is allowed.
+    /// </summary>
     public static StatusChangeCheck CheckStatusChange(AssetStatus from, AssetStatus to) =>
         from == AssetStatus.Retired ? StatusChangeCheck.Final
+        : from == AssetStatus.UnderRepair || to == AssetStatus.UnderRepair ? StatusChangeCheck.UseRepairs
         : from == to ? StatusChangeCheck.Unchanged
         : StatusChangeCheck.Allowed;
 

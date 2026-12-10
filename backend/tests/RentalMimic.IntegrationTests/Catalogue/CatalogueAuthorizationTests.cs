@@ -80,7 +80,7 @@ public sealed class CatalogueAuthorizationTests(ApiFactory api) : ApiTest(api)
             "POST /assets/auckland/status" => await client.SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/assets/{stock.AucklandAsset.Id}/status",
-                new { status = "UnderRepair", reason = "Leak" },
+                new { status = "Retired", reason = "Written off" },
                 HttpTestExtensions.ETagOf(stock.AucklandAsset.RowVersion)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),
         };

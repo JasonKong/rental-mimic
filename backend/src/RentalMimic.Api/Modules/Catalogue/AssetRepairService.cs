@@ -4,16 +4,17 @@ using RentalMimic.Api.Infrastructure.Security;
 
 namespace RentalMimic.Api.Modules.Catalogue;
 
-/// <summary>An asset to send for repair, and why.</summary>
-public sealed record AssetRepair(int AssetId, string Reason);
+/// <summary>An asset to send for repair, and why; <c>OrderId</c> is the order whose check-in found the damage.</summary>
+public sealed record AssetRepair(int AssetId, string Reason, int? OrderId = null);
 
 /// <summary>The catalogue's interface for other modules that find an asset damaged, as check-in does (M5).</summary>
 public interface IAssetRepairs
 {
     /// <summary>
-    /// Moves each asset that is in service to <see cref="AssetStatus.UnderRepair"/> and records the
-    /// change with its reason, inside the caller's transaction. An asset already under repair or
-    /// retired stays as it is. A reason longer than the catalogue keeps is shortened.
+    /// Moves each asset that is in service to <see cref="AssetStatus.UnderRepair"/>, opens its
+    /// repair (M20) and records the change with its reason, inside the caller's transaction. An
+    /// asset already under repair or retired stays as it is. A reason longer than the catalogue
+    /// keeps is shortened.
     /// </summary>
     Task SendForRepairAsync(IReadOnlyCollection<AssetRepair> repairs, CancellationToken ct);
 }
@@ -45,9 +46,18 @@ internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICu
                 AssetId = asset.Id,
                 FromStatus = asset.Status,
                 ToStatus = AssetStatus.UnderRepair,
-                Reason = Shorten(repair.Reason.Trim()),
+                Reason = Shorten(repair.Reason.Trim(), AssetStatusChangeConfiguration.MaxReasonLength),
                 At = now,
                 By = userId,
+            });
+            db.Repairs().Add(new Repair
+            {
+                AssetId = asset.Id,
+                OrderId = repair.OrderId,
+                Description = Shorten(repair.Reason.Trim(), RepairConfiguration.MaxTextLength),
+                OpenedAt = now,
+                OpenedBy = userId,
+                Status = RepairStatus.Open,
             });
             asset.Status = AssetStatus.UnderRepair;
         }
@@ -55,8 +65,6 @@ internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICu
         await db.SaveChangesAsync(ct);
     }
 
-    private static string Shorten(string reason) =>
-        reason.Length <= AssetStatusChangeConfiguration.MaxReasonLength
-            ? reason
-            : string.Concat(reason.AsSpan(0, AssetStatusChangeConfiguration.MaxReasonLength - 1), "…");
+    internal static string Shorten(string text, int max) =>
+        text.Length <= max ? text : string.Concat(text.AsSpan(0, max - 1), "…");
 }

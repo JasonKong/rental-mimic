@@ -56,7 +56,7 @@ function Asset({ id }: { id: number }) {
   }
 
   const data = asset.data;
-  const mayChangeStatus = canManageBranch(me, data) && data.status !== 'Retired';
+  const mayChangeStatus = canManageBranch(me, data) && data.status === 'InService';
   return (
     <Flex vertical gap="middle">
       <Card>
