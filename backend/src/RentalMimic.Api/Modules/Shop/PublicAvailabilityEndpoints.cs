@@ -48,6 +48,9 @@ public sealed record PublicPrice(Currency Currency, bool IsHalfDay, int Chargeab
 public sealed record PublicAvailability(
     string Branch, string Product, int Quantity, DateTimeOffset From, DateTimeOffset To, PublicAvailabilityBand Band, PublicPrice? Price);
 
+/// <summary>One product's band for one unit at a branch over a period, and its list price.</summary>
+public sealed record PublicProductAvailability(string Product, PublicAvailabilityBand Band, PublicPrice? Price);
+
 /// <summary>Availability and list prices for anyone (M13), by the branch's and the product's slugs.</summary>
 public static class PublicAvailabilityEndpoints
 {
@@ -59,6 +62,7 @@ public static class PublicAvailabilityEndpoints
     public static RouteGroupBuilder MapPublicAvailability(this RouteGroupBuilder publicApi)
     {
         publicApi.MapGet("/availability", GetAsync).WithName("GetPublicAvailability");
+        publicApi.MapGet("/availability/products", ListAsync).WithName("ListPublicProductAvailability");
         return publicApi;
     }
 
@@ -144,6 +148,88 @@ public static class PublicAvailabilityEndpoints
             counts.To,
             AvailabilityBand.Of(counts.Free, quantity),
             price));
+    }
+
+    /// <summary>
+    /// The list form of <see cref="GetAsync"/> (M18) for a page of products: for each product asked
+    /// for (up to 50 slugs; unknown or inactive ones are left out), the band for one unit and the
+    /// list price of one unit for the period, in the order asked. The period follows the same
+    /// rules, with the same field errors. Never cached.
+    /// </summary>
+    private static async Task<Results<Ok<List<PublicProductAvailability>>, ValidationProblem>> ListAsync(
+        [Description("The branch's slug.")] string branch,
+        [Description("Product slugs, repeated: up to 50.")] string[]? product,
+        [Description("The pickup, in the branch's local time without an offset, such as 2027-03-01T08:00.")] DateTime from,
+        [Description("The return, in the branch's local time without an offset.")] DateTime to,
+        HttpResponse response,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IPricingService pricing,
+        IBranchCalendar calendar,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        response.Headers.CacheControl = "no-store";
+        var errors = new Dictionary<string, string[]>();
+        var slugs = (product ?? []).Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (slugs.Count > PublicRateEndpoints.MaxProducts)
+        {
+            errors["product"] = [$"Ask for at most {PublicRateEndpoints.MaxProducts} products."];
+        }
+
+        var branchRow = await db.Branches().AsNoTracking()
+            .Where(b => b.Slug == branch && b.IsActive)
+            .Select(b => new { b.Id, b.TimeZoneId })
+            .SingleOrDefaultAsync(ct);
+        if (branchRow is null)
+        {
+            errors["branch"] = ["Choose a branch."];
+        }
+
+        if (errors.Count > 0 || branchRow is null)
+        {
+            return ApiProblem.Validation(errors);
+        }
+
+        var products = await db.Products().AsNoTracking()
+            .Where(p => p.IsActive && slugs.Contains(p.Slug))
+            .Select(p => new { p.Id, p.Slug })
+            .ToListAsync(ct);
+        var ids = products.Select(p => p.Id).ToList();
+        var free = await availability.FreeCountsAsync(branchRow.Id, ids, from, to, errors, ct);
+        if (free is null)
+        {
+            return ApiProblem.Validation(errors);
+        }
+
+        var (period, periodErrors) = await BookingPeriod.CheckAsync(branchRow.Id, branchRow.TimeZoneId, from, to, Fields, time.GetUtcNow(), calendar, ct);
+        if (period is null)
+        {
+            return ApiProblem.Validation(periodErrors);
+        }
+
+        var priced = await pricing.ListPricesAsync(new ListPriceQuery(branchRow.Id, from, to, ids), ct);
+        if (priced.Errors is not null)
+        {
+            return ApiProblem.Validation(priced.Errors);
+        }
+
+        var answer = new List<PublicProductAvailability>();
+        foreach (var slug in slugs)
+        {
+            var row = products.SingleOrDefault(p => p.Slug == slug);
+            if (row is null)
+            {
+                continue;
+            }
+
+            answer.Add(new PublicProductAvailability(
+                row.Slug,
+                AvailabilityBand.Of(free.GetValueOrDefault(row.Id), 1),
+                priced.Quotes.TryGetValue(row.Id, out var quote) ? ToPrice(quote) : null));
+        }
+
+        return TypedResults.Ok(answer);
     }
 
     private static PublicPrice ToPrice(PricedQuote priced)

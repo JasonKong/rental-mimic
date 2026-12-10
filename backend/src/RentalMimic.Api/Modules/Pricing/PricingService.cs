@@ -71,6 +71,13 @@ public interface IPricingService
     Task<QuoteResult> QuoteAsync(QuoteQuery query, CancellationToken ct);
 
     /// <summary>
+    /// The list price of one unit of each product for a period at a branch, priced as a quote of
+    /// that single product would be (no customer), but with the branch, the list and the rates read
+    /// once. A product with no rate has no entry. Field errors are keyed as a quote's are.
+    /// </summary>
+    Task<ListPriceResult> ListPricesAsync(ListPriceQuery query, CancellationToken ct);
+
+    /// <summary>
     /// For each product that has one, the lowest day rate of the list prices that apply on
     /// <paramref name="today"/> at the active branches, for each currency: the list a quote would
     /// use (the region's latest version, else the default list), never a customer's own. Rates
@@ -78,6 +85,12 @@ public interface IPricingService
     /// </summary>
     Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct);
 }
+
+/// <summary>The times are the branch's wall clock, in whole minutes.</summary>
+public sealed record ListPriceQuery(int BranchId, DateTime PickupAt, DateTime ReturnAt, IReadOnlyCollection<int> ProductIds);
+
+/// <summary>Each priced product's quote of one unit, or the field errors that stopped the pricing.</summary>
+public sealed record ListPriceResult(IReadOnlyDictionary<int, PricedQuote> Quotes, Dictionary<string, string[]>? Errors);
 
 /// <summary>The lowest day rate for a product in one currency, and the first active branch (by name) that has it.</summary>
 public sealed record ProductDayRate(int ProductId, Currency Currency, decimal DayRate, int BranchId);
@@ -133,14 +146,7 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
         }
 
         var pickupDate = DateOnly.FromDateTime(query.PickupAt);
-        var regional = await db.PriceLists().AsNoTracking()
-            .Where(l => l.RegionId == branch!.Branch.RegionId && l.Currency == branch.Currency && l.ValidFrom <= pickupDate)
-            .OrderByDescending(l => l.ValidFrom)
-            .FirstOrDefaultAsync(ct);
-        var list = regional ?? await db.PriceLists().AsNoTracking()
-            .Where(l => l.RegionId == null && l.CustomerId == null && l.ValidFrom <= pickupDate)
-            .OrderByDescending(l => l.ValidFrom)
-            .FirstOrDefaultAsync(ct);
+        var list = await FindListAsync(branch!.Branch.RegionId, branch.Currency, pickupDate, ct);
         var date = pickupDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
         if (list is null)
         {
@@ -247,6 +253,94 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
         }
 
         return found.ToDictionary(p => p.Id, p => (p.Id, p.Sku, p.Name));
+    }
+
+    public async Task<ListPriceResult> ListPricesAsync(ListPriceQuery query, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var branch = await db.Set<Branch>().AsNoTracking()
+            .Where(b => b.Id == query.BranchId && b.IsActive)
+            .Select(b => new
+            {
+                Branch = new QuotedBranch(b.Id, b.Code, b.Name, b.TimeZoneId, b.RegionId, b.Region.Name),
+                b.Region.Currency,
+                b.Region.TaxRate,
+            })
+            .SingleOrDefaultAsync(ct);
+        if (branch is null)
+        {
+            errors["branchId"] = ["Choose a branch."];
+            return new ListPriceResult(new Dictionary<int, PricedQuote>(), errors);
+        }
+
+        var pickupAt = BranchTime.ToInstant(query.PickupAt, branch.Branch.TimeZoneId);
+        var returnAt = BranchTime.ToInstant(query.ReturnAt, branch.Branch.TimeZoneId);
+        if (pickupAt is null)
+        {
+            errors["pickupAt"] = [SkippedTimeMessage];
+        }
+
+        if (returnAt is null)
+        {
+            errors["returnAt"] = [SkippedTimeMessage];
+        }
+
+        if (errors.Count > 0)
+        {
+            return new ListPriceResult(new Dictionary<int, PricedQuote>(), errors);
+        }
+
+        var ids = query.ProductIds.ToList();
+        var list = await FindListAsync(branch.Branch.RegionId, branch.Currency, DateOnly.FromDateTime(query.PickupAt), ct);
+        var quotes = new Dictionary<int, PricedQuote>();
+        if (list is null || list.Currency != branch.Currency || ids.Count == 0)
+        {
+            return new ListPriceResult(quotes, null);
+        }
+
+        var products = await db.Products().AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && p.IsActive)
+            .Select(p => new { p.Id, p.Sku, p.Name })
+            .ToDictionaryAsync(p => p.Id, ct);
+        var rates = await RatesAsync(list.Id, ids, ct);
+        var applied = new AppliedPriceList(list.Id, list.Name, list.RegionId, list.ValidFrom);
+        var zone = branch.Branch.TimeZoneId;
+        foreach (var id in ids)
+        {
+            if (!products.TryGetValue(id, out var product) || !rates.TryGetValue(id, out var rate))
+            {
+                continue;
+            }
+
+            var card = ToCard(rate);
+            var quote = PriceCalculator.Calculate(new PricingInput(
+                query.PickupAt, query.ReturnAt, [new PricingLine(id, 1, card, Discounted: true)], 0, branch.TaxRate));
+            quotes[id] = new PricedQuote(
+                branch.Branch,
+                BranchTime.AtBranch(pickupAt!.Value, zone),
+                BranchTime.AtBranch(returnAt!.Value, zone),
+                null,
+                branch.Currency,
+                branch.TaxRate,
+                applied,
+                [new QuotedProduct(id, product.Sku, product.Name, card, applied)],
+                quote);
+        }
+
+        return new ListPriceResult(quotes, null);
+    }
+
+    /// <summary>The region's latest version of its list in the region's currency from <paramref name="date"/> back, else the default list.</summary>
+    private async Task<PriceList?> FindListAsync(int regionId, Currency currency, DateOnly date, CancellationToken ct)
+    {
+        var regional = await db.PriceLists().AsNoTracking()
+            .Where(l => l.RegionId == regionId && l.Currency == currency && l.ValidFrom <= date)
+            .OrderByDescending(l => l.ValidFrom)
+            .FirstOrDefaultAsync(ct);
+        return regional ?? await db.PriceLists().AsNoTracking()
+            .Where(l => l.RegionId == null && l.CustomerId == null && l.ValidFrom <= date)
+            .OrderByDescending(l => l.ValidFrom)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(

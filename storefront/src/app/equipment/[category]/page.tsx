@@ -4,6 +4,12 @@ import { notFound } from 'next/navigation';
 import { Breadcrumbs, type Crumb } from '@/components/Breadcrumbs';
 import { Pager } from '@/components/Pager';
 import { FromPricesProvider } from '@/components/catalogue/FromPrices';
+import {
+  ChoiceItem,
+  ChoiceSummary,
+  ListChoiceForm,
+  ListChoiceProvider,
+} from '@/components/catalogue/ListChoice';
 import { ProductCard } from '@/components/ProductCard';
 import {
   findCategory,
@@ -13,6 +19,7 @@ import {
   searchFrom,
   type CategoryPlace,
 } from '@/lib/catalogue';
+import { getBranches } from '@/lib/branches';
 import { pageMetadata } from '@/lib/site';
 
 interface CategoryPageProps {
@@ -59,6 +66,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const { category, children } = place;
   const path = `/equipment/${category.slug}`;
   const products = await getProducts(category.slug, page, search);
+  const branches = await getBranches();
   const pages = Math.max(1, Math.ceil(products.total / products.pageSize));
 
   return (
@@ -112,6 +120,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         )}
       </form>
 
+      <ListChoiceForm branches={branches} />
+      <noscript>
+        <p className="mt-2 text-sm">Choosing dates to see what is free needs JavaScript.</p>
+      </noscript>
+
       <section aria-labelledby="products" className="mt-6">
         <h2 id="products" className="sr-only">
           Products
@@ -128,15 +141,18 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             </p>
           )
         ) : (
-          <FromPricesProvider slugs={products.items.map((product) => product.slug)}>
-            <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {products.items.map((product) => (
-                <li key={product.slug}>
-                  <ProductCard product={product} />
-                </li>
-              ))}
-            </ul>
-          </FromPricesProvider>
+          <ListChoiceProvider slugs={products.items.map((product) => product.slug)}>
+            <FromPricesProvider slugs={products.items.map((product) => product.slug)}>
+              <ChoiceSummary />
+              <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {products.items.map((product) => (
+                  <ChoiceItem key={product.slug} slug={product.slug}>
+                    <ProductCard product={product} />
+                  </ChoiceItem>
+                ))}
+              </ul>
+            </FromPricesProvider>
+          </ListChoiceProvider>
         )}
         <Pager path={path} page={page} pages={pages} search={search} />
       </section>

@@ -15,6 +15,12 @@ import ProductPage, { generateMetadata as productMetadata } from './[category]/[
 import CategoryPage, { generateMetadata as categoryMetadata } from './[category]/page';
 import EquipmentPage from './page';
 
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  usePathname: () => '/equipment',
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/lib/branches', () => ({ getBranches: vi.fn() }));
 vi.mock('@/api/endpoints', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/endpoints')>()),

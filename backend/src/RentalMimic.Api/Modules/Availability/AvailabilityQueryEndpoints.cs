@@ -122,6 +122,37 @@ public static class AvailabilityQueryEndpoints
     }
 
     /// <summary>
+    /// The free units of each product at a branch for a period, in one query: units in service
+    /// without a conflicting live booking, by each product's own turnaround. Null when the branch
+    /// or the period is not valid, with the reasons in <paramref name="errors"/>.
+    /// </summary>
+    internal static async Task<IReadOnlyDictionary<int, int>?> FreeCountsAsync(
+        AppDbContext db, DateTimeOffset now, int branchId, IReadOnlyCollection<int> productIds, DateTime from, DateTime to,
+        Dictionary<string, string[]> errors, CancellationToken ct)
+    {
+        var branch = await BranchAsync(db, branchId, errors, ct);
+        var period = branch is null ? null : Period(branch.TimeZoneId, from, to, HoldRules.MaxDays, errors);
+        if (errors.Count > 0 || period is null)
+        {
+            return null;
+        }
+
+        var (start, end) = period.Value;
+        var ids = productIds.ToList();
+        var live = db.Bookings().Live(now);
+        var inService = db.Assets().Where(a => a.BranchId == branchId && a.Status == AssetStatus.InService);
+        return await db.Products().AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .Select(p => new
+            {
+                p.Id,
+                Free = inService.Count(a => a.ProductId == p.Id
+                    && !live.Any(b => b.AssetId == a.Id && b.StartAt < end.AddMinutes(p.TurnaroundMinutes) && start < b.BlockedUntil)),
+            })
+            .ToDictionaryAsync(r => r.Id, r => r.Free, ct);
+    }
+
+    /// <summary>
     /// Active products with their free counts at the branch, by name, a page at a time, in one
     /// query. A top-level <c>categoryId</c> includes its subcategories.
     /// </summary>
