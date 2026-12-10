@@ -20,11 +20,13 @@ import type {
 
 import type {
   GetReceivablesReportParams,
+  GetRepairsReportParams,
   GetRevenueReportParams,
   GetUtilisationReportParams,
   HttpValidationProblemDetails,
   ProblemDetails,
   ReceivablesReportResponse,
+  RepairsReportResponse,
   RevenueReportResponse,
   UtilisationReportResponse,
 } from '../../model';
@@ -307,6 +309,132 @@ export function useGetRevenueReport<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetRevenueReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetRepairsReportUrl = (params?: GetRepairsReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/repairs?${stringifiedParams}`
+    : `/api/reports/repairs`;
+};
+
+export const getRepairsReport = async (
+  params?: GetRepairsReportParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairsReportResponse> => {
+  return apiFetch<RepairsReportResponse>(getGetRepairsReportUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetRepairsReportQueryKey = (params?: GetRepairsReportParams) => {
+  return [`/api/reports/repairs`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetRepairsReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRepairsReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRepairsReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepairsReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRepairsReportQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRepairsReport>>> = ({ signal }) =>
+    getRepairsReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRepairsReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetRepairsReportQueryResult = NonNullable<Awaited<ReturnType<typeof getRepairsReport>>>;
+export type GetRepairsReportQueryError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+
+export function useGetRepairsReport<
+  TData = Awaited<ReturnType<typeof getRepairsReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params: undefined | GetRepairsReportParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepairsReport>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRepairsReport>>,
+          TError,
+          Awaited<ReturnType<typeof getRepairsReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepairsReport<
+  TData = Awaited<ReturnType<typeof getRepairsReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRepairsReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepairsReport>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRepairsReport>>,
+          TError,
+          Awaited<ReturnType<typeof getRepairsReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepairsReport<
+  TData = Awaited<ReturnType<typeof getRepairsReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRepairsReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepairsReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepairsReport<
+  TData = Awaited<ReturnType<typeof getRepairsReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRepairsReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepairsReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetRepairsReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

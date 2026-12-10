@@ -12,6 +12,8 @@ public sealed class ReportsAuthorizationTests(ApiFactory api) : ReportsTestBase(
         ("GET /reports/utilisation",              [200, 200, 200, 403, 401]),
         ("GET /reports/revenue?branch=akl",       [200, 200, 404, 403, 401]),
         ("GET /reports/revenue",                  [200, 200, 200, 403, 401]),
+        ("GET /reports/repairs?branch=akl",       [200, 200, 404, 403, 401]),
+        ("GET /reports/repairs",                  [200, 200, 200, 403, 401]),
         ("GET /reports/receivables?branch=akl",   [200, 200, 404, 403, 401]),
         ("GET /reports/receivables",              [200, 200, 200, 403, 401]),
     ];
