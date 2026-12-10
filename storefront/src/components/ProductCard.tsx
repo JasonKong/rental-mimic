@@ -1,8 +1,8 @@
 import Image from 'next/image';
-import Link from 'next/link';
 import type { PublicProductSummary } from '@/api/model';
 import { productHref } from '@/lib/catalogue';
 import { FromPrice } from './catalogue/FromPrices';
+import { ChoiceLink, ChoiceNote } from './catalogue/ListChoice';
 
 /** A product in a list: its main picture, its name as the link, and the start of its description. */
 export function ProductCard({ product }: { product: PublicProductSummary }) {
@@ -24,15 +24,11 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
       )}
       <div className="flex flex-1 flex-col p-4">
         <h3 className="text-lg font-semibold">
-          <Link
-            href={productHref(product)}
-            className="text-brand-700 underline hover:text-brand-600"
-          >
-            {product.name}
-          </Link>
+          <ChoiceLink href={productHref(product)}>{product.name}</ChoiceLink>
         </h3>
         <p className="mt-1 text-sm text-brand-700">{product.category.name}</p>
         <FromPrice slug={product.slug} />
+        <ChoiceNote slug={product.slug} />
         {product.description && <p className="mt-2 line-clamp-3 text-sm">{product.description}</p>}
       </div>
     </article>

@@ -8789,6 +8789,91 @@
         }
       }
     },
+    "/api/public/availability/products": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListPublicProductAvailability",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "query",
+            "description": "The branch's slug.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "Product slugs, repeated: up to 50.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The pickup, in the branch's local time without an offset, such as 2027-03-01T08:00.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The return, in the branch's local time without an offset.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicProductAvailability"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/rates": {
       "get": {
         "tags": [
@@ -15161,6 +15246,32 @@
             "items": {
               "$ref": "#/components/schemas/PublicImage"
             }
+          }
+        }
+      },
+      "PublicProductAvailability": {
+        "required": [
+          "product",
+          "band",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "band": {
+            "$ref": "#/components/schemas/PublicAvailabilityBand"
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicPrice"
+              }
+            ]
           }
         }
       },

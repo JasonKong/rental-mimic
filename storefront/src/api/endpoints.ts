@@ -16,6 +16,7 @@ import type {
   GetPublicRatesParams,
   HttpValidationProblemDetails,
   InvoiceResponse,
+  ListPublicProductAvailabilityParams,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   PlaceShopOrderRequest,
@@ -25,6 +26,7 @@ import type {
   PublicBranchSummary,
   PublicCategory,
   PublicProduct,
+  PublicProductAvailability,
   PublicProductRates,
   SetCartRequest,
   ShopConfirmRequest,
@@ -361,6 +363,74 @@ export const getPublicAvailability = async (
     ...options,
     method: 'GET',
   });
+};
+
+export type listPublicProductAvailabilityResponse200 = {
+  data: PublicProductAvailability[];
+  status: 200;
+};
+
+export type listPublicProductAvailabilityResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type listPublicProductAvailabilityResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type listPublicProductAvailabilityResponseSuccess =
+  listPublicProductAvailabilityResponse200 & {
+    headers: Headers;
+  };
+export type listPublicProductAvailabilityResponseError = (
+  listPublicProductAvailabilityResponse400 | listPublicProductAvailabilityResponse429
+) & {
+  headers: Headers;
+};
+
+export type listPublicProductAvailabilityResponse =
+  listPublicProductAvailabilityResponseSuccess | listPublicProductAvailabilityResponseError;
+
+export const getListPublicProductAvailabilityUrl = (
+  params: ListPublicProductAvailabilityParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['product'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/public/availability/products?${stringifiedParams}`
+    : `/api/public/availability/products`;
+};
+
+export const listPublicProductAvailability = async (
+  params: ListPublicProductAvailabilityParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<listPublicProductAvailabilityResponse> => {
+  return apiFetch<listPublicProductAvailabilityResponse>(
+    getListPublicProductAvailabilityUrl(params),
+    {
+      ...options,
+      method: 'GET',
+    },
+  );
 };
 
 export type getPublicRatesResponse200 = {

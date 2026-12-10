@@ -120,6 +120,14 @@ public interface IAvailabilityService
     /// </summary>
     Task<AvailabilityResponse?> CountAsync(AvailabilityQuery query, Dictionary<string, string[]> errors, CancellationToken ct);
 
+    /// <summary>
+    /// Units free at one branch for each of the products, counted as <see cref="CountAsync"/>
+    /// counts one, in a single query; a product with no unit in service there has 0. Null when the
+    /// branch or the period is not valid, with the reasons added to <paramref name="errors"/>.
+    /// </summary>
+    Task<IReadOnlyDictionary<int, int>?> FreeCountsAsync(
+        int branchId, IReadOnlyCollection<int> productIds, DateTime from, DateTime to, Dictionary<string, string[]> errors, CancellationToken ct);
+
     /// <summary>Releases the active bookings of a group; returns how many.</summary>
     Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
 
@@ -392,6 +400,10 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
 
     public Task<AvailabilityResponse?> CountAsync(AvailabilityQuery query, Dictionary<string, string[]> errors, CancellationToken ct) =>
         AvailabilityQueryEndpoints.CountAsync(db, time.GetUtcNow(), query, errors, ct);
+
+    public Task<IReadOnlyDictionary<int, int>?> FreeCountsAsync(
+        int branchId, IReadOnlyCollection<int> productIds, DateTime from, DateTime to, Dictionary<string, string[]> errors, CancellationToken ct) =>
+        AvailabilityQueryEndpoints.FreeCountsAsync(db, time.GetUtcNow(), branchId, productIds, from, to, errors, ct);
 
     public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct) =>
         ReleaseWhereAsync(db.Bookings().Where(b => b.GroupId == groupId), ct);
