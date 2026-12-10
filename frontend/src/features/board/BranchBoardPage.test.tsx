@@ -13,8 +13,11 @@ import { aucklandBoard, emptyBoard } from './boardTestData';
 /** Monday 1 March 2027, 10 pm in Auckland. */
 const mondayNight = new Date('2027-03-01T09:00:00Z');
 
+let dueUnits: unknown[] = [];
+
 /** The branches and the board; the board answers for the branch and the date it is asked for. */
 function serveBoard(board: BranchBoard = aucklandBoard, me: MeResponse = aucklandStaff) {
+  dueUnits = [];
   const requests: URL[] = [];
   server.use(
     signedInAs(me),
@@ -26,6 +29,7 @@ function serveBoard(board: BranchBoard = aucklandBoard, me: MeResponse = aucklan
         total: 2,
       }),
     ),
+    http.get('/api/branches/:id/service-due', () => HttpResponse.json(dueUnits)),
     http.get('/api/branches/:id/board', ({ request, params }) => {
       const url = new URL(request.url);
       requests.push(url);
@@ -129,6 +133,21 @@ describe('branch board', () => {
     );
     expect(quotes.getByText('3 Mar 2027')).toBeInTheDocument();
     expect(quotes.getByText('Mon 8 Mar 2027, 8:30 am')).toBeInTheDocument();
+  });
+
+  it('counts the units due for service and links to the list', async () => {
+    serveBoard();
+    dueUnits = [
+      { assetId: 1, assetTag: 'EXC-0001' },
+      { assetId: 2, assetTag: 'EXC-0002' },
+    ];
+    renderApp('/board');
+
+    const link = await within(
+      await screen.findByRole('region', { name: 'Service due' }),
+    ).findByRole('link', { name: '2 units are due for service' });
+    expect(link).toHaveAttribute('href', `/branches/${auckland.id}?tab=service`);
+    expect(screen.getByRole('heading', { name: 'Service due (2)' })).toBeInTheDocument();
   });
 
   it('lists the transfers to dispatch and those on their way, each linking to its transfer', async () => {
