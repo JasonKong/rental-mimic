@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Card, Descriptions, Flex, Skeleton, Tag, Typography } from 'antd';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { useGetOrder } from '../../api/endpoints/orders/orders';
+import { useGetOrder, useListOrderRepairs } from '../../api/endpoints/orders/orders';
 import type { OrderResponse } from '../../api/model';
 import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { formatCalendarDate, formatPercent } from '../../app/format';
@@ -13,6 +13,7 @@ import { CheckOutDialog } from './CheckOutDialog';
 import { OrderActions, type OrderDialog } from './OrderActions';
 import { OrderDeposit } from './OrderDeposit';
 import { OrderReminders } from './OrderReminders';
+import { OrderRepairs } from './OrderRepairs';
 import { OrderSettlement } from './OrderSettlement';
 import { OrderLinePartsTable } from './OrderLinePartsTable';
 import { formatOrderTime } from './orderFormat';
@@ -100,6 +101,7 @@ function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
           <OrderReminders orderId={data.id} />
         </Section>
       )}
+      {['Returned', 'Closed'].includes(data.status) && <OrderRepairsSection orderId={data.id} />}
       {['OnRent', 'Returned', 'Closed'].includes(data.status) && (
         <Section title="Settlement">
           <OrderSettlement order={data} />
@@ -115,6 +117,20 @@ function Order({ id, dialog }: { id: number; dialog?: OrderDialog }) {
         <CheckInDialog order={data} onClose={closeDialog} />
       )}
     </Card>
+  );
+}
+
+/** The repairs the order's check-in opened (M20); the section is left out when it opened none. */
+function OrderRepairsSection({ orderId }: { orderId: number }) {
+  const repairs = useListOrderRepairs(orderId, { query: { meta: { handlesErrors: true } } });
+  if (!repairs.data || repairs.data.length === 0) {
+    return null;
+  }
+
+  return (
+    <Section title="Repairs">
+      <OrderRepairs repairs={repairs.data} />
+    </Section>
   );
 }
 

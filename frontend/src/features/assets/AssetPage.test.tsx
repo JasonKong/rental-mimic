@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AssetResponse, AssetStatusChangeResponse } from '../../api/model';
 import {
   admin,
+  auckland,
   aucklandExcavator,
   aucklandStaff,
   australiaManager,
@@ -45,6 +46,7 @@ function serveExcavator(
     http.get(`/api/assets/${aucklandExcavator.id}/status-changes`, () =>
       HttpResponse.json(current.history),
     ),
+    http.get(`/api/assets/${aucklandExcavator.id}/repairs`, () => HttpResponse.json([])),
   );
   return current;
 }
@@ -114,6 +116,79 @@ describe('asset page', () => {
     expect(sent).toEqual({ status: 'Retired', reason: 'Written off' });
     expect(await screen.findByText('In service → Retired')).toBeInTheDocument();
     expect(screen.getByText('Retired', { selector: '.ant-tag' })).toBeInTheDocument();
+  });
+
+  it('lets staff of the branch send a unit in service for repair', async () => {
+    serveExcavator();
+    let sent: unknown;
+    server.use(
+      signedInAs(aucklandStaff),
+      http.post(`/api/assets/${aucklandExcavator.id}/repairs`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const { user } = renderApp(url);
+
+    await user.click(await screen.findByRole('button', { name: /Send for repair/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Send EXC-0001 for repair' });
+    await user.click(within(dialog).getByRole('button', { name: 'Send for repair' }));
+    expect(await within(dialog).findByText('Describe what is wrong.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('What is wrong'), 'Hydraulic leak');
+    await user.click(within(dialog).getByRole('button', { name: 'Send for repair' }));
+
+    expect(await screen.findByText('EXC-0001 is under repair.')).toBeInTheDocument();
+    expect(sent).toEqual({ description: 'Hydraulic leak' });
+  });
+
+  it("shows the unit's repairs to those who work at its branch, and offers no repair to others", async () => {
+    serveExcavator({ asset: { ...aucklandExcavator, status: 'UnderRepair' }, history: repaired });
+    server.use(
+      signedInAs(aucklandStaff),
+      http.get(`/api/assets/${aucklandExcavator.id}/repairs`, () =>
+        HttpResponse.json([
+          {
+            id: 7,
+            assetId: aucklandExcavator.id,
+            assetTag: 'EXC-0001',
+            productId: aucklandExcavator.productId,
+            productName: aucklandExcavator.productName,
+            branchId: auckland.id,
+            orderId: null,
+            description: 'Hydraulic leak',
+            openedAt: '2027-03-04T15:45:00+13:00',
+            openedByName: 'Sam Staff',
+            status: 'Open',
+            outcome: null,
+            cost: null,
+            currency: 'NZD',
+            closedAt: null,
+            closedByName: null,
+            closingNote: null,
+            daysOpen: 3,
+            version: 'AAAAAAAAB9E=',
+          },
+        ]),
+      ),
+    );
+    renderApp(url);
+
+    expect(await screen.findByText('Hydraulic leak')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open for 3 days' })).toHaveAttribute(
+      'href',
+      `/branches/${auckland.id}?tab=repairs`,
+    );
+    expect(screen.queryByRole('button', { name: /Send for repair/ })).toBeNull();
+  });
+
+  it('shows staff of another branch neither the repairs nor a way to send the unit for repair', async () => {
+    serveExcavator();
+    server.use(signedInAs({ ...aucklandStaff, homeBranchId: 99 }));
+    renderApp(url);
+
+    await screen.findByRole('heading', { name: 'EXC-0001' });
+    expect(screen.queryByText('Repairs')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Send for repair/ })).toBeNull();
   });
 
   it('warns that retired is final and asks for a reason', async () => {
