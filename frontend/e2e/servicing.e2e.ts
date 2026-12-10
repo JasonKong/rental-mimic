@@ -42,6 +42,11 @@ test('a booked service takes the unit out of the free count, and a reminder is e
 }) => {
   // The reminder job runs every minute and the test waits for two runs.
   test.setTimeout(300_000);
+  // Mailpit keeps the emails of earlier runs, whose order numbers repeat: start from none.
+  await request.delete(`${mailpitUrl}/api/v1/search`, {
+    params: { query: `to:${customer.email}` },
+  });
+
   await signIn('admin@example.test');
 
   // A unit of Auckland that is due: the seed's units were acquired years ago.
@@ -122,7 +127,15 @@ test('a booked service takes the unit out of the free count, and a reminder is e
     .toBe(1);
   await page.reload();
   const section = page.getByRole('region', { name: 'Reminders' });
-  await expect(section.getByText(/pickup/i)).toBeVisible();
+  await expect(section.getByText(/pickup/i)).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(70_000);
   expect(await reminders(request, customer.email, subject, number)).toBe(1);
+
+  // The order held the loaders for the next days; later tests need them, so cancel it.
+  await page
+    .getByRole('group', { name: 'Order actions' })
+    .getByRole('button', { name: 'Cancel order' })
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel order' }).click();
+  await closeNotice(page, `Order ${number} cancelled.`);
 });
