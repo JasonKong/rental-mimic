@@ -16,11 +16,13 @@ import type {
   GetPublicRatesParams,
   HttpValidationProblemDetails,
   InvoiceResponse,
+  ListPublicAlternativesParams,
   ListPublicProductAvailabilityParams,
   ListPublicProductsParams,
   PagedResultOfPublicProductSummary,
   PlaceShopOrderRequest,
   ProblemDetails,
+  PublicAlternative,
   PublicAvailability,
   PublicBranch,
   PublicBranchSummary,
@@ -485,6 +487,59 @@ export const getPublicRates = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getPublicRatesResponse> => {
   return apiFetch<getPublicRatesResponse>(getGetPublicRatesUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type listPublicAlternativesResponse200 = {
+  data: PublicAlternative[];
+  status: 200;
+};
+
+export type listPublicAlternativesResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type listPublicAlternativesResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type listPublicAlternativesResponseSuccess = listPublicAlternativesResponse200 & {
+  headers: Headers;
+};
+export type listPublicAlternativesResponseError = (
+  listPublicAlternativesResponse400 | listPublicAlternativesResponse429
+) & {
+  headers: Headers;
+};
+
+export type listPublicAlternativesResponse =
+  listPublicAlternativesResponseSuccess | listPublicAlternativesResponseError;
+
+export const getListPublicAlternativesUrl = (params: ListPublicAlternativesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/public/availability/alternatives?${stringifiedParams}`
+    : `/api/public/availability/alternatives`;
+};
+
+export const listPublicAlternatives = async (
+  params: ListPublicAlternativesParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<listPublicAlternativesResponse> => {
+  return apiFetch<listPublicAlternativesResponse>(getListPublicAlternativesUrl(params), {
     ...options,
     method: 'GET',
   });

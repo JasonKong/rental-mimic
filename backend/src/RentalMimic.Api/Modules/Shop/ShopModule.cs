@@ -60,6 +60,7 @@ public static class ShopModule
         publicApi.MapPublicBranches();
         publicApi.MapPublicAvailability();
         publicApi.MapPublicRates();
+        publicApi.MapPublicAlternatives();
 
         var shop = api.MapGroup("/shop").WithTags(ShopTag);
         shop.MapShopAccount().MapShopCart().MapShopOrders();

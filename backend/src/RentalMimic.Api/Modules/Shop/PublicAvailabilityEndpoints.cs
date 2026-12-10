@@ -232,7 +232,7 @@ public static class PublicAvailabilityEndpoints
         return TypedResults.Ok(answer);
     }
 
-    private static PublicPrice ToPrice(PricedQuote priced)
+    internal static PublicPrice ToPrice(PricedQuote priced)
     {
         var line = priced.Quote.Lines[0];
         var currency = priced.Currency;

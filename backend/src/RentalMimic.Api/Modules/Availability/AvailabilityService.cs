@@ -128,6 +128,15 @@ public interface IAvailabilityService
     Task<IReadOnlyDictionary<int, int>?> FreeCountsAsync(
         int branchId, IReadOnlyCollection<int> productIds, DateTime from, DateTime to, Dictionary<string, string[]> errors, CancellationToken ct);
 
+    /// <summary>
+    /// Units free for each of several periods at one branch for one product (M18), with the units
+    /// and their live bookings read once for the whole span (see <see cref="ShiftedAvailability"/>).
+    /// The result has one count for each period, in order. A product or branch that does not exist
+    /// has none free.
+    /// </summary>
+    Task<IReadOnlyList<int>> FreeForPeriodsAsync(
+        int branchId, int productId, IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> periods, CancellationToken ct);
+
     /// <summary>Releases the active bookings of a group; returns how many.</summary>
     Task<int> ReleaseAsync(Guid groupId, CancellationToken ct);
 
@@ -404,6 +413,35 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
     public Task<IReadOnlyDictionary<int, int>?> FreeCountsAsync(
         int branchId, IReadOnlyCollection<int> productIds, DateTime from, DateTime to, Dictionary<string, string[]> errors, CancellationToken ct) =>
         AvailabilityQueryEndpoints.FreeCountsAsync(db, time.GetUtcNow(), branchId, productIds, from, to, errors, ct);
+
+    public async Task<IReadOnlyList<int>> FreeForPeriodsAsync(
+        int branchId, int productId, IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> periods, CancellationToken ct)
+    {
+        if (periods.Count == 0)
+        {
+            return [];
+        }
+
+        var turnaround = await db.Products().Where(p => p.Id == productId).Select(p => (int?)p.TurnaroundMinutes).SingleOrDefaultAsync(ct);
+        var unitIds = await db.Assets()
+            .Where(a => a.ProductId == productId && a.BranchId == branchId && a.Status == AssetStatus.InService)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        if (turnaround is null || unitIds.Count == 0)
+        {
+            return [.. periods.Select(_ => 0)];
+        }
+
+        var from = periods.Min(p => p.Start);
+        var until = BookingOverlap.BlockedUntil(periods.Max(p => p.End), turnaround.Value);
+        var bookings = await db.Bookings()
+            .Live(time.GetUtcNow())
+            .Overlapping(from, until)
+            .Where(b => unitIds.Contains(b.AssetId))
+            .Select(b => new UnitBooking(b.AssetId, b.StartAt, b.BlockedUntil))
+            .ToListAsync(ct);
+        return [.. periods.Select(p => ShiftedAvailability.Free(unitIds, bookings, p.Start, p.End, turnaround.Value))];
+    }
 
     public Task<int> ReleaseAsync(Guid groupId, CancellationToken ct) =>
         ReleaseWhereAsync(db.Bookings().Where(b => b.GroupId == groupId), ct);

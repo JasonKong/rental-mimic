@@ -71,7 +71,7 @@ public interface IPricingService
     Task<QuoteResult> QuoteAsync(QuoteQuery query, CancellationToken ct);
 
     /// <summary>
-    /// The list price of one unit of each product for a period at a branch, priced as a quote of
+    /// The list price of each product, for the quantity asked, for a period at a branch, priced as a quote of
     /// that single product would be (no customer), but with the branch, the list and the rates read
     /// once. A product with no rate has no entry. Field errors are keyed as a quote's are.
     /// </summary>
@@ -86,8 +86,8 @@ public interface IPricingService
     Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct);
 }
 
-/// <summary>The times are the branch's wall clock, in whole minutes.</summary>
-public sealed record ListPriceQuery(int BranchId, DateTime PickupAt, DateTime ReturnAt, IReadOnlyCollection<int> ProductIds);
+/// <summary>The times are the branch's wall clock, in whole minutes. Each product is priced for <paramref name="Quantity"/> units.</summary>
+public sealed record ListPriceQuery(int BranchId, DateTime PickupAt, DateTime ReturnAt, IReadOnlyCollection<int> ProductIds, int Quantity = 1);
 
 /// <summary>Each priced product's quote of one unit, or the field errors that stopped the pricing.</summary>
 public sealed record ListPriceResult(IReadOnlyDictionary<int, PricedQuote> Quotes, Dictionary<string, string[]>? Errors);
@@ -314,7 +314,7 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
 
             var card = ToCard(rate);
             var quote = PriceCalculator.Calculate(new PricingInput(
-                query.PickupAt, query.ReturnAt, [new PricingLine(id, 1, card, Discounted: true)], 0, branch.TaxRate));
+                query.PickupAt, query.ReturnAt, [new PricingLine(id, query.Quantity, card, Discounted: true)], 0, branch.TaxRate));
             quotes[id] = new PricedQuote(
                 branch.Branch,
                 BranchTime.AtBranch(pickupAt!.Value, zone),
