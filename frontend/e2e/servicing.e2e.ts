@@ -40,6 +40,8 @@ test('a booked service takes the unit out of the free count, and a reminder is e
   request,
   signIn,
 }) => {
+  // The reminder job runs every minute and the test waits for two runs.
+  test.setTimeout(300_000);
   await signIn('admin@example.test');
 
   // A unit of Auckland that is due: the seed's units were acquired years ago.
@@ -55,14 +57,14 @@ test('a booked service takes the unit out of the free count, and a reminder is e
     throw new Error('The seed has no unit due for service at Auckland.');
   }
 
-  // Tomorrow, Wednesday 3 March, 8 am to 5 pm (the dialog's suggestion starts at 8 am).
+  // A Wednesday in June, 8 am to 5 pm, which the seed's orders and blocks have not reached.
   const free = async () => {
     const response = await page.request.get('/api/availability', {
       params: {
         branchId: branch,
         productId: unit.productId,
-        from: '2027-03-03T08:00',
-        to: '2027-03-03T17:00',
+        from: '2027-06-09T08:00',
+        to: '2027-06-09T17:00',
       },
     });
     expect(response.status()).toBe(200);
@@ -74,8 +76,8 @@ test('a booked service takes the unit out of the free count, and a reminder is e
   const row = page.getByRole('row').filter({ hasText: unit.assetTag });
   await row.getByRole('button', { name: 'Book service' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Starts').fill('2027-03-03T08:00');
-  await dialog.getByLabel('Ends').fill('2027-03-03T17:00');
+  await dialog.getByLabel('Starts').fill('2027-06-09T08:00');
+  await dialog.getByLabel('Ends').fill('2027-06-09T17:00');
   await dialog.getByRole('button', { name: 'Book', exact: true }).click();
   await closeNotice(page, `Service of ${unit.assetTag} booked.`);
   await expect(row.getByText(/^Booked /)).toBeVisible();
@@ -84,14 +86,16 @@ test('a booked service takes the unit out of the free count, and a reminder is e
   // The same unit cannot be booked again over the same time.
   await row.getByRole('button', { name: 'Book service' }).click();
   const again = page.getByRole('dialog');
-  await again.getByLabel('Starts').fill('2027-03-03T08:00');
-  await again.getByLabel('Ends').fill('2027-03-03T17:00');
+  await again.getByLabel('Starts').fill('2027-06-09T08:00');
+  await again.getByLabel('Ends').fill('2027-06-09T17:00');
   await again.getByRole('button', { name: 'Book', exact: true }).click();
   await expect(again.getByText(/^Booked: /)).toBeVisible();
   await again.getByRole('button', { name: 'Cancel' }).click();
 
   // A reserved order for the customer, picked up tomorrow at 9 am.
   await page.goto('/orders/new');
+  await page.getByRole('combobox', { name: 'Branch' }).click();
+  await page.locator('.ant-select-item-option', { hasText: 'AKL01' }).click();
   await page.getByRole('combobox', { name: 'Customer' }).fill('Totara');
   await page.locator('.ant-select-item-option', { hasText: customer.name }).first().click();
   await page.getByRole('button', { name: 'Next' }).click();
