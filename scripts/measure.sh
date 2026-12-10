@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
 # count, calendar and timeline for its largest product, the order list and its text search, the
-# asset search, an order, the branch board, (M17) the three reports over a quarter and (M18) the public
+# asset search, an order, the branch board, (M19) the units due for service, (M17) the three reports over a quarter and (M18) the public
 # reads of the catalogue: rates, product bands and alternatives for a page of 24 products, and a search. It is meant for the database that
 # `dotnet run -- seed-large` builds; the design's M6 section has the numbers and how to start the
 # API on that database.
@@ -89,6 +89,8 @@ requests=(
   "Revenue, all branches, a quarter|/api/reports/revenue?$quarter"
   "Receivables, branch|/api/reports/receivables?branchId=$branch"
   "Receivables, all branches|/api/reports/receivables"
+  "Service due, branch, 14 days|/api/branches/$branch/service-due?within=14"
+  "Service due, branch, 60 days|/api/branches/$branch/service-due?within=60"
   "Public rates, 24 products|/api/public/rates?$page_products"
   "Public bands, 24 products|/api/public/availability/products?branch=$branch_slug&from=$public_from&to=$public_to&$page_products"
   "Public alternatives|/api/public/availability/alternatives?branch=$branch_slug&product=$product_slug&quantity=1&from=$public_from&to=$public_to"

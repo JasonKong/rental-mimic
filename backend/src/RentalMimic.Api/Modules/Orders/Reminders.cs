@@ -108,22 +108,44 @@ public sealed record ReminderJobRun(int Sent, int NoEmail);
 /// </summary>
 public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, ILogger<ReminderJob> logger)
 {
-    public const int BatchSize = 100;
+    public const int DefaultBatchSize = 100;
 
+    /// <summary>The most batches one run takes, so a run always ends.</summary>
+    public const int MaxBatches = 20;
+
+    /// <summary>Orders taken at a time; a test sets a small one.</summary>
+    public int BatchSize { get; init; } = DefaultBatchSize;
+
+    /// <summary>
+    /// Works through the due orders a batch at a time. An order with no email records nothing, so it
+    /// is due again at the next batch: each run remembers the orders it has seen and asks for others,
+    /// so those cannot fill every batch and starve the orders behind them.
+    /// </summary>
     public async Task<ReminderJobRun> RunAsync(CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var (sent, noEmail) = (0, 0);
-        foreach (var id in await DueIdsAsync(now, ct))
+        var seen = new HashSet<int>();
+        for (var batch = 0; batch < MaxBatches; batch++)
         {
-            switch (await SendForAsync(id, now, ct))
+            var ids = await DueIdsAsync(now, seen, ct);
+            if (ids.Count == 0)
             {
-                case Outcome.Sent:
-                    sent++;
-                    break;
-                case Outcome.NoEmail:
-                    noEmail++;
-                    break;
+                break;
+            }
+
+            foreach (var id in ids)
+            {
+                seen.Add(id);
+                switch (await SendForAsync(id, now, ct))
+                {
+                    case Outcome.Sent:
+                        sent++;
+                        break;
+                    case Outcome.NoEmail:
+                        noEmail++;
+                        break;
+                }
             }
         }
 
@@ -137,19 +159,20 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
         NoEmail,
     }
 
-    private async Task<List<int>> DueIdsAsync(DateTimeOffset now, CancellationToken ct)
+    private async Task<List<int>> DueIdsAsync(DateTimeOffset now, IReadOnlySet<int> seen, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var soon = now + ReminderPlanner.Ahead;
         var enabled = db.Set<Branch>().Where(b => b.RemindersEnabled).Select(b => b.Id);
+        var skip = seen.ToList();
         var orders = await db.Orders().AsNoTracking()
-            .Where(o => enabled.Contains(o.BranchId))
+            .Where(o => enabled.Contains(o.BranchId) && !skip.Contains(o.Id))
             .Where(o => (o.Status == OrderStatus.Reserved && o.PickupAt <= soon && o.PickupAt > now)
                 || (o.Status == OrderStatus.OnRent && o.ReturnAt <= soon))
             .OrderBy(o => o.PickupAt)
             .Select(o => new { o.Id, o.Status, o.PickupAt, o.ReturnAt })
-            .Take(BatchSize * 10)
+            .Take(DefaultBatchSize * 10)
             .ToListAsync(ct);
         var ids = orders.Select(o => o.Id).ToList();
         var sent = (await db.Set<OrderReminder>().AsNoTracking().Where(r => ids.Contains(r.OrderId)).ToListAsync(ct))
@@ -207,9 +230,14 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
 }
 
 /// <summary>Runs <see cref="ReminderJob"/> every 15 minutes.</summary>
-public sealed partial class ReminderJobService(ReminderJob job, TimeProvider time, ILogger<ReminderJobService> logger) : BackgroundService
+public sealed partial class ReminderJobService(
+    ReminderJob job, TimeProvider time, IConfiguration configuration, ILogger<ReminderJobService> logger) : BackgroundService
 {
-    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(15);
+
+    /// <summary>Fifteen minutes unless <c>Reminders:IntervalMinutes</c> says otherwise (the end-to-end test shortens it).</summary>
+    private TimeSpan Interval =>
+        configuration.GetValue<int?>("Reminders:IntervalMinutes") is > 0 and var minutes ? TimeSpan.FromMinutes(minutes) : DefaultInterval;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

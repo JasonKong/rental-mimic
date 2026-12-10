@@ -12,5 +12,7 @@ services:
       # alternatives) come from this one address, and the finding test searches for a booked-out
       # product with many requests.
       RateLimiting__Public__PermitLimit: "5000"
+      # The reminder job runs every minute instead of every fifteen, so the test can see it work.
+      Reminders__IntervalMinutes: "1"
       # The script starts the app alone, without the dashboard: nothing to send telemetry to.
       OTEL_EXPORTER_OTLP_ENDPOINT: ""
