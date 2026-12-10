@@ -1,6 +1,7 @@
 import {
   AppstoreOutlined,
   AuditOutlined,
+  BarChartOutlined,
   CalculatorOutlined,
   CalendarOutlined,
   DollarOutlined,
@@ -20,7 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button, Layout, Menu, Space, Tag, Typography, type MenuProps } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLogout } from '../api/endpoints/auth/auth';
-import { isAdmin } from './permissions';
+import { canReadReports, isAdmin } from './permissions';
 import { roleLabels, useSession } from './session';
 
 const navigation: NonNullable<MenuProps['items']> = [
@@ -36,6 +37,11 @@ const navigation: NonNullable<MenuProps['items']> = [
   { key: '/customers', icon: <TeamOutlined />, label: 'Customers' },
   { key: '/price-lists', icon: <DollarOutlined />, label: 'Price lists' },
   { key: '/quote', icon: <CalculatorOutlined />, label: 'Quote' },
+];
+
+/** Region managers and admins read the reports. */
+const reportsNavigation: NonNullable<MenuProps['items']> = [
+  { key: '/reports', icon: <BarChartOutlined />, label: 'Reports' },
 ];
 
 /** Only admins manage users and read the audit log. */
@@ -69,7 +75,11 @@ export function AppShell() {
         <Menu
           mode="inline"
           selectedKeys={[selected]}
-          items={isAdmin(me) ? [...navigation, ...adminNavigation] : navigation}
+          items={[
+            ...navigation,
+            ...(canReadReports(me) ? reportsNavigation : []),
+            ...(isAdmin(me) ? adminNavigation : []),
+          ]}
           onClick={({ key }) => void navigate(key)}
           aria-label="Main navigation"
         />

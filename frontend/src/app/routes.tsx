@@ -1,5 +1,5 @@
 import { Spin } from 'antd';
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
 import { ForbiddenPage, NotFoundPage } from './ErrorPages';
 import { HomePage } from './HomePage';
@@ -88,6 +88,28 @@ export const routes: RouteObject[] = [
                 lazy: () =>
                   import('../features/transfers/TransferPage').then((m) => ({
                     Component: m.TransferPage,
+                  })),
+              },
+              { path: 'reports', element: <Navigate to="/reports/utilisation" replace /> },
+              {
+                path: 'reports/utilisation',
+                lazy: () =>
+                  import('../features/reports/UtilisationPage').then((m) => ({
+                    Component: m.UtilisationPage,
+                  })),
+              },
+              {
+                path: 'reports/revenue',
+                lazy: () =>
+                  import('../features/reports/RevenuePage').then((m) => ({
+                    Component: m.RevenuePage,
+                  })),
+              },
+              {
+                path: 'reports/receivables',
+                lazy: () =>
+                  import('../features/reports/ReceivablesPage').then((m) => ({
+                    Component: m.ReceivablesPage,
                   })),
               },
               {
