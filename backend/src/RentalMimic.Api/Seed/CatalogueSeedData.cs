@@ -20,7 +20,8 @@ public static class CatalogueSeedData
         string Description,
         IReadOnlyList<ProductSpec> Specs,
         int TurnaroundMinutes,
-        bool IsActive);
+        bool IsActive,
+        int? ServiceIntervalDays = null);
 
     /// <summary>An asset; <c>Reason</c> and <c>HoursAgo</c> describe how it left service, when it has.</summary>
     public sealed record AssetSeed(
@@ -152,7 +153,9 @@ public static class CatalogueSeedData
                 kind.Description,
                 [new(kind.SpecName, measure), new("Power", kind.Power)],
                 family.TurnaroundMinutes,
-                !InactiveSkus.Contains(sku));
+                !InactiveSkus.Contains(sku),
+                // Machines that need a long turnaround are serviced twice a year, the rest once.
+                family.TurnaroundMinutes >= 120 ? 180 : 365);
         }));
 
     /// <summary>

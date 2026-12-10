@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RentalMimic.Api.Infrastructure.Email;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Shop;
@@ -83,6 +84,20 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
 
         Assert.Empty(await RemindersAsync());
         Assert.Empty(await ReminderEmailsAsync());
+    }
+
+    [Fact]
+    public async Task Orders_with_no_email_do_not_starve_the_orders_behind_them_when_a_batch_is_small()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder(pickupAt: "2027-03-02T08:00", returnAt: "2027-03-02T09:00")));
+        await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder(pickupAt: "2027-03-02T10:00", returnAt: "2027-03-02T11:00")));
+        var account = await ReservedForAccountAsync(pickup: "2027-03-02T12:00", back: "2027-03-02T13:00");
+        var job = new ReminderJob(Api.Services.GetRequiredService<IServiceScopeFactory>(), Api.Time, NullLogger<ReminderJob>.Instance) { BatchSize = 1 };
+
+        Assert.Equal(new ReminderJobRun(1, 2), await job.RunAsync(Ct));
+
+        Assert.Equal(account.Id, Assert.Single(await RemindersAsync()).OrderId);
     }
 
     [Fact]

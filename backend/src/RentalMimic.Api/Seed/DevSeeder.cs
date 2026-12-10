@@ -410,6 +410,7 @@ public sealed class DevSeeder(
                 Description = p.Description,
                 Specs = [.. p.Specs],
                 TurnaroundMinutes = p.TurnaroundMinutes,
+                ServiceIntervalDays = p.ServiceIntervalDays,
                 IsActive = p.IsActive,
             })
             .ToList();
