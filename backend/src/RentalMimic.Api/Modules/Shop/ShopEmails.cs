@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using RentalMimic.Api.Infrastructure.Email;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 
@@ -28,6 +30,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string OrderConfirmed = "OrderConfirmed";
         public const string OrderCancelled = "OrderCancelled";
         public const string InvoiceIssued = "InvoiceIssued";
+        public const string Reminder = "Reminder";
     }
 
     /// <summary>The link to confirm a new login's email, with the token that proves it came from the email.</summary>
@@ -162,6 +165,32 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph($"Your booking {orderNumber} is closed. Invoice {invoiceNumber} is for {total.Amount} {total.Currency}, with tax. Nothing more is owed.")
             .Link("See your invoice", options.Value.Link($"{OrdersPath}/{orderNumber}/invoice", new Dictionary<string, string>()))
             .Build());
+
+    /// <summary>A reminder about a pickup or a return (M19), to the customer's email, with times in the branch's time zone.</summary>
+    public void QueueReminder(string to, string? name, ReminderKind kind, string orderNumber, Branch branch, DateTimeOffset at)
+    {
+        var local = BranchTime.AtBranch(at, branch.TimeZoneId);
+        var (subject, line) = kind switch
+        {
+            ReminderKind.PickupTomorrow => (
+                $"Pick up your hire from Mimic Hire {branch.Name} tomorrow",
+                $"Your booking {orderNumber} is ready for pickup at {branch.Name} on {When(local)}."),
+            ReminderKind.ReturnTomorrow => (
+                $"Your hire {orderNumber} is due back tomorrow",
+                $"Your booking {orderNumber} is due back at {branch.Name} on {When(local)}."),
+            _ => (
+                $"Your hire {orderNumber} is overdue",
+                $"Your booking {orderNumber} was due back at {branch.Name} on {When(local)} and has not been returned. Please return it, or call the branch on {branch.Phone}."),
+        };
+        outbox.Queue(
+            to,
+            Purposes.Reminder,
+            new EmailBuilder(subject)
+                .Paragraph(Greeting(name))
+                .Paragraph(line)
+                .Paragraph($"The branch is at {branch.AddressLine}, {branch.City}. Call it on {branch.Phone} if your plans have changed.")
+                .Build());
+    }
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>
     internal static string When(DateTimeOffset atBranch) =>
