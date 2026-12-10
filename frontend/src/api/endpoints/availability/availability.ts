@@ -24,6 +24,8 @@ import type {
 import type {
   AvailabilityCalendarResponse,
   AvailabilityResponse,
+  BookServiceHeaders,
+  BookServiceRequest,
   BranchAvailability,
   CreateHoldHeaders,
   CreateHoldRequest,
@@ -35,10 +37,12 @@ import type {
   GetNearbyAvailabilityParams,
   HoldResponse,
   HttpValidationProblemDetails,
+  ListServiceDueParams,
   MaintenanceResponse,
   PagedResultOfProductAvailability,
   ProblemDetails,
   SearchAvailabilityParams,
+  ServiceDueItem,
   TimelineResponse,
 } from '../../model';
 
@@ -97,6 +101,228 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getListServiceDueUrl = (id: number, params?: ListServiceDueParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/branches/${id}/service-due?${stringifiedParams}`
+    : `/api/branches/${id}/service-due`;
+};
+
+export const listServiceDue = async (
+  id: number,
+  params?: ListServiceDueParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ServiceDueItem[]> => {
+  return apiFetch<ServiceDueItem[]>(getListServiceDueUrl(id, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListServiceDueQueryKey = (id: number, params?: ListServiceDueParams) => {
+  return [`/api/branches/${id}/service-due`, ...(params ? [params] : [])] as const;
+};
+
+export const getListServiceDueQueryOptions = <
+  TData = Awaited<ReturnType<typeof listServiceDue>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListServiceDueParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListServiceDueQueryKey(id, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listServiceDue>>> = ({ signal }) =>
+    listServiceDue(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListServiceDueQueryResult = NonNullable<Awaited<ReturnType<typeof listServiceDue>>>;
+export type ListServiceDueQueryError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+
+export function useListServiceDue<
+  TData = Awaited<ReturnType<typeof listServiceDue>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: undefined | ListServiceDueParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listServiceDue>>,
+          TError,
+          Awaited<ReturnType<typeof listServiceDue>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListServiceDue<
+  TData = Awaited<ReturnType<typeof listServiceDue>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListServiceDueParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listServiceDue>>,
+          TError,
+          Awaited<ReturnType<typeof listServiceDue>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListServiceDue<
+  TData = Awaited<ReturnType<typeof listServiceDue>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListServiceDueParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListServiceDue<
+  TData = Awaited<ReturnType<typeof listServiceDue>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListServiceDueParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListServiceDueQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBookServiceUrl = (id: number) => {
+  return `/api/assets/${id}/service`;
+};
+
+export const bookService = async (
+  id: number,
+  bookServiceRequest: BookServiceRequest,
+  headers?: BookServiceHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<MaintenanceResponse> => {
+  return apiFetch<MaintenanceResponse>(getBookServiceUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(bookServiceRequest),
+  });
+};
+
+export const getBookServiceMutationKey = () => ['bookService'] as const;
+
+export const getBookServiceMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bookService>>,
+    TError,
+    BookServiceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bookService>>,
+  TError,
+  BookServiceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getBookServiceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bookService>>,
+    BookServiceMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return bookService(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BookServiceMutationResult = NonNullable<Awaited<ReturnType<typeof bookService>>>;
+export type BookServiceMutationBody = BookServiceRequest;
+export type BookServiceMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type BookServiceMutationVariables = {
+  id: number;
+  data: BookServiceRequest;
+  headers?: BookServiceHeaders;
+};
+
+export const useBookService = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof bookService>>,
+      TError,
+      BookServiceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof bookService>>,
+  TError,
+  BookServiceMutationVariables,
+  TContext
+> => {
+  return useMutation(getBookServiceMutationOptions(options), queryClient);
+};
 export const getGetAvailabilityUrl = (params: GetAvailabilityParams) => {
   const normalizedParams = new URLSearchParams();
 

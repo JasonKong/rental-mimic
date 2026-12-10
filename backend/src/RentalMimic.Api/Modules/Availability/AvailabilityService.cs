@@ -34,7 +34,8 @@ public sealed record AvailabilityQuery(int BranchId, int ProductId, DateTime Fro
 }
 
 /// <summary>Chosen assets blocked for maintenance over a period given as instants.</summary>
-public sealed record BlockRequest(IReadOnlyList<int> AssetIds, DateTimeOffset StartAt, DateTimeOffset EndAt, string Note);
+public sealed record BlockRequest(
+    IReadOnlyList<int> AssetIds, DateTimeOffset StartAt, DateTimeOffset EndAt, string Note, BookingPurpose? Purpose = null);
 
 /// <summary>Chosen assets moving to another branch: from the planned dispatch, planned to arrive at <paramref name="ArriveAt"/> (M8).</summary>
 /// <summary>The units a transfer takes, from its planned dispatch to its planned arrival; <c>Note</c> names the transfer and where it goes.</summary>
@@ -287,7 +288,7 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var result = await BookChosenAsync(
-                request.AssetIds, BookingKind.Maintenance, request.StartAt, request.EndAt, request.EndAt, request.Note, ct);
+                request.AssetIds, BookingKind.Maintenance, request.StartAt, request.EndAt, request.EndAt, request.Note, ct, request.Purpose);
             if (result is BlockResult.Blocked)
             {
                 await transaction.CommitAsync(ct);
@@ -348,7 +349,8 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
         DateTimeOffset endAt,
         DateTimeOffset blockedUntil,
         string? note,
-        CancellationToken ct)
+        CancellationToken ct,
+        BookingPurpose? purpose = null)
     {
         var now = time.GetUtcNow();
         var ids = assetIds.Distinct().Order().ToList();
@@ -385,6 +387,7 @@ internal sealed class AvailabilityService(AppDbContext db, TimeProvider time, IC
             BlockedUntil = blockedUntil,
             Status = BookingStatus.Active,
             Note = note,
+            Purpose = purpose,
         })).ToList();
         db.Bookings().AddRange(bookings.Select(b => b.booking));
         try
