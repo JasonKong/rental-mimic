@@ -8568,6 +8568,113 @@
         }
       }
     },
+    "/api/reports/repairs": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "GetRepairsReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, yyyy-MM-dd, in the branch's time zone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, yyyy-MM-dd, included.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "description": "Only this branch; otherwise every branch the caller may read.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, from 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows per page, 1 to 100, default 20.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairsReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reports/receivables": {
       "get": {
         "tags": [
@@ -15456,6 +15563,35 @@
           }
         }
       },
+      "PagedResultOfRepairsRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairsRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfTransferSummary": {
         "required": [
           "items",
@@ -17109,6 +17245,40 @@
           "ReturnOverdue"
         ]
       },
+      "RepairFigures": {
+        "required": [
+          "repairs",
+          "retired",
+          "daysOut",
+          "cost",
+          "charged",
+          "notRecovered"
+        ],
+        "type": "object",
+        "properties": {
+          "repairs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retired": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "daysOut": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "charged": {
+            "type": "string"
+          },
+          "notRecovered": {
+            "type": "string"
+          }
+        }
+      },
       "RepairOutcome": {
         "enum": [
           "Repaired",
@@ -17230,11 +17400,100 @@
           }
         }
       },
+      "RepairsReportResponse": {
+        "required": [
+          "from",
+          "to",
+          "openRepairs",
+          "totals",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "openRepairs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairsTotals"
+            }
+          },
+          "rows": {
+            "$ref": "#/components/schemas/PagedResultOfRepairsRow"
+          }
+        }
+      },
+      "RepairsRow": {
+        "required": [
+          "branchId",
+          "branchCode",
+          "branchName",
+          "productId",
+          "sku",
+          "productName",
+          "currency",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/RepairFigures"
+          }
+        }
+      },
       "RepairStatus": {
         "enum": [
           "Open",
           "Closed"
         ]
+      },
+      "RepairsTotals": {
+        "required": [
+          "currency",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/RepairFigures"
+          }
+        }
       },
       "ReturnCondition": {
         "enum": [
