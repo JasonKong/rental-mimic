@@ -17,6 +17,7 @@ import type { ColumnsType } from 'antd/es/table';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useListServiceDue } from '../../api/endpoints/availability/availability';
+import { useListBranchRepairs } from '../../api/endpoints/catalogue/catalogue';
 import { useGetBranchBoard } from '../../api/endpoints/orders/orders';
 import type { BoardConflict, BoardOrder, BoardTransfer } from '../../api/model';
 import { ErrorResult } from '../../app/ErrorPages';
@@ -63,6 +64,11 @@ export function BranchBoardPage() {
   const serviceDue = useListServiceDue(
     branchId ?? 0,
     { within: 0 },
+    { query: { enabled: branchId !== undefined, meta: { handlesErrors: true } } },
+  );
+  const repairs = useListBranchRepairs(
+    branchId ?? 0,
+    { status: 'Open', pageSize: 1 },
     { query: { enabled: branchId !== undefined, meta: { handlesErrors: true } } },
   );
   const live = useLiveBoard(branchId, () => void board.refetch());
@@ -245,6 +251,20 @@ export function BranchBoardPage() {
               </Link>
             ) : (
               <Typography.Text type="secondary">No units are due for service.</Typography.Text>
+            )}
+          </BoardSection>
+          <BoardSection
+            title="Repairs"
+            count={repairs.data?.total ?? 0}
+            detail="Units under repair, as of now."
+          >
+            {repairs.data && repairs.data.total > 0 ? (
+              <Link to={`/branches/${branchId}?tab=repairs`}>
+                {repairs.data.total} {repairs.data.total === 1 ? 'unit is' : 'units are'} under
+                repair
+              </Link>
+            ) : (
+              <Typography.Text type="secondary">No units are under repair.</Typography.Text>
             )}
           </BoardSection>
           <BoardSection

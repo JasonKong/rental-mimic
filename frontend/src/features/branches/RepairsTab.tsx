@@ -1,0 +1,285 @@
+import {
+  App,
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Radio,
+  Segmented,
+  Skeleton,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useCloseRepair, useListBranchRepairs } from '../../api/endpoints/catalogue/catalogue';
+import type { BranchResponse, RepairOutcome, RepairResponse, RepairStatus } from '../../api/model';
+import { describeError } from '../../app/errors';
+import { ApiError } from '../../app/http';
+import { canManageBranch, canWorkAt } from '../../app/permissions';
+import { useSession } from '../../app/session';
+import { useFormErrorHandler } from '../../app/useFormErrorHandler';
+import { formatOrderTime } from '../orders/orderFormat';
+import { refreshAfterRepair } from './repairCache';
+
+const pageSize = 20;
+
+/** The API's outcome is nullable only while a repair is open. */
+type Outcome = NonNullable<RepairOutcome>;
+
+const outcomeLabels: Record<Outcome, string> = { Repaired: 'Repaired', Retired: 'Retired' };
+
+/** A cost as the API sent it, with its currency; display only. */
+function formatCost(repair: RepairResponse): string {
+  return repair.cost === null ? 'Not recorded' : `${repair.currency} ${repair.cost.toFixed(2)}`;
+}
+
+function describeDays(days: number): string {
+  return days === 0 ? 'Opened today' : days === 1 ? '1 day' : `${days} days`;
+}
+
+/**
+ * The branch's repairs (M20): the open ones, oldest first, and the closed ones. Staff of the
+ * branch close a repair as repaired; region managers and admins may also retire the unit.
+ */
+export function RepairsTab({ branch }: { branch: BranchResponse }) {
+  const me = useSession();
+  const [status, setStatus] = useState<RepairStatus>('Open');
+  const [page, setPage] = useState(1);
+  const [closing, setClosing] = useState<RepairResponse | null>(null);
+  const repairs = useListBranchRepairs(
+    branch.id,
+    { status, page, pageSize },
+    { query: { meta: { handlesErrors: true } } },
+  );
+  const canClose = canWorkAt(me, branch);
+
+  const unit = (repair: RepairResponse) => repair.assetTag;
+  const common: ColumnsType<RepairResponse> = [
+    { title: 'Unit', key: 'unit', render: (_, repair) => unit(repair) },
+    { title: 'Product', dataIndex: 'productName', key: 'product' },
+    { title: 'What is wrong', dataIndex: 'description', key: 'description' },
+    {
+      title: 'Order',
+      key: 'order',
+      render: (_, repair) =>
+        repair.orderId === null ? null : <Link to={`/orders/${repair.orderId}`}>Order</Link>,
+    },
+  ];
+  const columns: ColumnsType<RepairResponse> =
+    status === 'Open'
+      ? [
+          ...common,
+          { title: 'Opened', key: 'opened', render: (_, r) => formatOrderTime(r.openedAt) },
+          { title: 'Open for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
+          ...(canClose
+            ? [
+                {
+                  title: '',
+                  key: 'close',
+                  render: (_: unknown, repair: RepairResponse) => (
+                    <Button size="small" onClick={() => setClosing(repair)}>
+                      Close repair
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
+        ]
+      : [
+          ...common,
+          {
+            title: 'Outcome',
+            key: 'outcome',
+            render: (_, r) =>
+              r.outcome && (
+                <Tag color={r.outcome === 'Retired' ? 'default' : 'green'}>
+                  {outcomeLabels[r.outcome]}
+                </Tag>
+              ),
+          },
+          { title: 'Cost', key: 'cost', render: (_, r) => formatCost(r) },
+          {
+            title: 'Closed',
+            key: 'closed',
+            render: (_, r) => r.closedAt && formatOrderTime(r.closedAt),
+          },
+          { title: 'Out for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
+          { title: 'Note', dataIndex: 'closingNote', key: 'note' },
+        ];
+
+  return (
+    <>
+      <Segmented<RepairStatus>
+        aria-label="Which repairs"
+        value={status}
+        options={[
+          { value: 'Open', label: 'Open' },
+          { value: 'Closed', label: 'Closed' },
+        ]}
+        onChange={(next) => {
+          setStatus(next);
+          setPage(1);
+        }}
+        style={{ marginBottom: 16 }}
+      />
+      {repairs.isPending ? (
+        <Skeleton active />
+      ) : repairs.isError ? (
+        <Alert type="error" showIcon title={describeError(repairs.error).title} />
+      ) : repairs.data.total === 0 ? (
+        <Typography.Paragraph>
+          {status === 'Open' ? 'No units are under repair.' : 'No repairs have been closed.'}
+        </Typography.Paragraph>
+      ) : (
+        <Table<RepairResponse>
+          rowKey="id"
+          size="small"
+          columns={columns}
+          dataSource={repairs.data.items}
+          pagination={{
+            current: repairs.data.page,
+            pageSize: repairs.data.pageSize,
+            total: repairs.data.total,
+            showSizeChanger: false,
+            hideOnSinglePage: true,
+            onChange: setPage,
+          }}
+        />
+      )}
+      {closing && (
+        <CloseRepairModal
+          branch={branch}
+          repair={closing}
+          canRetire={canManageBranch(me, branch)}
+          onClose={() => setClosing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+interface CloseValues {
+  outcome: Outcome;
+  cost: number | null;
+  note: string;
+}
+
+/** Closes one repair as repaired, or retires the unit, with what it cost and a note. */
+function CloseRepairModal({
+  repair,
+  canRetire,
+  onClose,
+}: {
+  branch: BranchResponse;
+  repair: RepairResponse;
+  canRetire: boolean;
+  onClose: () => void;
+}) {
+  const [form] = Form.useForm<CloseValues>();
+  const chosen = Form.useWatch('outcome', form);
+  const queryClient = useQueryClient();
+  const { notification } = App.useApp();
+  const handleFormError = useFormErrorHandler(form);
+  const close = useCloseRepair({
+    mutation: {
+      meta: { handlesErrors: true },
+      onSuccess: (saved) => {
+        void refreshAfterRepair(queryClient);
+        notification.success({
+          title:
+            saved.outcome === 'Retired'
+              ? `${saved.assetTag} is retired.`
+              : `${saved.assetTag} is back in service.`,
+        });
+        onClose();
+      },
+      onError: (error) => {
+        if (error instanceof ApiError && error.code === 'STALE_VERSION') {
+          notification.warning({
+            title: 'Someone else changed this repair.',
+            description: 'The list now shows the current repair.',
+          });
+          void refreshAfterRepair(queryClient);
+          onClose();
+          return;
+        }
+
+        handleFormError(error);
+      },
+    },
+  });
+
+  return (
+    <Modal
+      open
+      title={`Close the repair of ${repair.assetTag}`}
+      okText="Close repair"
+      okButtonProps={{ danger: chosen === 'Retired' }}
+      confirmLoading={close.isPending}
+      onOk={() => form.submit()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">{repair.description}</Typography.Paragraph>
+      <Form<CloseValues>
+        form={form}
+        layout="vertical"
+        initialValues={{ outcome: 'Repaired', cost: null, note: '' }}
+        onFinish={(values) =>
+          close.mutate({
+            id: repair.id,
+            data: {
+              outcome: values.outcome,
+              cost: values.cost,
+              note: values.note.trim() === '' ? null : values.note.trim(),
+            },
+            headers: { 'If-Match': `"${repair.version}"` },
+          })
+        }
+      >
+        <Form.Item label="Outcome" name="outcome">
+          <Radio.Group
+            options={[
+              { value: 'Repaired', label: 'Repaired: back in service' },
+              {
+                value: 'Retired',
+                label: 'Not worth repairing: retire the unit',
+                disabled: !canRetire,
+              },
+            ]}
+          />
+        </Form.Item>
+        {chosen === 'Retired' && (
+          <Alert
+            type="warning"
+            showIcon
+            title="Retired is final: a retired asset cannot go back into service."
+            style={{ marginBottom: 16 }}
+          />
+        )}
+        <Form.Item
+          label={`Cost (${repair.currency}, before tax)`}
+          name="cost"
+          rules={[
+            { type: 'number', min: 0, max: 1_000_000, message: 'Use an amount from 0 to 1000000.' },
+          ]}
+        >
+          <InputNumber min={0} max={1_000_000} precision={2} style={{ width: 200 }} />
+        </Form.Item>
+        <Form.Item
+          label="Note"
+          name="note"
+          rules={[{ max: 500, message: 'Use at most 500 characters.' }]}
+        >
+          <Input.TextArea maxLength={500} showCount rows={3} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
