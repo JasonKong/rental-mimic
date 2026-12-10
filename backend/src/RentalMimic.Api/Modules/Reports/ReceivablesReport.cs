@@ -8,6 +8,7 @@ using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Reports;
@@ -123,20 +124,57 @@ internal static class ReceivablesReport
 
     internal static async Task<List<Line>> RowsAsync(AppDbContext db, IReadOnlyList<ReportBranch> branches, DateTimeOffset now, CancellationToken ct)
     {
+        var customers = await db.Set<Customer>().AsNoTracking().Select(c => new { c.Id, c.Code, c.Name }).ToDictionaryAsync(c => c.Id, ct);
         var lines = new List<Line>();
         foreach (var branch in branches)
         {
             var today = BranchRules.LocalDate(now, branch.TimeZoneId);
-            var open = await db.Orders().AsNoTracking()
-                .Where(o => o.BranchId == branch.Id && (o.Status == OrderStatus.Returned || o.Status == OrderStatus.OnRent))
-                .ToListAsync(ct);
-            foreach (var order in open)
+            ReceivableRow Row(
+                int orderId, string number, OrderStatus status, ReceivableKind kind, int customerId, DateTimeOffset since, decimal amount)
             {
-                var figures = await SettlementViews.FiguresAsync(db, order, ct);
-                if (figures.Balance > 0m)
+                var customer = customers[customerId];
+                var date = BranchRules.LocalDate(since, branch.TimeZoneId);
+                var age = Math.Max(0, today.DayNumber - date.DayNumber);
+                return new ReceivableRow(
+                    orderId, number, status, kind, customerId, customer.Code, customer.Name, branch.Id, branch.Code, branch.Name,
+                    branch.Currency, date, age, AgeBuckets.Of(age), Amounts.Format(amount));
+            }
+
+            // The balance is SettlementCalculator's, as the settlement endpoint reads it, but for
+            // every order at once: one query for each kind of figure, not one for each order.
+            var open = db.Orders().AsNoTracking()
+                .Where(o => o.BranchId == branch.Id && (o.Status == OrderStatus.Returned || o.Status == OrderStatus.OnRent));
+            var orders = await open
+                .Select(o => new { o.Id, o.Number, o.Status, o.CustomerId, o.Total, Since = o.ActualReturnAt ?? o.ReturnAt })
+                .ToListAsync(ct);
+            var charges = await (
+                from c in db.OrderCharges().AsNoTracking()
+                join o in open on c.OrderId equals o.Id
+                group c.Total by c.OrderId into g
+                select new { OrderId = g.Key, Total = g.Sum() }).ToDictionaryAsync(x => x.OrderId, x => x.Total, ct);
+            var deposits = await (
+                from p in db.Payments().AsNoTracking()
+                join o in open on p.OrderId equals o.Id
+                where p.Status == PaymentStatus.Paid
+                select new { p.OrderId, p.Amount }).ToDictionaryAsync(x => x.OrderId, x => x.Amount, ct);
+            var branchMoney = await (
+                from p in db.OrderPayments().AsNoTracking()
+                join o in open on p.OrderId equals o.Id
+                group p.Amount by new { p.OrderId, p.Kind } into g
+                select new { g.Key.OrderId, g.Key.Kind, Total = g.Sum() }).ToListAsync(ct);
+            var taken = branchMoney.Where(m => m.Kind == PaymentKind.Payment).ToDictionary(m => m.OrderId, m => m.Total);
+            var givenBack = branchMoney.Where(m => m.Kind == PaymentKind.Refund).ToDictionary(m => m.OrderId, m => m.Total);
+            foreach (var order in orders)
+            {
+                var balance = SettlementCalculator.Balance(new SettlementInput(
+                    order.Total,
+                    charges.TryGetValue(order.Id, out var charged) ? [charged] : [],
+                    deposits.GetValueOrDefault(order.Id),
+                    taken.GetValueOrDefault(order.Id),
+                    givenBack.GetValueOrDefault(order.Id)));
+                if (balance > 0m)
                 {
-                    var since = BranchRules.LocalDate(order.ActualReturnAt ?? order.ReturnAt, branch.TimeZoneId);
-                    lines.Add(await LineAsync(db, order, branch, ReceivableKind.Owing, since, today, figures.Balance, ct));
+                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.Owing, order.CustomerId, order.Since, balance), balance));
                 }
             }
 
@@ -144,27 +182,12 @@ internal static class ReceivablesReport
                 from i in db.Invoices().AsNoTracking()
                 join o in db.Orders().AsNoTracking() on i.OrderId equals o.Id
                 where o.BranchId == branch.Id && i.WrittenOff > 0m
-                select new { Order = o, i.WrittenOff }).ToListAsync(ct);
-            foreach (var item in writtenOff)
-            {
-                var since = BranchRules.LocalDate(item.Order.ActualReturnAt ?? item.Order.ReturnAt, branch.TimeZoneId);
-                lines.Add(await LineAsync(db, item.Order, branch, ReceivableKind.WrittenOff, since, today, item.WrittenOff, ct));
-            }
+                select new { o.Id, o.Number, o.Status, o.CustomerId, Since = o.ActualReturnAt ?? o.ReturnAt, i.WrittenOff }).ToListAsync(ct);
+            lines.AddRange(writtenOff.Select(w =>
+                new Line(Row(w.Id, w.Number, w.Status, ReceivableKind.WrittenOff, w.CustomerId, w.Since, w.WrittenOff), w.WrittenOff)));
         }
 
         return [.. lines.OrderByDescending(l => l.Row.AgeDays).ThenBy(l => l.Row.OrderNumber, StringComparer.Ordinal)];
-    }
-
-    private static async Task<Line> LineAsync(
-        AppDbContext db, Order order, ReportBranch branch, ReceivableKind kind, DateOnly since, DateOnly today, decimal amount, CancellationToken ct)
-    {
-        var customer = await db.Set<Customer>().AsNoTracking().Where(c => c.Id == order.CustomerId).Select(c => new { c.Id, c.Code, c.Name }).SingleAsync(ct);
-        var age = Math.Max(0, today.DayNumber - since.DayNumber);
-        return new Line(
-            new ReceivableRow(
-                order.Id, order.Number, order.Status, kind, customer.Id, customer.Code, customer.Name, branch.Id, branch.Code, branch.Name,
-                branch.Currency, since, age, AgeBuckets.Of(age), Amounts.Format(amount)),
-            amount);
     }
 
     internal static List<ReceivablesCurrencyTotals> TotalsOf(IReadOnlyList<Line> rows) =>

@@ -30,8 +30,20 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
 
         Assert.Equal(7, counts.Select(c => c.Code).Distinct().Count());
         Assert.All(counts.GroupBy(c => c.Code), branch => Assert.Equal(
-            [(OrderStatus.Quote, 2), (OrderStatus.Reserved, 3), (OrderStatus.OnRent, 2), (OrderStatus.Returned, 1), (OrderStatus.Closed, 2), (OrderStatus.Cancelled, 2)],
+            [(OrderStatus.Quote, 2), (OrderStatus.Reserved, 3), (OrderStatus.OnRent, 2), (OrderStatus.Returned, 1), (OrderStatus.Closed, 2 + OrderSeedData.HistoryWeeks), (OrderStatus.Cancelled, 2)],
             branch.OrderBy(c => c.Status).Select(c => (c.Status, c.Count))));
+    }
+
+    [Fact]
+    public async Task Each_of_the_ten_weeks_before_the_seed_has_a_closed_order_at_every_branch()
+    {
+        var closed = await Api.QueryAsync(db => db.Set<Order>().AsNoTracking().Where(o => o.Status == OrderStatus.Closed).ToListAsync(Ct));
+
+        Assert.All(closed.GroupBy(o => o.BranchId), branch =>
+        {
+            var weeks = branch.Select(o => (int)Math.Floor((Api.Time.GetUtcNow() - o.ReturnAt).TotalDays / 7)).Distinct().Count();
+            Assert.True(weeks >= OrderSeedData.HistoryWeeks, $"branch {branch.Key} has closed orders in {weeks} different weeks");
+        });
     }
 
     [Fact]
@@ -50,7 +62,8 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         Assert.All(invoices, i => Assert.Equal(0m, i.Total - i.DepositApplied - i.PaidAtBranch + i.RefundedAtBranch - i.WrittenOff));
         Assert.All(invoices.GroupBy(i => i.Number[..i.Number.IndexOf('-', StringComparison.Ordinal)]), region =>
             Assert.Equal(Enumerable.Range(1, region.Count()).Select(n => $"{region.Key}-INV-{n:D6}"), region.Select(i => i.Number).Order()));
-        Assert.Equal(7, refunds.Count);
+        // One a branch in the first batch, and weeks 4 and 8 of the history (every fourth).
+        Assert.Equal(7 * 3, refunds.Count);
 
         // One returned order per branch has a charge, still to be paid: for the damage, or for cleaning when no unit could be sent for repair.
         Assert.Equal(7, charges.Count);

@@ -62,7 +62,7 @@ internal sealed class OrderSeeder(
             }
 
             var today = BranchRules.LocalDate(now, branch.TimeZoneId);
-            var days = (await calendar.GetAsync(branch.Id, today.AddDays(-30), today.AddDays(30), ct) ?? [])
+            var days = (await calendar.GetAsync(branch.Id, today.AddDays(-(7 * OrderSeedData.HistoryWeeks) - 30), today.AddDays(30), ct) ?? [])
                 .Where(d => d.IsOpen)
                 .ToDictionary(d => d.Date);
             var place = new Placement(branch, today, days, products, customers, staff.GetValueOrDefault(branch.Id, adminId), now);

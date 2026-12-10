@@ -1501,6 +1501,8 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Performance.** Each report's query is measured on the large seed before and after any index, as M7 did, and the design records the numbers. The targets are a median under 300 ms for one branch and 1.5 s for all branches, over a quarter. The indexes, if any, are added in a migration with the plan that asked for them. Reports are not cached: a manager who has just closed an order expects to see it.
 
+**Measured.** On the large seed (10,000 assets, 100,168 bookings, 79,423 orders, 43,761 invoices over the quarter, 3,101 orders owing or written off), in Release, 10 timed runs after 10 to warm up, a quarter ending today: utilisation took a median of 101 ms for one branch and 1,150 ms for all seven; revenue 164 ms and 912 ms; receivables 56 ms and 371 ms. All are inside the targets, and no index was added. The first receivables query read each order's settlement one order at a time and took 2.7 s for one branch and 12.3 s for all; it now reads the charges, deposits and branch payments of every open order in one query each and applies `SettlementCalculator` in memory, which is the same calculator, and a test checks that the report's total is the sum of the settlement endpoint's balances. `seed-large` now issues an invoice and a card payment for each closed order, so revenue can be measured at size.
+
 **Tests**
 
 - Unit: `UtilisationCalculator` and `CsvWriter` with FsCheck, as above; the age buckets' edges (day 7 and 8, 30 and 31, 60 and 61) over random dates; a receivables total's identity.

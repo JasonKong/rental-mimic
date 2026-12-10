@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
@@ -149,6 +150,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             await progress.WriteLineAsync($"{branch.Code} done: {_orderCount} orders and {_orderBookings} order bookings so far.");
         }
 
+        await SaveInvoiceCountersAsync(ct);
         return new LargeSeedResult(
             added.Count,
             _orderCount,
@@ -506,6 +508,11 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
         var now = time.GetUtcNow();
         var first = await NumbersAsync(_orders.Count, ct);
         var codes = await db.Branches().ToDictionaryAsync(b => b.Id, b => b.Code, ct);
+        foreach (var (id, code) in codes)
+        {
+            _branchCodes[id] = code;
+        }
+
         foreach (var (pending, index) in _orders.Select((p, i) => (p, i)))
         {
             var order = pending.Order;
@@ -580,12 +587,102 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
                 .ExecuteUpdateAsync(set => set.SetProperty(t => t.CreatedAt, pending.RequestedAt).SetProperty(t => t.CreatedBy, pending.RequestedBy), ct);
         }
 
+        await AddInvoicesAsync(by, now, ct);
+
         _orderCount += _orders.Count;
         _orderBookings += bookings.Count;
         _orders.Clear();
         _blocks.Clear();
         _transfers.Clear();
         db.ChangeTracker.Clear();
+    }
+
+    private Dictionary<int, (int RegionId, string RegionCode)>? _regions;
+    private Dictionary<int, (string Sku, string Name, string Category)>? _products;
+    private readonly Dictionary<int, int> _invoiceCounts = [];
+    private readonly Dictionary<int, string> _branchCodes = [];
+
+    /// <summary>
+    /// A closed order's invoice and the card payment that settled it (M17), so revenue and its
+    /// payments can be measured at size. Numbers continue each region's counter, which is saved at
+    /// the end. The invoice copies the order's one line and has no charge, deposit or write-off.
+    /// </summary>
+    private async Task AddInvoicesAsync(int by, DateTimeOffset now, CancellationToken ct)
+    {
+        _regions ??= await db.Branches().Select(b => new { b.Id, b.RegionId, b.Region.Code }).ToDictionaryAsync(b => b.Id, b => (b.RegionId, b.Code), ct);
+        _products ??= await (
+            from p in db.Products()
+            join c in db.Set<Category>() on p.CategoryId equals c.Id
+            select new { p.Id, p.Sku, p.Name, Category = c.Name }).ToDictionaryAsync(p => p.Id, p => (p.Sku, p.Name, p.Category), ct);
+        var branchNames = await db.Branches().ToDictionaryAsync(b => b.Id, b => b.Name, ct);
+        var customers = await db.Customers().ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct);
+        foreach (var pending in _orders.Where(p => p.Status is OrderStatus.Closed))
+        {
+            var order = pending.Order;
+            var (regionId, regionCode) = _regions[order.BranchId];
+            if (!_invoiceCounts.TryGetValue(regionId, out var last))
+            {
+                last = await db.Database.SqlQuery<int>($"SELECT ISNULL(MAX([Last]), 0) AS [Value] FROM [InvoiceCounters] WHERE [RegionId] = {regionId}").SingleAsync(ct);
+            }
+
+            _invoiceCounts[regionId] = ++last;
+            var line = order.Lines[0];
+            var product = _products[line.ProductId];
+            var (customerCode, customerName) = customers[order.CustomerId];
+            var issuedAt = Earlier(order.ActualReturnAt!.Value.AddDays(1), now.AddMinutes(-10));
+            Money MoneyOf(decimal amount) => Money.Of(amount, order.Currency);
+            var lines = new List<InvoiceLine>
+            {
+                new(product.Sku, product.Name, line.Quantity, line.IsHalfDay, line.ChargeableDays, [], MoneyOf(line.Gross), MoneyOf(line.Gross), MoneyOf(line.Discount), MoneyOf(line.Net), [], product.Category),
+            };
+            db.Add(new Invoice
+            {
+                OrderId = order.Id,
+                Number = InvoiceNumber.For(regionCode, last),
+                IssuedAt = issuedAt,
+                Currency = order.Currency,
+                TaxRate = order.TaxRate,
+                OrderNumber = order.Number,
+                CustomerCode = customerCode,
+                CustomerName = customerName,
+                BranchCode = _branchCodes[order.BranchId],
+                BranchName = branchNames[order.BranchId],
+                Lines = OrderJson.Write(lines),
+                ChargeLines = "[]",
+                Gross = order.Gross,
+                Discount = order.Discount,
+                Subtotal = order.Subtotal,
+                HireTax = order.Tax,
+                ChargesNet = 0m,
+                ChargesTax = 0m,
+                Total = order.Total,
+                PaidAtBranch = order.Total,
+            });
+            db.Add(new OrderPayment
+            {
+                OrderId = order.Id,
+                Kind = PaymentKind.Payment,
+                Method = PaymentMethod.Card,
+                Amount = order.Total,
+                At = issuedAt.AddMinutes(-5),
+                TakenBy = by,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SaveInvoiceCountersAsync(CancellationToken ct)
+    {
+        foreach (var (regionId, last) in _invoiceCounts)
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                MERGE [InvoiceCounters] AS counter
+                USING (SELECT {regionId} AS [RegionId]) AS wanted ON counter.[RegionId] = wanted.[RegionId]
+                WHEN MATCHED THEN UPDATE SET counter.[Last] = {last}
+                WHEN NOT MATCHED THEN INSERT ([RegionId], [Last]) VALUES ({regionId}, {last});
+                """, ct);
+        }
     }
 
     /// <summary>The order's actual times and its events, as the API would have recorded them on the way to its status.</summary>

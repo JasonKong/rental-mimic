@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RentalMimic.Api.Modules.Availability;
+using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
@@ -30,6 +31,28 @@ public sealed class LargeSeedTests(ApiFactory api) : ApiTest(api)
         Assert.InRange(result.TotalBookings, Size.Bookings * 8 / 10, Size.Bookings * 12 / 10);
         Assert.True(result.MaintenanceBookings > 0 && result.ReleasedHolds > 0);
         Assert.Equal(0, await OverlapsAsync());
+    }
+
+    [Fact]
+    public async Task Every_closed_large_seed_order_has_an_invoice_numbered_without_gaps_and_a_payment_that_settles_it()
+    {
+        var (_, lastSeeded) = await FillAsync();
+
+        var closed = await Api.QueryAsync(db => db.Set<Order>().Where(o => o.Id > lastSeeded && o.Status == OrderStatus.Closed).Select(o => new { o.Id, o.Total }).ToListAsync(Ct));
+        var invoices = await Api.QueryAsync(db => db.Set<Invoice>().Where(i => i.OrderId > lastSeeded).ToListAsync(Ct));
+        var payments = await Api.QueryAsync(db => db.Set<OrderPayment>().Where(p => p.OrderId > lastSeeded).ToListAsync(Ct));
+        var counters = await Api.QueryAsync(db => db.Set<InvoiceCounter>().ToListAsync(Ct));
+        var all = await Api.QueryAsync(db => db.Set<Invoice>().Select(i => i.Number).ToListAsync(Ct));
+
+        Assert.NotEmpty(closed);
+        Assert.Equal(closed.Select(o => o.Id).Order(), invoices.Select(i => i.OrderId).Order());
+        Assert.All(invoices, i => Assert.Equal(0m, i.Total - i.DepositApplied - i.PaidAtBranch + i.RefundedAtBranch - i.WrittenOff));
+        Assert.Equal(closed.Sum(o => o.Total), payments.Sum(p => p.Amount));
+        // Numbers run from 1 in each region with no gap, and the region's counter says where they stop.
+        Assert.All(all.GroupBy(n => n[..n.IndexOf('-', StringComparison.Ordinal)]), region =>
+            Assert.Equal(Enumerable.Range(1, region.Count()).Select(n => $"{region.Key}-INV-{n:D6}"), region.Order()));
+        Assert.Equal(all.Count, counters.Sum(c => c.Last));
+        Assert.All(invoices, i => Assert.Contains("\"category\":\"", i.Lines, StringComparison.Ordinal));
     }
 
     [Fact]
