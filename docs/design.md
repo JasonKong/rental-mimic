@@ -1598,6 +1598,44 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: a reminder is sent once for each order and kind and never for an order that no longer needs it, shown by tests that run the job repeatedly and concurrently; a unit is due for service by the rule above and the due list agrees with a hand count in the tests; a booked service blocks the unit in availability like any maintenance block; every new endpoint passes the role matrix; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
 
+## M20 Repairs
+
+**Goal**: manage a broken unit as a job. Today a unit that comes back damaged goes to `UnderRepair` (M5) and stays there until someone changes its status by hand. Nothing says what is wrong beyond one line of reason, how long it has been out, what mending it cost, or whether the customer paid for it. M20 adds a repair as a record of its own: opened when a unit goes under repair, closed when it is mended or written off, with its cost, and a report that sets the cost of repairs against the damage charged to customers (M16). It uses assets and their status history (M1), check-in (M5), charges (M16), reports (M17) and the service tab of M19; the one new table is the repairs.
+
+**1. Repairs.** A repair belongs to one unit and is either `Open` or `Closed`.
+
+| Table | Columns |
+| --- | --- |
+| Repairs | Id, AssetId, OrderId (null unless a check-in opened it), Description, OpenedAt, OpenedBy, Status (`Open`, `Closed`), Outcome (`Repaired`, `Retired`; null while open), Cost (null until closed, may stay null), ClosedAt, ClosedBy, ClosingNote, RowVersion |
+
+- A unit has at most one open repair: a filtered unique index on `AssetId` where `Status = Open`. Whoever opens a second one at the same moment fails and gets 409 `CONFLICT`.
+- A unit is `UnderRepair` exactly while it has an open repair. The two change together in one transaction and one `AssetStatusChanges` row, whose reason is the description (opening) or the closing note (closing).
+- A repair is opened by check-in, through `IAssetRepairs` as today, with the order and the damage note as its description. It is opened by hand with `POST /api/assets/{id}/repairs` (a description of up to 500 characters) for a unit that is in service and not out on rent, by staff of the unit's branch, region managers of its region and admins. A unit already under repair or retired is refused (409 `INVALID_TRANSITION`).
+- `POST /api/repairs/{id}/close` with `If-Match` takes an outcome, an optional cost (0 to 1,000,000, two decimals, in the currency of the branch's region, tax not included) and an optional note of up to 500 characters. `Repaired` puts the unit back in service and may be done by the same people who may open a repair; `Retired` retires it, as a status change does, and only region managers and admins may do it. A closed repair cannot be changed or opened again; a unit that breaks again gets a new repair. `PUT /api/repairs/{id}` with `If-Match` corrects the description of an open repair.
+- The status endpoint of M1 no longer moves a unit to or from `UnderRepair`: it answers 409 `INVALID_TRANSITION` and says to use repairs. A unit retired while in service is unchanged. This replaces the M1 rule that region managers and admins change status by hand.
+- The migration opens a repair for each unit that is under repair already, with the reason of its latest status change as the description and the time of that change as `OpenedAt`; the order, if the reason names one, is not guessed.
+- Reads: `GET /api/branches/{id}/repairs?status=open|closed&page&pageSize` (open ones oldest first, with the unit, its product, the description, the days open, the order if any; closed ones newest first), `GET /api/assets/{id}/repairs` (the unit's history, newest first) and `GET /api/orders/{id}/repairs` (the repairs its check-in opened). Anyone who works at the branch, its region manager and admins may read. Every write is checked against the unit's branch as it is now, since a transfer can move a unit (M8).
+- Time open is counted in calendar days of the branch's time zone, from the day it opened to the day it closed or today.
+
+**2. Cost against what the customer paid.** The pure `RepairRecoveryCalculator` takes a repair's cost and the `Damage` charges (M16) of its order that name its unit, and answers the amount charged to the customer (their net, before tax), the amount recovered (the smaller of the two) and the amount not recovered (cost less recovered). A repair with no order, no cost or no damage charge recovers nothing. It takes no `DbContext` and no clock. Its tests (FsCheck): recovered never exceeds the cost or the charge, recovered plus unrecovered is the cost, a larger charge never lowers what is recovered, and a repair with no cost has nothing to recover.
+
+**3. Repairs report.** `GET /api/reports/repairs?from&to&branchId` and `Accept: text/csv`, as the reports of M17: for repairs closed in the period (the branch's days), by product at each branch, the number of repairs, the days the units were out, the cost, the damage charged, the amount not recovered, and how many ended in retirement. Totals come first and cover everything; the rows are paged as the utilisation report's are; money has one block per currency. Region managers and admins read it, staff get 403. A repair still open is counted in none of it, and the page says how many are open.
+
+**Back office.** A "Repairs" tab on the branch page (the open repairs with their age, a "Close repair" dialog for the outcome, cost and note, and the closed ones below); a count of open repairs on the branch board next to the service count of M19; on the unit's page its repairs; on the order page the repairs its check-in opened; the status dialog no longer offers repair and has "Send for repair" instead. A "Repairs" report under Reports with the same filters in the address and a CSV button.
+
+**4. Seed, measurement and tests.** The seed gives each branch a few repairs: one open (some days old), two closed (one repaired with a cost, one retired), and one for an order with a damage charge, and it adds a history of services to the units of M19 so the Service due tab shows a mix of due and not due instead of every unit overdue. The repairs list for a branch and the report are measured on the large seed with the others in `scripts/measure.sh` (target: a median under 300 ms); the design records the numbers.
+
+**Tests**
+
+- Unit: `RepairRecoveryCalculator` with FsCheck, as above.
+- Integration: check-in of a damaged unit opens exactly one repair and the unit is `UnderRepair`; opening and closing keep the status, the status history and the repair in step, also when the second of two requests at once fails; a repair cannot be opened for a unit on rent, under repair or retired, or closed twice; `Retired` needs a region manager or an admin; the status endpoint refuses to move a unit to or from `UnderRepair`; the migration's backfill (a unit under repair gets one open repair with its last reason); the branch's list is limited to the branch and ordered as above; the report agrees with a hand count of orders built through the API (a repair with a damage charge, one with a smaller charge than its cost, one with none, one retired), and by currency; every new endpoint in the role matrix (admin, own region's manager, another region's manager, staff of the branch, staff of another branch, signed out).
+- Back office (Vitest): the Repairs tab and its dialog, the open dialog on the unit's page, the status dialog without repair, the board's count, the report page.
+- End to end: staff check in a rented unit as damaged, the unit shows in the branch's Repairs tab and its product's free count falls by one, an admin closes the repair as repaired with a cost, the count rises again, and the Repairs report shows the cost.
+
+**Open questions.** Parts and labour as lines of a repair, an outside repairer, and a repair that blocks the unit only from a future date are left out; the cost is one amount. Whether a unit that is due for service should be serviced when it is repaired is left to staff.
+
+**Exit criteria**: a unit is under repair exactly while it has one open repair, shown by tests that open and close repairs concurrently and by the migration's backfill; check-in opens a repair for each damaged unit once; the cost against the damage charged agrees with a hand count in the tests; every new endpoint passes the role matrix; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1621,6 +1659,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M17 | Reports | Queries over many rows measured at size, the same figure in SQL and in tested code, no sums across currencies, CSV that cannot run as a formula |
 | M18 | Finding equipment | Reading prices and bands for a whole page in one query, ranking a search, suggestions computed from data in a pure function, keeping cached pages the same for every visitor |
 | M19 | Reminders and servicing | A background job that must send once however often it runs, a pure planner for what is due, a schedule computed from history, booking time through the same code as maintenance |
+| M20 | Repairs | A state that must follow a record, a unique index for one open job per unit, a migration that backfills from history, money recovered against money spent in a pure function |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
