@@ -10,6 +10,7 @@ public static class ReportsModule
 
     public static RouteGroupBuilder MapReportsModule(this RouteGroupBuilder api)
     {
+        // Each report also answers `Accept: text/csv` with the same figures as a file; the spec describes the JSON.
         var reports = api.MapGroup("/reports").WithTags("Reports");
         reports.MapGet("/utilisation", UtilisationReport.GetAsync)
             .WithName("GetUtilisationReport")
