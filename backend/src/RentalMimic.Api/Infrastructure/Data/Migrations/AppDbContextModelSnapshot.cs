@@ -17,7 +17,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1687,6 +1687,34 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderReminder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("OrderReminders", (string)null);
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Payments.Payment", b =>
                 {
                     b.Property<int>("Id")
@@ -2496,6 +2524,15 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .WithMany("Assets")
                         .HasForeignKey("OrderLineId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Orders.OrderReminder", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
