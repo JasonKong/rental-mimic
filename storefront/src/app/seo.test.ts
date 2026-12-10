@@ -60,6 +60,8 @@ describe('the sitemap', () => {
       'https://hire.example.nz/equipment/excavators/mini-excavator',
       'https://hire.example.nz/branches',
       'https://hire.example.nz/branches/auckland',
+      'https://hire.example.nz/how-hiring-works',
+      'https://hire.example.nz/deposits',
       'https://hire.example.nz/privacy',
       'https://hire.example.nz/terms',
     ]);

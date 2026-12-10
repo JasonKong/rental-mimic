@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { getBranch } from '@/lib/branches';
+import { getCategories } from '@/lib/catalogue';
 import { formatDate, formatTime, telHref, weekDays } from '@/lib/format';
 import { pageMetadata } from '@/lib/site';
 
@@ -30,6 +32,7 @@ export default async function BranchPage({ params }: BranchPageProps) {
   }
 
   const hours = new Map(branch.openingHours.map((day) => [day.dayOfWeek, day]));
+  const categories = await getCategories();
 
   return (
     <>
@@ -86,6 +89,32 @@ export default async function BranchPage({ params }: BranchPageProps) {
           </table>
         </section>
       </div>
+
+      <section aria-labelledby="hire" className="mt-10">
+        <h2 id="hire" className="text-xl font-semibold">
+          Hire from {branch.name}
+        </h2>
+        <p className="mt-2">
+          Choose {branch.name} when you check the dates on a product to see what it has free here.
+          Not sure how it works?{' '}
+          <Link href="/how-hiring-works" className="underline hover:text-brand-600">
+            Read how hiring works
+          </Link>
+          .
+        </p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {categories.map((category) => (
+            <li key={category.slug}>
+              <Link
+                href={`/equipment/${category.slug}`}
+                className="inline-block rounded-full border border-brand-600 px-3 py-1 text-sm text-brand-700 hover:bg-brand-50"
+              >
+                {category.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section aria-labelledby="closures" className="mt-10">
         <h2 id="closures" className="text-xl font-semibold">

@@ -46,6 +46,29 @@ describe('page metadata', () => {
         description: 'A small excavator.',
         images: [{ url: '/api/public/images/a.png', width: 480, height: 360, alt: 'The front.' }],
       },
+      twitter: {
+        card: 'summary',
+        title: 'Mini excavator hire · Mimic Hire',
+        description: 'A small excavator.',
+        images: [{ url: '/api/public/images/a.png', alt: 'The front.' }],
+      },
+    });
+  });
+
+  it('shares a page with no picture of its own with the default card', () => {
+    const meta = pageMetadata({ title: 'Terms', description: 'T.', path: '/terms' });
+
+    expect(meta.openGraph?.images).toEqual([
+      {
+        url: '/og-default.png',
+        width: 1200,
+        height: 630,
+        alt: 'Mimic Hire, equipment hire, a made-up company',
+      },
+    ]);
+    expect(meta.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Terms · Mimic Hire',
     });
   });
 

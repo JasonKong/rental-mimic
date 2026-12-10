@@ -5,7 +5,7 @@ import { siteUrl } from '@/lib/site';
 
 /**
  * Every page worth finding: the home page, the equipment and its categories, the active products,
- * the branches and the two short pages. Without dates: the public API does not say when a
+ * the branches and the short pages. Without dates: the public API does not say when a
  * product last changed.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -22,6 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...products.map(productHref),
     '/branches',
     ...branches.map((branch) => `/branches/${branch.slug}`),
+    '/how-hiring-works',
+    '/deposits',
     '/privacy',
     '/terms',
   ];
