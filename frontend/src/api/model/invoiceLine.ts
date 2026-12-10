@@ -20,4 +20,6 @@ export interface InvoiceLine {
   discount: Money;
   net: Money;
   units: string[];
+  /** @nullable */
+  category?: string | null;
 }
