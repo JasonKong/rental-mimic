@@ -1514,6 +1514,53 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: the three reports agree with the order pages and invoices they are made from (tests that compute the same figure from the settlement endpoint and from the report); no spreadsheet formula can be planted through a CSV, shown by a test; the large seed's medians meet the targets or the design says why not; the scope matrix passes; CI is green.
 
+## M18 Finding equipment
+
+**Goal**: help a visitor find what they need and see what it costs before they commit. The storefront (M11, M13) already shows a band and a list price once a visitor has picked a product, a branch and dates, and the catalogue API already searches by name; what is missing is the way there. Prices only appear on a product page after a choice. Search only works inside one category, and the storefront has no search box on every page. A visitor cannot ask "what is free next weekend at Hamilton?", and a visitor told "none" is left alone. M18 adds those four things. It adds no table and no new kind of customer data; it reads what M3, M4, M9 and M13 already know.
+
+**What stays as it is.** Catalogue pages stay cached and the same for every visitor (M11), so anything that depends on a branch, dates or today's prices is read from the browser, as the booking panel does. A price is always the list price (no customer's discount), before any hold. Counts of free units stay internal: the public sees bands (M13). Public endpoints stay anonymous, rate limited and `no-store`.
+
+**1. Prices on the catalogue.** Each product card and product page shows "from NZ$xx a day": the lowest full-day list rate for the product over the branches of the visitor's chosen region, or every branch when none is chosen.
+
+- `GET /api/public/rates?product=<slug>&product=...` (up to 50 slugs) answers, for each product, the lowest list day rate per currency and the branch that has it, or none when no price list has a rate. It reads the same price lists as `PriceCalculator` through `IPriceCalculator` (no second copy of the rules), and only for active branches and products. A currency is never converted or compared with another: a product priced in NZD and AUD shows one line each.
+- A product page's rates are read by the browser after the page loads; a category page reads one request for its whole page. A failed read shows nothing, not an error.
+- Structured data stays without a price (M11), since it is cached.
+
+**2. Search across the site.** A search box in the storefront's header, and `/search?q=` listing active products from every category, paged, with the category and the "from" price of each.
+
+- The catalogue endpoint already takes a search with no category; this adds ranking: a name that starts with the text, then one that contains it, then one whose description does, then by name. The rank is computed in the query.
+- Text is trimmed, at most 80 characters, and matched as text: `%`, `_` and `[` match themselves, not any characters (EF Core's `Contains` escapes them, and a test says so). An empty search lists nothing, with the popular categories.
+- Search results are read fresh and are not indexed by search engines (`noindex`).
+
+**3. What is free on these dates.** A category page and the search page take a branch and a period (the same fields as the booking panel) and then show each product's band and price for it, and can hide those with band `None`.
+
+- `GET /api/public/availability/products?branch&from&to&category&q&page&pageSize` is the list form of M13's endpoint: for each product in the page it answers the band for one unit and the list price for the period. The period follows M13's rules and gives field errors the same way. The page of products is chosen first (name order or the rank above), and the bands are then worked out for that page only, in one query, so a large category does not mean a large availability read.
+- Hiding "none" happens after the bands are known, so a page can hold fewer than a full page's products and its count says how many were hidden. This is simple and honest; filtering before paging is left out for now (see Open questions).
+- The choice is kept in the address, and it carries to the product page, where the booking panel starts with it.
+
+**4. When the answer is none.** The booking panel, instead of a dead end, offers: the same product and dates at other branches (with their bands), and the same branch with the pickup moved by up to seven days either way that has at least `Available` or `Few`.
+
+- A pure `AlternativeFinder` takes the bands as data and returns the nearest options, by distance in days then by branch name; it takes no `DbContext` and no clock. Its tests: no alternative is returned that was not offered to it, the order is stable, and a search with nothing free returns nothing.
+- `GET /api/public/availability/alternatives?branch&product&quantity&from&to` returns at most five, computed from one availability read for the window rather than one read for each day. Each alternative is a period or a branch and its band and price, and keeps the same period length.
+- Alternatives are suggestions: a visitor still adds to the cart through M13's rules, and a hold can still be refused.
+
+**5. Pages that answer questions.** A few static pages, written once: how a hire works (pick up, return, late return), what the deposit is and when it comes back, how long holds last, what to bring. Each branch page says what the branch hires and links to its categories. Every page gets a title, a description and Open Graph and Twitter tags, with an image per product and a default; the sitemap lists the new pages.
+
+**Performance.** The three new reads (rates, product bands, alternatives) and the search are measured on the large seed before and after any index, as M7 did, and the design records the numbers. The target is a median under 150 ms for a page of 24 products, since a visitor is waiting for each.
+
+**Tests**
+
+- Unit: `AlternativeFinder` with FsCheck, as above; the search rank's order; the escaping of search text.
+- Integration: rates take the lowest day rate per currency, ignore inactive branches and products, and show nothing for a product with no rate; a price list change shows at once; the product list's bands agree with M13's endpoint for the same product, branch and period (a test that asks both); a branch outside the booking window gives a field error; the alternatives of a product that is fully booked at one branch and free at another; every endpoint is anonymous and `no-store`; the rate limit applies.
+- Frontend (Vitest): the "from" price and its failure; the search box; the date and branch choice kept in the address; hiding none; the alternatives.
+- Without JavaScript: a category page and the search page still list the products; the price, the bands and the alternatives need JavaScript, and the page says so.
+- Accessibility: axe passes on the new pages; the search box has a label and the results are announced.
+- End to end: a visitor searches for a product from the home page, narrows by branch and weekend, opens a product, sees the same band and price in the booking panel, and, for a fully booked weekend, takes an alternative and adds it to the cart.
+
+**Open questions.** Filtering out "none" before paging would need the free units of every product in one query; it is a later step if the large seed shows it is cheap. Whether to show "from" prices when a customer is signed in with their own list is also left out: it would make the cached page depend on who is looking.
+
+**Exit criteria**: a visitor can find a product from any page, see what it costs and whether it is free before adding it, and is offered something when it is not; the product list's bands and prices agree with the booking panel's for the same choice, shown by a test; no page that is cached depends on the visitor; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1535,6 +1582,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M15 | Upkeep | Code scanning, a time zone test that depended on the machine, SMTP login settings, publishing images to a registry |
 | M16 | Settlement | Money that adds up: a pure balance calculation, gap-free invoice numbers under concurrency, tables that cannot be changed, an invoice that never changes after it is issued |
 | M17 | Reports | Queries over many rows measured at size, the same figure in SQL and in tested code, no sums across currencies, CSV that cannot run as a formula |
+| M18 | Finding equipment | Reading prices and bands for a whole page in one query, ranking a search, suggestions computed from data in a pure function, keeping cached pages the same for every visitor |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
