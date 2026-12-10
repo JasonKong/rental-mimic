@@ -149,3 +149,51 @@ public sealed class AssetStatusChange
     /// <summary>The user who made the change.</summary>
     public int By { get; set; }
 }
+
+public enum RepairStatus
+{
+    Open,
+    Closed,
+}
+
+public enum RepairOutcome
+{
+    Repaired,
+    Retired,
+}
+
+/// <summary>
+/// The job of mending one unit (M20). A unit is under repair exactly while it has an open repair;
+/// opening and closing change its status in the same save.
+/// </summary>
+public sealed class Repair
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+
+    /// <summary>The order whose check-in found the damage; null for a repair opened by hand. It has no foreign key: the Catalogue module does not refer to orders.</summary>
+    public int? OrderId { get; set; }
+
+    public string Description { get; set; } = string.Empty;
+
+    public DateTimeOffset OpenedAt { get; set; }
+
+    public int OpenedBy { get; set; }
+
+    public RepairStatus Status { get; set; }
+
+    /// <summary>Null while the repair is open.</summary>
+    public RepairOutcome? Outcome { get; set; }
+
+    /// <summary>What it cost, in the currency of the branch's region and without tax; null until closed, and may stay null.</summary>
+    public decimal? Cost { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    public int? ClosedBy { get; set; }
+
+    public string? ClosingNote { get; set; }
+
+    public byte[] RowVersion { get; set; } = [];
+}

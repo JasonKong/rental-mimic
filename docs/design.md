@@ -352,7 +352,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 - `GET /api/products?q&categoryId&active&sort&page&pageSize`, `GET /api/products/{id}`, `POST`, `PUT`. `q` matches part of the SKU or name; a top-level `categoryId` includes its subcategories; `sort` is `name` (the default), `-name`, `sku` or `-sku`. Each product in the list carries the number of its assets that are not retired.
 - `GET /api/products/{id}/stock`: for each branch that holds the product's assets, the count per status.
 - `GET /api/assets?productId&branchId&status&q&page&pageSize`, `GET /api/assets/{id}`, `POST`, `PUT`. `q` matches part of the tag or serial number, and the list is ordered by tag. Admins add assets (`POST`: tag, product, branch, serial number and acquisition date; a new asset is in service) and correct them (`PUT` with `If-Match`: the serial number and acquisition date only).
-- `POST /api/assets/{id}/status` with the new status, a reason and `If-Match`: admins anywhere, region managers in their region. The change and its `AssetStatusChanges` row are saved together. `GET /api/assets/{id}/status-changes` returns the history, newest first, with who made each change.
+- `POST /api/assets/{id}/status` with the new status, a reason and `If-Match`: admins anywhere, region managers in their region. The change and its `AssetStatusChanges` row are saved together. `GET /api/assets/{id}/status-changes` returns the history, newest first, with who made each change. From M20 it moves a unit only to `Retired`: going under repair and coming back are done by repairs.
 
 **Rules**
 
@@ -360,7 +360,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 - `Sku` and `AssetTag` are unique. Asset tags match `^[A-Z]{3}-[0-9]{4}$`.
 - A SKU is up to 20 capital letters and digits, with single hyphens between them (`EXC-17`). Unlike branch codes and asset tags, it can be changed. A product has at most 20 specifications, each a name (unique within the product, ignoring case) and a value. Turnaround is 0 to 10,080 minutes (a week), and from M7 a check constraint holds the database to it too: the branch board relies on it.
 - `Retired` is final (409 `INVALID_TRANSITION`), and a status change must change the status (a field error otherwise).
-- From M5, a unit checked in damaged goes to `UnderRepair` through `IAssetRepairs`, with a status change that names the order and repeats the note. A unit already under repair or retired stays as it is.
+- From M5, a unit checked in damaged goes to `UnderRepair` through `IAssetRepairs`, with a status change that names the order and repeats the note. A unit already under repair or retired stays as it is. From M20 the same call also opens a repair for it.
 - An asset cannot have been acquired after today in its branch's time zone.
 - An asset's branch is set when it is created. Moving assets between branches is a later idea.
 - From M5 on, an asset that is out on rent cannot change status.

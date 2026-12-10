@@ -29,24 +29,32 @@ import type {
   CategoryTreeNode,
   ChangeAssetStatusHeaders,
   ChangeAssetStatusRequest,
+  CloseRepairHeaders,
+  CloseRepairRequest,
   CreateAssetRequest,
   CreateCategoryRequest,
   CreateProductRequest,
   HttpValidationProblemDetails,
   ListAssetsParams,
+  ListBranchRepairsParams,
   ListProductsParams,
+  OpenRepairRequest,
   OrderProductImagesRequest,
   PagedResultOfAssetSummary,
   PagedResultOfProductSummary,
+  PagedResultOfRepairResponse,
   ProblemDetails,
   ProductImageResponse,
   ProductResponse,
+  RepairResponse,
   UpdateAssetHeaders,
   UpdateAssetRequest,
   UpdateCategoryRequest,
   UpdateProductHeaders,
   UpdateProductImageRequest,
   UpdateProductRequest,
+  UpdateRepairHeaders,
+  UpdateRepairRequest,
   UploadProductImageParams,
 } from '../../model';
 
@@ -105,6 +113,342 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getListBranchRepairsUrl = (id: number, params?: ListBranchRepairsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/branches/${id}/repairs?${stringifiedParams}`
+    : `/api/branches/${id}/repairs`;
+};
+
+export const listBranchRepairs = async (
+  id: number,
+  params?: ListBranchRepairsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<PagedResultOfRepairResponse> => {
+  return apiFetch<PagedResultOfRepairResponse>(getListBranchRepairsUrl(id, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListBranchRepairsQueryKey = (id: number, params?: ListBranchRepairsParams) => {
+  return [`/api/branches/${id}/repairs`, ...(params ? [params] : [])] as const;
+};
+
+export const getListBranchRepairsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listBranchRepairs>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListBranchRepairsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListBranchRepairsQueryKey(id, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listBranchRepairs>>> = ({ signal }) =>
+    listBranchRepairs(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListBranchRepairsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listBranchRepairs>>
+>;
+export type ListBranchRepairsQueryError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+
+export function useListBranchRepairs<
+  TData = Awaited<ReturnType<typeof listBranchRepairs>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params: undefined | ListBranchRepairsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBranchRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listBranchRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListBranchRepairs<
+  TData = Awaited<ReturnType<typeof listBranchRepairs>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListBranchRepairsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBranchRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listBranchRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListBranchRepairs<
+  TData = Awaited<ReturnType<typeof listBranchRepairs>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListBranchRepairsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListBranchRepairs<
+  TData = Awaited<ReturnType<typeof listBranchRepairs>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  id: number,
+  params?: ListBranchRepairsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listBranchRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListBranchRepairsQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListAssetRepairsUrl = (id: number) => {
+  return `/api/assets/${id}/repairs`;
+};
+
+export const listAssetRepairs = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse[]> => {
+  return apiFetch<RepairResponse[]>(getListAssetRepairsUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListAssetRepairsQueryKey = (id: number) => {
+  return [`/api/assets/${id}/repairs`] as const;
+};
+
+export const getListAssetRepairsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssetRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAssetRepairsQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssetRepairs>>> = ({ signal }) =>
+    listAssetRepairs(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListAssetRepairsQueryResult = NonNullable<Awaited<ReturnType<typeof listAssetRepairs>>>;
+export type ListAssetRepairsQueryError = ErrorType<ProblemDetails>;
+
+export function useListAssetRepairs<
+  TData = Awaited<ReturnType<typeof listAssetRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssetRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listAssetRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetRepairs<
+  TData = Awaited<ReturnType<typeof listAssetRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssetRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listAssetRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetRepairs<
+  TData = Awaited<ReturnType<typeof listAssetRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListAssetRepairs<
+  TData = Awaited<ReturnType<typeof listAssetRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssetRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListAssetRepairsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getOpenRepairUrl = (id: number) => {
+  return `/api/assets/${id}/repairs`;
+};
+
+export const openRepair = async (
+  id: number,
+  openRepairRequest: OpenRepairRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getOpenRepairUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(openRepairRequest),
+  });
+};
+
+export const getOpenRepairMutationKey = () => ['openRepair'] as const;
+
+export const getOpenRepairMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openRepair>>,
+    TError,
+    OpenRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openRepair>>,
+  TError,
+  OpenRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOpenRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openRepair>>,
+    OpenRepairMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return openRepair(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenRepairMutationResult = NonNullable<Awaited<ReturnType<typeof openRepair>>>;
+export type OpenRepairMutationBody = OpenRepairRequest;
+export type OpenRepairMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type OpenRepairMutationVariables = { id: number; data: OpenRepairRequest };
+
+export const useOpenRepair = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof openRepair>>,
+      TError,
+      OpenRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof openRepair>>,
+  TError,
+  OpenRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getOpenRepairMutationOptions(options), queryClient);
+};
 export const getListCategoriesUrl = () => {
   return `/api/categories`;
 };
@@ -2080,4 +2424,295 @@ export const useChangeAssetStatus = <
   TContext
 > => {
   return useMutation(getChangeAssetStatusMutationOptions(options), queryClient);
+};
+export const getGetRepairUrl = (id: number) => {
+  return `/api/repairs/${id}`;
+};
+
+export const getRepair = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getGetRepairUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetRepairQueryKey = (id: number) => {
+  return [`/api/repairs/${id}`] as const;
+};
+
+export const getGetRepairQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRepair>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRepairQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRepair>>> = ({ signal }) =>
+    getRepair(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetRepairQueryResult = NonNullable<Awaited<ReturnType<typeof getRepair>>>;
+export type GetRepairQueryError = ErrorType<ProblemDetails>;
+
+export function useGetRepair<
+  TData = Awaited<ReturnType<typeof getRepair>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRepair>>,
+          TError,
+          Awaited<ReturnType<typeof getRepair>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepair<
+  TData = Awaited<ReturnType<typeof getRepair>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRepair>>,
+          TError,
+          Awaited<ReturnType<typeof getRepair>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepair<
+  TData = Awaited<ReturnType<typeof getRepair>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRepair<
+  TData = Awaited<ReturnType<typeof getRepair>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRepair>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetRepairQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUpdateRepairUrl = (id: number) => {
+  return `/api/repairs/${id}`;
+};
+
+export const updateRepair = async (
+  id: number,
+  updateRepairRequest: UpdateRepairRequest,
+  headers: UpdateRepairHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getUpdateRepairUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(updateRepairRequest),
+  });
+};
+
+export const getUpdateRepairMutationKey = () => ['updateRepair'] as const;
+
+export const getUpdateRepairMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRepair>>,
+    TError,
+    UpdateRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateRepair>>,
+  TError,
+  UpdateRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateRepair>>,
+    UpdateRepairMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return updateRepair(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateRepairMutationResult = NonNullable<Awaited<ReturnType<typeof updateRepair>>>;
+export type UpdateRepairMutationBody = UpdateRepairRequest;
+export type UpdateRepairMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type UpdateRepairMutationVariables = {
+  id: number;
+  data: UpdateRepairRequest;
+  headers: UpdateRepairHeaders;
+};
+
+export const useUpdateRepair = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateRepair>>,
+      TError,
+      UpdateRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateRepair>>,
+  TError,
+  UpdateRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateRepairMutationOptions(options), queryClient);
+};
+export const getCloseRepairUrl = (id: number) => {
+  return `/api/repairs/${id}/close`;
+};
+
+export const closeRepair = async (
+  id: number,
+  closeRepairRequest: CloseRepairRequest,
+  headers: CloseRepairHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getCloseRepairUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(closeRepairRequest),
+  });
+};
+
+export const getCloseRepairMutationKey = () => ['closeRepair'] as const;
+
+export const getCloseRepairMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof closeRepair>>,
+    TError,
+    CloseRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof closeRepair>>,
+  TError,
+  CloseRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCloseRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof closeRepair>>,
+    CloseRepairMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return closeRepair(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CloseRepairMutationResult = NonNullable<Awaited<ReturnType<typeof closeRepair>>>;
+export type CloseRepairMutationBody = CloseRepairRequest;
+export type CloseRepairMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type CloseRepairMutationVariables = {
+  id: number;
+  data: CloseRepairRequest;
+  headers: CloseRepairHeaders;
+};
+
+export const useCloseRepair = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof closeRepair>>,
+      TError,
+      CloseRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof closeRepair>>,
+  TError,
+  CloseRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getCloseRepairMutationOptions(options), queryClient);
 };

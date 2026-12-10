@@ -314,6 +314,8 @@ public static class AssetEndpoints
         {
             case StatusChangeCheck.Final:
                 return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "A retired asset stays retired.");
+            case StatusChangeCheck.UseRepairs:
+                return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "A unit goes under repair and comes back through its repair.");
             case StatusChangeCheck.Unchanged:
                 return ApiProblem.Validation("status", $"The asset is already {Describe(asset.Status)}.");
         }

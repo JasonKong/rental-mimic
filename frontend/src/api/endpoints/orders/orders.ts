@@ -52,6 +52,7 @@ import type {
   PagedResultOfOrderSummary,
   ProblemDetails,
   RemoveOrderChargeHeaders,
+  RepairResponse,
   SettlementResponse,
   UpdateOrderHeaders,
   UpdateOrderRequest,
@@ -1157,6 +1158,123 @@ export function useGetOrderReminders<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetOrderRemindersQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListOrderRepairsUrl = (id: number) => {
+  return `/api/orders/${id}/repairs`;
+};
+
+export const listOrderRepairs = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse[]> => {
+  return apiFetch<RepairResponse[]>(getListOrderRepairsUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListOrderRepairsQueryKey = (id: number) => {
+  return [`/api/orders/${id}/repairs`] as const;
+};
+
+export const getListOrderRepairsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listOrderRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListOrderRepairsQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrderRepairs>>> = ({ signal }) =>
+    listOrderRepairs(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListOrderRepairsQueryResult = NonNullable<Awaited<ReturnType<typeof listOrderRepairs>>>;
+export type ListOrderRepairsQueryError = ErrorType<ProblemDetails>;
+
+export function useListOrderRepairs<
+  TData = Awaited<ReturnType<typeof listOrderRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOrderRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listOrderRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListOrderRepairs<
+  TData = Awaited<ReturnType<typeof listOrderRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOrderRepairs>>,
+          TError,
+          Awaited<ReturnType<typeof listOrderRepairs>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListOrderRepairs<
+  TData = Awaited<ReturnType<typeof listOrderRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListOrderRepairs<
+  TData = Awaited<ReturnType<typeof listOrderRepairs>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListOrderRepairsQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -319,7 +319,7 @@ public static class OrderHandoverEndpoints
 
             var damaged = back.Where(u => u.ReturnCondition == ReturnCondition.Damaged).ToList();
             await context.Repairs.SendForRepairAsync(
-                [.. damaged.Select(u => new AssetRepair(u.AssetId, $"Returned damaged on {order.Number}: {u.ReturnNote}"))], context.Ct);
+                [.. damaged.Select(u => new AssetRepair(u.AssetId, $"Returned damaged on {order.Number}: {u.ReturnNote}", order.Id))], context.Ct);
 
             IReadOnlyList<string>? damagedTags = damaged.Count == 0
                 ? null

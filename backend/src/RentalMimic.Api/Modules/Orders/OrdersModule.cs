@@ -9,5 +9,5 @@ public static class OrdersModule
             .AddSingleton<ReminderJob>()
             .AddHostedService<ReminderJobService>();
 
-    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders().MapOrderReminders().MapOrderActions().MapOrderHandovers().MapBoard();
+    public static RouteGroupBuilder MapOrdersModule(this RouteGroupBuilder api) => api.MapOrders().MapOrderReminders().MapOrderRepairs().MapOrderActions().MapOrderHandovers().MapBoard();
 }

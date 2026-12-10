@@ -40,16 +40,16 @@ public sealed class CatalogueRulesTests
     }
 
     [Theory]
-    [InlineData(AssetStatus.InService, AssetStatus.UnderRepair, StatusChangeCheck.Allowed)]
+    [InlineData(AssetStatus.InService, AssetStatus.UnderRepair, StatusChangeCheck.UseRepairs)]
     [InlineData(AssetStatus.InService, AssetStatus.Retired, StatusChangeCheck.Allowed)]
-    [InlineData(AssetStatus.UnderRepair, AssetStatus.InService, StatusChangeCheck.Allowed)]
-    [InlineData(AssetStatus.UnderRepair, AssetStatus.Retired, StatusChangeCheck.Allowed)]
+    [InlineData(AssetStatus.UnderRepair, AssetStatus.InService, StatusChangeCheck.UseRepairs)]
+    [InlineData(AssetStatus.UnderRepair, AssetStatus.Retired, StatusChangeCheck.UseRepairs)]
     [InlineData(AssetStatus.InService, AssetStatus.InService, StatusChangeCheck.Unchanged)]
-    [InlineData(AssetStatus.UnderRepair, AssetStatus.UnderRepair, StatusChangeCheck.Unchanged)]
+    [InlineData(AssetStatus.UnderRepair, AssetStatus.UnderRepair, StatusChangeCheck.UseRepairs)]
     [InlineData(AssetStatus.Retired, AssetStatus.InService, StatusChangeCheck.Final)]
     [InlineData(AssetStatus.Retired, AssetStatus.UnderRepair, StatusChangeCheck.Final)]
     [InlineData(AssetStatus.Retired, AssetStatus.Retired, StatusChangeCheck.Final)]
-    public void Retired_is_final_and_a_change_must_change_something(AssetStatus from, AssetStatus to, StatusChangeCheck expected)
+    public void Retired_is_final_repairs_move_a_unit_under_repair_and_a_change_must_change_something(AssetStatus from, AssetStatus to, StatusChangeCheck expected)
     {
         Assert.Equal(expected, CatalogueRules.CheckStatusChange(from, to));
     }

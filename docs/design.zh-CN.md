@@ -352,7 +352,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - `GET /api/products?q&categoryId&active&sort&page&pageSize`、`GET /api/products/{id}`、`POST`、`PUT`。`q` 匹配 SKU 或名称的一部分；顶层的 `categoryId` 包括它的子分类；`sort` 是 `name`（默认）、`-name`、`sku` 或 `-sku`。列表里的每个产品都带有它未报废设备的数量。
 - `GET /api/products/{id}/stock`：持有该产品设备的每家分店，按状态分别计数。
 - `GET /api/assets?productId&branchId&status&q&page&pageSize`、`GET /api/assets/{id}`、`POST`、`PUT`。`q` 匹配资产编号或序列号的一部分，列表按资产编号排序。管理员可以添加设备（`POST`：资产编号、产品、分店、序列号和购入日期；新设备的状态是在用）和更正设备信息（`PUT`，带 `If-Match`：只能改序列号和购入日期）。
-- `POST /api/assets/{id}/status`：新状态、原因和 `If-Match`；管理员可以改任何设备，区域经理只能改本区域的设备。状态修改和对应的 `AssetStatusChanges` 记录一起保存。`GET /api/assets/{id}/status-changes` 返回状态历史，最新的在前，并注明每次是谁修改的。
+- `POST /api/assets/{id}/status`：新状态、原因和 `If-Match`；管理员可以改任何设备，区域经理只能改本区域的设备。状态修改和对应的 `AssetStatusChanges` 记录一起保存。`GET /api/assets/{id}/status-changes` 返回状态历史，最新的在前，并注明每次是谁修改的。从 M20 起它只能把设备改为 `Retired`：进入维修和回来都通过维修来完成。
 
 **规则**
 
@@ -360,7 +360,7 @@ API 项目在构建时写出 `openapi/rental-mimic.json`，orval 再把它转换
 - `Sku` 和 `AssetTag` 唯一。资产编号匹配 `^[A-Z]{3}-[0-9]{4}$`。
 - SKU 最多 20 个字符，由大写字母和数字组成，中间可以用单个连字符分隔（`EXC-17`）。与分店代码和资产编号不同，SKU 可以修改。一个产品最多有 20 条规格，每条是一个名称（在该产品内唯一，不区分大小写）和一个值。周转时间为 0 到 10,080 分钟（一周），从 M7 起数据库也用检查约束保证这一点：分店看板依赖它。
 - `Retired` 是终态（409 `INVALID_TRANSITION`），而且状态修改必须真的改变状态（否则返回字段错误）。
-- 从 M5 起，归还时损坏的设备通过 `IAssetRepairs` 转为 `UnderRepair`，状态修改记录里写明订单号并附上备注。已在维修或已报废的设备保持不变。
+- 从 M5 起，归还时损坏的设备通过 `IAssetRepairs` 转为 `UnderRepair`，状态修改记录里写明订单号并附上备注。已在维修或已报废的设备保持不变。从 M20 起，同一调用还会为它打开一次维修。
 - 设备的购入日期不能晚于其所在分店时区的今天。
 - 设备所属分店在创建时确定。分店之间调拨设备留作以后的想法。
 - 从 M5 起，正在出租中的设备不能改状态。

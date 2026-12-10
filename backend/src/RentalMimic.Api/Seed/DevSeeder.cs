@@ -450,6 +450,18 @@ public sealed class DevSeeder(
             })
             .ToList();
         db.AddRange(statusChanges);
+
+        // A unit under repair has its repair open (M20).
+        db.AddRange(newAssets
+            .Where(a => a.Seed.Status == AssetStatus.UnderRepair)
+            .Select(a => new Repair
+            {
+                AssetId = a.Asset.Id,
+                Description = a.Seed.Reason!,
+                OpenedAt = now.AddHours(-a.Seed.HoursAgo),
+                OpenedBy = adminId,
+                Status = RepairStatus.Open,
+            }));
         await db.SaveChangesAsync(ct);
 
         return (addedCategories, newProducts.Count, newAssets.Count, statusChanges.Count);

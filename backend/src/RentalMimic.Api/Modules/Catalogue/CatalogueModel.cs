@@ -20,6 +20,8 @@ internal static class CatalogueDb
     public static DbSet<ProductImage> ProductImages(this AppDbContext db) => db.Set<ProductImage>();
 
     public static DbSet<AssetStatusChange> AssetStatusChanges(this AppDbContext db) => db.Set<AssetStatusChange>();
+
+    public static DbSet<Repair> Repairs(this AppDbContext db) => db.Set<Repair>();
 }
 
 internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
@@ -135,5 +137,35 @@ internal sealed class AssetStatusChangeConfiguration : IEntityTypeConfiguration<
 
         change.HasOne<Asset>().WithMany().HasForeignKey(c => c.AssetId).OnDelete(DeleteBehavior.Restrict);
         change.HasOne<AppUser>().WithMany().HasForeignKey(c => c.By).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class RepairConfiguration : IEntityTypeConfiguration<Repair>
+{
+    public const int MaxTextLength = 500;
+    public const decimal MaxCost = 1_000_000m;
+
+    public void Configure(EntityTypeBuilder<Repair> repair)
+    {
+        repair.ToTable("Repairs", table =>
+        {
+            table.HasCheckConstraint("CK_Repairs_Closed", "([Status] = 'Open' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL) OR ([Status] = 'Closed' AND [Outcome] IS NOT NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL)");
+            table.HasCheckConstraint("CK_Repairs_Cost", $"[Cost] IS NULL OR [Cost] BETWEEN 0 AND {MaxCost.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        });
+        repair.Property(r => r.Description).HasMaxLength(MaxTextLength);
+        repair.Property(r => r.ClosingNote).HasMaxLength(MaxTextLength);
+        repair.Property(r => r.Status).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        repair.Property(r => r.Outcome).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        repair.Property(r => r.Cost).HasPrecision(19, 2);
+        repair.Property(r => r.RowVersion).IsRowVersion();
+
+        // One open repair per unit, whoever asks and however many at once.
+        repair.HasIndex(r => r.AssetId).IsUnique().HasFilter("[Status] = 'Open'").HasDatabaseName("UX_Repairs_OpenPerAsset");
+        repair.HasIndex(r => new { r.AssetId, r.OpenedAt });
+        repair.HasIndex(r => r.OrderId).HasFilter("[OrderId] IS NOT NULL");
+
+        repair.HasOne<Asset>().WithMany().HasForeignKey(r => r.AssetId).OnDelete(DeleteBehavior.Restrict);
+        repair.HasOne<AppUser>().WithMany().HasForeignKey(r => r.OpenedBy).OnDelete(DeleteBehavior.Restrict);
+        repair.HasOne<AppUser>().WithMany().HasForeignKey(r => r.ClosedBy).OnDelete(DeleteBehavior.Restrict);
     }
 }
