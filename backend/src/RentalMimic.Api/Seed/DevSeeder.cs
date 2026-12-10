@@ -32,11 +32,13 @@ public sealed record SeedResult(
     int PriceRates,
     int Orders,
     int Transfers,
-    int Images)
+    int Images,
+    int Repairs = 0,
+    int Services = 0)
 {
     public bool AddedNothing =>
         Regions + Branches + OpeningHours + Closures + Users + Categories + Products + Assets + StatusChanges
-        + MaintenanceBlocks + Customers + CustomerLogins + PriceLists + PriceRates + Orders + Transfers + Images == 0;
+        + MaintenanceBlocks + Customers + CustomerLogins + PriceLists + PriceRates + Orders + Transfers + Images + Repairs + Services == 0;
 }
 
 /// <summary>
@@ -109,6 +111,7 @@ public sealed class DevSeeder(
         var catalogue = await AddMissingCatalogueAsync(branchIds, ct);
         var pictures = await AddMissingPicturesAsync(ct);
         var maintenance = await AddMissingMaintenanceAsync(ct);
+        var services = await AddMissingServiceHistoryAsync(ct);
         var customers = await AddMissingCustomersAsync(ct);
         var customerLogins = await AddMissingCustomerLoginAsync(password, ct);
         var (priceLists, priceRates) = await AddMissingPriceListsAsync(regionIds, ct);
@@ -137,7 +140,9 @@ public sealed class DevSeeder(
             priceRates + customerRates,
             orders,
             transfers,
-            pictures);
+            pictures,
+            catalogue.Repairs,
+            services);
     }
 
     /// <summary>
@@ -362,7 +367,63 @@ public sealed class DevSeeder(
         return added;
     }
 
-    private async Task<(int Categories, int Products, int Assets, int StatusChanges)> AddMissingCatalogueAsync(
+    /// <summary>
+    /// A finished service (8 am to 5 pm, at the branch) for most units of a product with a service
+    /// schedule that has none yet, so the Service due tab shows units that are due and units that
+    /// are not (M20). A period another booking of the unit overlaps is left out.
+    /// </summary>
+    private async Task<int> AddMissingServiceHistoryAsync(CancellationToken ct)
+    {
+        var units = await (
+            from a in db.Assets()
+            join p in db.Products() on a.ProductId equals p.Id
+            join b in db.Branches() on a.BranchId equals b.Id
+            where a.Status != AssetStatus.Retired && p.ServiceIntervalDays != null
+            select new { a.Id, a.AssetTag, Interval = p.ServiceIntervalDays!.Value, b.TimeZoneId }).ToListAsync(ct);
+        var ids = units.Select(u => u.Id).ToList();
+        var serviced = (await db.Bookings()
+            .Where(b => ids.Contains(b.AssetId) && b.Kind == BookingKind.Maintenance && b.Purpose == BookingPurpose.Service)
+            .Select(b => b.AssetId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
+        var now = time.GetUtcNow();
+        var added = 0;
+        foreach (var unit in units.Where(u => !serviced.Contains(u.Id)))
+        {
+            if (RepairSeedData.DaysSinceServiceOf(unit.AssetTag, unit.Interval) is not { } daysAgo)
+            {
+                continue;
+            }
+
+            var day = DateOnly.FromDateTime(BranchTime.AtBranch(now, unit.TimeZoneId).DateTime).AddDays(-daysAgo);
+            var startAt = BranchTime.ToInstant(day.ToDateTime(AvailabilitySeedData.StartsAt), unit.TimeZoneId)!.Value;
+            var endAt = BranchTime.ToInstant(day.ToDateTime(AvailabilitySeedData.EndsAt), unit.TimeZoneId)!.Value;
+            if (await db.Bookings().Live(now).Overlapping(startAt, endAt).AnyAsync(b => b.AssetId == unit.Id, ct))
+            {
+                continue;
+            }
+
+            db.Add(new Booking
+            {
+                GroupId = Guid.CreateVersion7(now),
+                AssetId = unit.Id,
+                Kind = BookingKind.Maintenance,
+                Purpose = BookingPurpose.Service,
+                StartAt = startAt,
+                EndAt = endAt,
+                BlockedUntil = endAt,
+                Status = BookingStatus.Active,
+                Note = "Scheduled service",
+            });
+            added++;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return added;
+    }
+
+    private async Task<(int Categories, int Products, int Assets, int StatusChanges, int Repairs)> AddMissingCatalogueAsync(
         Dictionary<string, int> branchIds, CancellationToken ct)
     {
         var existing = await db.Categories().Select(c => new { c.Id, c.ParentId, c.Name, c.Slug, c.SortOrder }).ToListAsync(ct);
@@ -452,7 +513,7 @@ public sealed class DevSeeder(
         db.AddRange(statusChanges);
 
         // A unit under repair has its repair open (M20).
-        db.AddRange(newAssets
+        var repairs = newAssets
             .Where(a => a.Seed.Status == AssetStatus.UnderRepair)
             .Select(a => new Repair
             {
@@ -461,10 +522,41 @@ public sealed class DevSeeder(
                 OpenedAt = now.AddHours(-a.Seed.HoursAgo),
                 OpenedBy = adminId,
                 Status = RepairStatus.Open,
-            }));
+            })
+            .ToList();
+
+        // Some units in service were repaired in the past: a closed repair with its cost, and the two status changes that went with it.
+        foreach (var (seed, asset) in newAssets.Where(a => a.Seed.Status == AssetStatus.InService))
+        {
+            if (RepairSeedData.ClosedRepairOf(seed.AssetTag) is not { } past)
+            {
+                continue;
+            }
+
+            var opened = now.AddDays(-past.OpenedDaysAgo);
+            var closed = opened.AddDays(past.DaysOut);
+            repairs.Add(new Repair
+            {
+                AssetId = asset.Id,
+                Description = past.Description,
+                OpenedAt = opened,
+                OpenedBy = adminId,
+                Status = RepairStatus.Closed,
+                Outcome = RepairOutcome.Repaired,
+                Cost = past.Cost,
+                ClosedAt = closed,
+                ClosedBy = adminId,
+                ClosingNote = past.ClosingNote,
+            });
+            db.AddRange(
+                new AssetStatusChange { AssetId = asset.Id, FromStatus = AssetStatus.InService, ToStatus = AssetStatus.UnderRepair, Reason = past.Description, At = opened, By = adminId },
+                new AssetStatusChange { AssetId = asset.Id, FromStatus = AssetStatus.UnderRepair, ToStatus = AssetStatus.InService, Reason = past.ClosingNote ?? "Repaired", At = closed, By = adminId });
+        }
+
+        db.AddRange(repairs);
         await db.SaveChangesAsync(ct);
 
-        return (addedCategories, newProducts.Count, newAssets.Count, statusChanges.Count);
+        return (addedCategories, newProducts.Count, newAssets.Count, statusChanges.Count, repairs.Count);
     }
 
     /// <summary>Category names compare as the database does: without regard to case.</summary>

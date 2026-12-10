@@ -29,6 +29,16 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
 
     private static readonly int ExpectedStatusChanges = CatalogueSeedData.Assets.Count(a => a.Status != AssetStatus.InService);
 
+    /// <summary>The open repairs of the units seeded under repair, and the closed repairs of the history (M20).</summary>
+    private static readonly int ExpectedRepairs = CatalogueSeedData.Assets.Count(a => a.Status == AssetStatus.UnderRepair)
+        + CatalogueSeedData.Assets.Count(a => a.Status == AssetStatus.InService && RepairSeedData.ClosedRepairOf(a.AssetTag) is not null);
+
+    /// <summary>The services of the history: units that are not retired, of a product with a schedule, that the history says were serviced.</summary>
+    private static readonly int ExpectedServices = CatalogueSeedData.Assets
+        .Where(a => a.Status != AssetStatus.Retired)
+        .Join(CatalogueSeedData.Products.Where(p => p.ServiceIntervalDays is not null), a => a.Sku, p => p.Sku, (a, p) => (a.AssetTag, Interval: p.ServiceIntervalDays!.Value))
+        .Count(u => RepairSeedData.DaysSinceServiceOf(u.AssetTag, u.Interval) is not null);
+
     /// <summary>How a seeded order's check-in records a damaged unit's status change.</summary>
     private const string DamagedPrefix = "Returned damaged on ";
 
@@ -42,7 +52,8 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
                 Regions: 4, Branches: 7, OpeningHours: 7 * 6, Closures: ExpectedClosures, Users: 14,
                 Categories: 12, Products: 60, Assets: 600, StatusChanges: ExpectedStatusChanges,
                 MaintenanceBlocks: AvailabilitySeedData.Maintenance.Count, Customers: 48, CustomerLogins: 1, PriceLists: 4 + 2, PriceRates: 60 + 60 + 60 + 58 + 12 + 8,
-                Orders: 7 * OrderSeedData.Orders.Count + 1, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60),
+                Orders: 7 * OrderSeedData.Orders.Count + 1, Transfers: 3 * TransferSeedData.Transfers.Count, Images: 60,
+                Repairs: ExpectedRepairs, Services: ExpectedServices),
             result);
         var counts = await CountsAsync();
         Assert.Equal((4, 7, 42, ExpectedClosures, 14), (counts.Regions, counts.Branches, counts.Hours, counts.Closures, counts.Users));
@@ -292,6 +303,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         var changes = await Api.QueryAsync(db => db.Set<AssetStatusChange>()
             .Where(c => !c.Reason.StartsWith(DamagedPrefix))
             .Join(db.Set<Asset>(), c => c.AssetId, a => a.Id, (c, a) => new { c, a.Status })
+            .Where(x => x.Status != AssetStatus.InService && !db.Set<Repair>().Any(r => r.AssetId == x.c.AssetId && r.Status == RepairStatus.Closed))
             .ToListAsync(Ct));
         Assert.Equal(ExpectedStatusChanges, changes.Count);
         var now = Api.Time.GetUtcNow();
@@ -308,7 +320,7 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
         await SeedAsync();
 
         var blocks = await Api.QueryAsync(db => db.Set<Booking>()
-            .Where(b => b.Kind == BookingKind.Maintenance)
+            .Where(b => b.Kind == BookingKind.Maintenance && b.Purpose == null)
             .Join(db.Set<Asset>(), b => b.AssetId, a => a.Id, (b, a) => new { Booking = b, a.AssetTag, a.Status, a.BranchId })
             .Join(db.Set<Branch>(), x => x.BranchId, br => br.Id, (x, br) => new { x.Booking, x.AssetTag, x.Status, br.TimeZoneId })
             .ToListAsync(Ct));
@@ -328,6 +340,48 @@ public sealed class SeedTests(ApiFactory api) : ApiTest(api)
             Assert.Equal((today.AddDays(seed.DaysAhead + seed.Days - 1), new TimeOnly(17, 0)), (DateOnly.FromDateTime(end.DateTime), TimeOnly.FromDateTime(end.DateTime)));
             Assert.Equal((x.Booking.EndAt, seed.Note), (x.Booking.BlockedUntil, x.Booking.Note));
         });
+    }
+
+    [Fact]
+    public async Task Every_unit_under_repair_has_one_open_repair_and_some_units_have_a_repair_in_the_past()
+    {
+        await SeedAsync();
+
+        var repairs = await Api.QueryAsync(db => db.Set<Repair>().AsNoTracking().ToListAsync(Ct));
+        var units = await Api.QueryAsync(db => db.Set<Asset>().AsNoTracking().ToListAsync(Ct));
+        var open = repairs.Where(r => r.Status == RepairStatus.Open).Select(r => r.AssetId).Order().ToList();
+        Assert.Equal(units.Where(a => a.Status == AssetStatus.UnderRepair).Select(a => a.Id).Order(), open);
+        Assert.Equal(open.Count, open.Distinct().Count());
+        var closed = repairs.Where(r => r.Status == RepairStatus.Closed).ToList();
+        Assert.InRange(closed.Count, 10, 60);
+        var now = Api.Time.GetUtcNow();
+        Assert.All(closed, r =>
+        {
+            Assert.Equal((RepairOutcome.Repaired, true, true), (r.Outcome, r.ClosedAt > r.OpenedAt, r.ClosedAt < now));
+            Assert.NotEqual(AssetStatus.Retired, units.Single(a => a.Id == r.AssetId).Status);
+            Assert.True(r.Cost is null or > 0);
+        });
+        Assert.Contains(closed, r => r.Cost is not null);
+    }
+
+    [Fact]
+    public async Task The_service_history_leaves_some_units_due_and_some_not_and_a_second_seed_adds_none()
+    {
+        await SeedAsync();
+
+        var services = await Api.QueryAsync(db => db.Set<Booking>().AsNoTracking()
+            .Where(b => b.Kind == BookingKind.Maintenance && b.Purpose == BookingPurpose.Service).ToListAsync(Ct));
+        Assert.Equal(ExpectedServices, services.Count);
+        var now = Api.Time.GetUtcNow();
+        Assert.All(services, b => Assert.True(b.EndAt < now.AddDays(-RepairSeedData.NewestServiceDaysAgo + 1)));
+        var auckland = await Api.QueryAsync(db => db.Set<Branch>().AsNoTracking().SingleAsync(b => b.Code == "AKL01", Ct));
+        var asset = await Api.QueryAsync(db => db.Set<Asset>().AsNoTracking().Where(a => a.BranchId == auckland.Id).Select(a => a.Id).ToListAsync(Ct));
+        Assert.Contains(services, b => asset.Contains(b.AssetId));
+
+        var again = await SeedAsync();
+
+        Assert.True(again.AddedNothing);
+        Assert.Equal(ExpectedServices, await Api.QueryAsync(db => db.Set<Booking>().CountAsync(b => b.Purpose == BookingPurpose.Service, Ct)));
     }
 
     [Fact]
