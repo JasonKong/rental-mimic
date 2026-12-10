@@ -9,5 +9,5 @@ public static class AvailabilityModule
             .AddHostedService<HoldExpiryService>();
 
     public static RouteGroupBuilder MapAvailabilityModule(this RouteGroupBuilder api) =>
-        api.MapAvailabilityQueries().MapHolds().MapMaintenance();
+        api.MapAvailabilityQueries().MapHolds().MapMaintenance().MapServices();
 }
