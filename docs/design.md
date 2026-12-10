@@ -1467,7 +1467,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 **1. Utilisation.** For each product at each branch: *available unit-days*, *hired unit-days* and their ratio.
 
 - A unit is available on a day while it is `InService` and not under a maintenance block or repair (M3, M8). Status changes are in `AssetStatusChanges`, so the answer is for the period asked, not for the units as they are today.
-- Hired unit-days come from the order bookings (M3), clipped to the period: a booking from before the period counts only its days inside it, and a booking ended early by a return counts to the actual return (M5, M8). Transfers and maintenance blocks are not hire.
+- Hired unit-days come from the order bookings (M3), clipped to the period: a booking from before the period counts only its days inside it, and a booking ended early by a return counts to the actual return (M5, M8). Transfers and maintenance blocks are not hire. Hire counts only while the unit was available, and a unit counts from the day it was acquired, so hired never exceeds available.
 - `UtilisationCalculator` is pure: it takes the period, each unit's availability intervals and each booking's interval and answers the two figures per product. It uses the interval code of M3 (`BookingOverlap`), takes no `DbContext` and no clock, and is tested with FsCheck: hired never exceeds available, clipping to two halves of a period gives the sum of the halves, an empty period gives zero, and a booking outside the period counts for nothing.
 - The ratio is `hired / available`, or null when nothing was available. It is calculated in the API and sent as a decimal; the browser does not divide.
 
@@ -1480,7 +1480,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 **3. Receivables.** Orders that are `Returned` or `OnRent` with a balance above zero, and closed orders that were written off, with the age of the debt.
 
 - Age is the days since the order's actual return (or its planned return while it is still out), in the branch's time zone, in the buckets 0 to 7, 8 to 30, 31 to 60 and over 60 days. A bucket totals the balance by currency.
-- The balance is `SettlementCalculator`'s, read for each order through the same code as the settlement endpoint, so the report and the order page cannot disagree. A test checks that the report's total equals the sum of the orders' settlement balances.
+- The balance is `SettlementCalculator`'s, calculated by `SettlementCalculator` itself, the code behind the settlement endpoint, so the report and the order page cannot disagree. The figures it takes (charges, the paid deposit, what was taken and given back at the branch) are read for all open orders of a branch at once, not order by order, which is what keeps the report fast at size. A test checks that the report's total equals the sum of the orders' settlement balances. A written-off order is listed for the amount written off, from its invoice.
 - It lists each order with its customer, branch, age and balance, newest debt last, and links to the order.
 
 **API**
@@ -1493,11 +1493,12 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 - `text/csv; charset=utf-8` with a byte-order mark so a spreadsheet opens it as UTF-8, a header row, CRLF line ends, `Content-Disposition: attachment` with a file name that holds the report and the period. It is written row by row as the rows are read, not built in memory.
 - A cell is quoted when it holds a comma, a quote, a line break or a leading or trailing space, with quotes doubled. A cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets a single quote put in front, so a spreadsheet does not run a customer's name as a formula. A negative number is not text: amounts are written as numbers and never get the quote. `CsvWriter` is pure and tested with FsCheck: whatever the cells, reading the file back with a CSV reader gives the cells, apart from that one added quote, and no unquoted cell starts with a formula character.
-- Exports answer with the same totals as the screen, and are limited like it (366 days).
+- Exports answer with the same totals as the screen, and are limited like it (366 days). Utilisation and receivables export every row, not the page. Revenue is one table, with a `Section` column (`Total`, `Month`, `Branch`, `Category`, `Charge`, `Payment`) and the figures that apply to each section.
+- The back office downloads a CSV with the same filters through `fetch` and `Accept: text/csv`, since a plain link cannot send that header. The OpenAPI file describes the JSON answer only.
 
 **Back office.** A Reports area in the menu for those who may read it. Each report has the filters (branch, period) in the address, so a report can be linked, a table, a "Download CSV" button, and, for utilisation and revenue, a bar for each row drawn with plain CSS (no chart library is added). Amounts show with their currency, one table for each. An empty result says so.
 
-**Seed and size.** The seed gets closed, invoiced orders in each of the ten weeks before it runs, so a month of revenue has more than M16's two closed orders per branch. The large seed (about 100,000 bookings) is where the queries are measured.
+**Seed and size.** The seed gets a closed, invoiced order in each of the ten weeks before it runs (so twelve closed orders a branch, a two-line one every third week and a refund of an overpayment every fourth), so a month of revenue has more than M16's two closed orders per branch. `seed-large` issues an invoice and a card payment for every closed order, numbered from each region's counter, so revenue can be measured at size. The large seed (about 100,000 bookings) is where the queries are measured.
 
 **Performance.** Each report's query is measured on the large seed before and after any index, as M7 did, and the design records the numbers. The targets are a median under 300 ms for one branch and 1.5 s for all branches, over a quarter. The indexes, if any, are added in a migration with the plan that asked for them. Reports are not cached: a manager who has just closed an order expects to see it.
 
