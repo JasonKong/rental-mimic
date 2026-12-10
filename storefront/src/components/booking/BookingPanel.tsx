@@ -38,6 +38,7 @@ import {
   weekDays,
 } from '@/lib/format';
 import { Field, FormMessage } from '../account/Field';
+import { Alternatives } from './Alternatives';
 
 /** Who is looking, as the cart answers it: a customer who can book has a cart, maybe empty. */
 type Session =
@@ -497,6 +498,23 @@ export function BookingPanel({ product, branches, path }: BookingPanelProps) {
           {key && !current ? <p className="text-sm">Checking…</p> : null}
           {current?.failure ? <FormMessage tone="error">{current.failure}</FormMessage> : null}
           {current?.result ? <AvailabilityAnswer result={current.result} /> : null}
+          {current?.result?.band === 'None' && choice ? (
+            <Alternatives
+              key={key}
+              choice={choice}
+              product={product.slug}
+              onUse={(alternative) => {
+                touched.current = true;
+                setOutcome(null);
+                setConfirming(false);
+                choose({
+                  branch: alternative.branch,
+                  from: localPart(alternative.from),
+                  to: localPart(alternative.to),
+                });
+              }}
+            />
+          ) : null}
         </div>
         {confirming && cart?.branch && cart.pickupAt && cart.returnAt && choice ? (
           <div

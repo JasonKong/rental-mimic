@@ -22,6 +22,7 @@ vi.mock('@/api/endpoints', () => ({
   addShopCartLine: vi.fn(),
   getPublicBranch: vi.fn(),
   getPublicAvailability: vi.fn(),
+  listPublicAlternatives: vi.fn(async () => ({ status: 200, headers: new Headers(), data: [] })),
 }));
 
 const path = '/equipment/excavators/mini-excavator';
