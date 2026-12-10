@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { maxSearchLength } from '@/lib/catalogue';
 import { AccountLink } from './account/AccountLink';
 
 const links = [
@@ -20,6 +21,25 @@ export function SiteHeader() {
         <Link href="/" className="text-xl font-bold tracking-tight text-brand-700">
           Mimic Hire
         </Link>
+        <form method="get" action="/search" role="search" className="flex flex-1 justify-center">
+          <label htmlFor="site-search" className="sr-only">
+            Search the equipment
+          </label>
+          <input
+            id="site-search"
+            type="search"
+            name="q"
+            placeholder="Search the equipment"
+            maxLength={maxSearchLength}
+            className="w-full max-w-xs rounded-l border border-brand-600 px-3 py-1.5 text-sm"
+          />
+          <button
+            type="submit"
+            className="rounded-r bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            Search
+          </button>
+        </form>
         <nav aria-label="Main">
           <ul className="flex gap-6 text-sm font-medium">
             {links.map((link) => (

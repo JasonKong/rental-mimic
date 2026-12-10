@@ -46,6 +46,9 @@ public sealed record PublicProduct(
 /// </summary>
 public static class PublicCatalogueEndpoints
 {
+    /// <summary>The longest search text; a longer one is cut to this.</summary>
+    public const int MaxSearchLength = 80;
+
     public static RouteGroupBuilder MapPublicCatalogue(this RouteGroupBuilder publicApi)
     {
         publicApi.MapGet("/categories", ListCategoriesAsync).WithName("ListPublicCategories");
@@ -101,12 +104,16 @@ public static class PublicCatalogueEndpoints
     /// <summary>
     /// Active products in name order, a page at a time. <paramref name="category"/> is a slug; a
     /// top-level category includes its subcategories, and an unknown one matches nothing.
-    /// <paramref name="q"/> matches the name or the description.
+    /// <paramref name="q"/> (at most <see cref="MaxSearchLength"/> characters, the rest is cut off)
+    /// matches the name or the description, and ranks a name that starts with it first, then a name
+    /// that contains it, then a description; within a rank, by name. <c>%</c>, <c>_</c> and <c>[</c>
+    /// match themselves.
     /// </summary>
     private static async Task<Ok<PagedResult<PublicProductSummary>>> ListProductsAsync(
         AppDbContext db, string? category, string? q, int? page, int? pageSize, CancellationToken ct)
     {
         var products = db.Products().AsNoTracking().Where(p => p.IsActive);
+        string? text = null;
         if (!string.IsNullOrWhiteSpace(category))
         {
             var slug = category.Trim();
@@ -115,12 +122,18 @@ public static class PublicCatalogueEndpoints
 
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var text = q.Trim();
-            products = products.Where(p => p.Name.Contains(text) || p.Description.Contains(text));
+            var searched = q.Trim();
+            text = searched.Length > MaxSearchLength ? searched[..MaxSearchLength].TrimEnd() : searched;
+            var found = text;
+            products = products.Where(p => p.Name.Contains(found) || p.Description.Contains(found));
         }
 
-        var result = await products
-            .OrderBy(p => p.Name).ThenBy(p => p.Id)
+        var ranked = text is null
+            ? products.OrderBy(p => p.Name).ThenBy(p => p.Id)
+            : products
+                .OrderBy(p => p.Name.StartsWith(text) ? 0 : p.Name.Contains(text) ? 1 : 2)
+                .ThenBy(p => p.Name).ThenBy(p => p.Id);
+        var result = await ranked
             .Select(p => new PublicProductSummary(
                 p.Slug,
                 p.Name,
