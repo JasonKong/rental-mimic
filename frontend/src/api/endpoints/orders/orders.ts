@@ -47,6 +47,7 @@ import type {
   ListOrdersParams,
   OrderDepositResponse,
   OrderEventResponse,
+  OrderReminders,
   OrderResponse,
   PagedResultOfOrderSummary,
   ProblemDetails,
@@ -1037,6 +1038,125 @@ export function useGetOrderAvailability<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetOrderAvailabilityQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetOrderRemindersUrl = (id: number) => {
+  return `/api/orders/${id}/reminders`;
+};
+
+export const getOrderReminders = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<OrderReminders> => {
+  return apiFetch<OrderReminders>(getGetOrderRemindersUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderRemindersQueryKey = (id: number) => {
+  return [`/api/orders/${id}/reminders`] as const;
+};
+
+export const getGetOrderRemindersQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderReminders>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderRemindersQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderReminders>>> = ({ signal }) =>
+    getOrderReminders(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderRemindersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrderReminders>>
+>;
+export type GetOrderRemindersQueryError = ErrorType<ProblemDetails>;
+
+export function useGetOrderReminders<
+  TData = Awaited<ReturnType<typeof getOrderReminders>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderReminders>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderReminders>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderReminders<
+  TData = Awaited<ReturnType<typeof getOrderReminders>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderReminders>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderReminders>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderReminders<
+  TData = Awaited<ReturnType<typeof getOrderReminders>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderReminders<
+  TData = Awaited<ReturnType<typeof getOrderReminders>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderRemindersQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -55,6 +55,9 @@ public sealed class Branch : AuditableEntity
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Whether customers of this branch's orders get pickup and return reminders (M19).</summary>
+    public bool RemindersEnabled { get; set; } = true;
+
     public byte[] RowVersion { get; set; } = [];
 
     public List<BranchOpeningHours> OpeningHours { get; } = [];

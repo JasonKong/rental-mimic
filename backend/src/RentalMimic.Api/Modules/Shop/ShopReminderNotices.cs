@@ -28,7 +28,9 @@ internal sealed class ShopReminderNotices(AppDbContext db, ShopEmails emails) : 
 
         var branch = await db.Set<Branch>().AsNoTracking().SingleAsync(b => b.Id == order.BranchId, ct);
         var at = kind == ReminderKind.PickupTomorrow ? order.PickupAt : order.ReturnAt;
-        emails.QueueReminder(to, customer.Name, kind, order.Number, branch, at);
+        var day = BranchTime.AtBranch(at, branch.TimeZoneId).DayOfWeek;
+        var hours = await db.Set<BranchOpeningHours>().AsNoTracking().SingleOrDefaultAsync(h => h.BranchId == branch.Id && h.DayOfWeek == day, ct);
+        emails.QueueReminder(to, customer.Name, kind, order.Number, branch, at, hours, online: order.Source == OrderSource.Online);
         return true;
     }
 }

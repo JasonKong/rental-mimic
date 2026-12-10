@@ -27,6 +27,9 @@ function serveOrder(order: OrderResponse = reservedOrder) {
       return HttpResponse.json(current.order);
     }),
     http.get(`/api/orders/${reservedOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${reservedOrder.id}/reminders`, () =>
+      HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: true, sent: [] }),
+    ),
     http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
       HttpResponse.json({ ...owingSettlement, balance: nzd('0.00') }),
     ),
@@ -78,6 +81,59 @@ function serveDeposit(deposit: OrderDepositResponse | null) {
 const actions = () => within(screen.getByRole('group', { name: 'Order actions' }));
 
 const actionLabels = ['Edit', 'Confirm', 'Check out', 'Check in', 'Close', 'Cancel order'];
+
+describe('order reminders', () => {
+  it('lists the reminders that were sent, in the branch time', async () => {
+    serveOrder();
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/reminders`, () =>
+        HttpResponse.json({
+          branchRemindersEnabled: true,
+          customerHasEmail: true,
+          sent: [{ kind: 'PickupTomorrow', sentAt: '2027-03-01T08:00:00+13:00' }],
+        }),
+      ),
+    );
+    renderApp(path);
+
+    const reminders = await screen.findByRole('region', { name: 'Reminders' });
+
+    expect(
+      await within(reminders).findByText(/Pickup reminder sent Mon 1 Mar 2027, 8:00 am/),
+    ).toBeInTheDocument();
+  });
+
+  it('says why none is sent: the branch has them off, or the customer has no email', async () => {
+    serveOrder();
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/reminders`, () =>
+        HttpResponse.json({ branchRemindersEnabled: false, customerHasEmail: false, sent: [] }),
+      ),
+    );
+    renderApp(path);
+
+    const reminders = await screen.findByRole('region', { name: 'Reminders' });
+
+    expect(
+      await within(reminders).findByText('This branch does not send reminders.'),
+    ).toBeInTheDocument();
+    expect(within(reminders).getByText('No reminder has been sent.')).toBeInTheDocument();
+  });
+
+  it('says a customer with no email gets no reminders', async () => {
+    serveOrder();
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/reminders`, () =>
+        HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: false, sent: [] }),
+      ),
+    );
+    renderApp(path);
+
+    expect(
+      await screen.findByText('The customer has no email address, so no reminders are sent.'),
+    ).toBeInTheDocument();
+  });
+});
 
 describe('order page', () => {
   it("tags an order placed online, and shows the customer's login in its history", async () => {

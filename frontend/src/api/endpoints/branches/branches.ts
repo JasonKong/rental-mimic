@@ -33,6 +33,8 @@ import type {
   ListClosuresParams,
   PagedResultOfBranchSummary,
   ProblemDetails,
+  SetBranchRemindersHeaders,
+  SetRemindersRequest,
   UpdateBranchHeaders,
   UpdateBranchRequest,
   WeekHours,
@@ -501,6 +503,92 @@ export const useUpdateBranch = <
   TContext
 > => {
   return useMutation(getUpdateBranchMutationOptions(options), queryClient);
+};
+export const getSetBranchRemindersUrl = (id: number) => {
+  return `/api/branches/${id}/reminders`;
+};
+
+export const setBranchReminders = async (
+  id: number,
+  setRemindersRequest: SetRemindersRequest,
+  headers: SetBranchRemindersHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<BranchResponse> => {
+  return apiFetch<BranchResponse>(getSetBranchRemindersUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(setRemindersRequest),
+  });
+};
+
+export const getSetBranchRemindersMutationKey = () => ['setBranchReminders'] as const;
+
+export const getSetBranchRemindersMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setBranchReminders>>,
+    TError,
+    SetBranchRemindersMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setBranchReminders>>,
+  TError,
+  SetBranchRemindersMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetBranchRemindersMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setBranchReminders>>,
+    SetBranchRemindersMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return setBranchReminders(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetBranchRemindersMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setBranchReminders>>
+>;
+export type SetBranchRemindersMutationBody = SetRemindersRequest;
+export type SetBranchRemindersMutationError = ErrorType<ProblemDetails>;
+export type SetBranchRemindersMutationVariables = {
+  id: number;
+  data: SetRemindersRequest;
+  headers: SetBranchRemindersHeaders;
+};
+
+export const useSetBranchReminders = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setBranchReminders>>,
+      TError,
+      SetBranchRemindersMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof setBranchReminders>>,
+  TError,
+  SetBranchRemindersMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetBranchRemindersMutationOptions(options), queryClient);
 };
 export const getGetOpeningHoursUrl = (id: number) => {
   return `/api/branches/${id}/opening-hours`;

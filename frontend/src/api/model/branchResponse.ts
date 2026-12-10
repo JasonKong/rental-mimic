@@ -22,5 +22,6 @@ export interface BranchResponse {
   postcode: string;
   phone: string;
   isActive: boolean;
+  remindersEnabled: boolean;
   version: string;
 }

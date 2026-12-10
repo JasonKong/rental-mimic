@@ -49,6 +49,7 @@ export const auckland: BranchResponse = {
   postcode: '1010',
   phone: '09 000 0000',
   isActive: true,
+  remindersEnabled: true,
   version: 'AAAAAAAAB9E=',
 };
 

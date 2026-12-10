@@ -22,6 +22,9 @@ function serveOrder(order: OrderResponse = onRentOrder) {
     signedInAs(aucklandStaff),
     http.get(`/api/orders/${onRentOrder.id}`, () => HttpResponse.json(current.order)),
     http.get(`/api/orders/${onRentOrder.id}/events`, () => HttpResponse.json(reservedEvents)),
+    http.get(`/api/orders/${onRentOrder.id}/reminders`, () =>
+      HttpResponse.json({ branchRemindersEnabled: true, customerHasEmail: true, sent: [] }),
+    ),
     http.get(`/api/orders/${onRentOrder.id}/settlement`, () => HttpResponse.json(owingSettlement)),
   );
   return current;
