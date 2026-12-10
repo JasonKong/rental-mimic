@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Payments;
@@ -23,9 +24,15 @@ internal sealed class InvoiceIssuer(AppDbContext db)
             .Select(c => new { c.Code, c.Name }).SingleAsync(ct);
         var number = InvoiceNumber.For(region, await NextNumberAsync(branch.RegionId, ct));
         var response = await OrderViews.ToResponseAsync(db, order, branch, now, ct);
+        var skus = response.Lines.Select(l => l.Sku).ToList();
+        var categories = await (
+            from p in db.Products().AsNoTracking()
+            join c in db.Set<Category>().AsNoTracking() on p.CategoryId equals c.Id
+            where skus.Contains(p.Sku)
+            select new { p.Sku, c.Name }).ToDictionaryAsync(x => x.Sku, x => x.Name, ct);
         var lines = response.Lines.Select(l => new InvoiceLine(
             l.Sku, l.ProductName, l.Quantity, l.IsHalfDay, l.ChargeableDays, l.Units, l.RentalCharge, l.Gross, l.Discount, l.Net,
-            [.. l.Assets.Select(a => a.AssetTag)])).ToList();
+            [.. l.Assets.Select(a => a.AssetTag)], categories.GetValueOrDefault(l.Sku))).ToList();
         var charges = figures.Charges.Select(c => new InvoiceCharge(
             c.Charge.Type,
             c.Charge.Description,

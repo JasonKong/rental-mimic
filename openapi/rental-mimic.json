@@ -7532,6 +7532,165 @@
         }
       }
     },
+    "/api/reports/revenue": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "GetRevenueReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, yyyy-MM-dd, in the branch's time zone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, yyyy-MM-dd, included.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "description": "Only this branch; otherwise every branch the caller may read.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/receivables": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "GetReceivablesReport",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "description": "Only this branch; otherwise every branch the caller may read.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, from 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivablesReportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transfers": {
       "get": {
         "tags": [
@@ -10361,6 +10520,14 @@
           }
         }
       },
+      "AgeBucket": {
+        "enum": [
+          "Days0To7",
+          "Days8To30",
+          "Days31To60",
+          "Over60"
+        ]
+      },
       "AppliedRate": {
         "enum": [
           "Standard",
@@ -12660,6 +12827,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13932,6 +14105,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicProductSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfReceivableRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivableRow"
             }
           },
           "page": {
@@ -15244,6 +15446,154 @@
           }
         }
       },
+      "ReceivableBucketTotal": {
+        "required": [
+          "bucket",
+          "orders",
+          "balance"
+        ],
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "$ref": "#/components/schemas/AgeBucket"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "balance": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceivableKind": {
+        "enum": [
+          "Owing",
+          "WrittenOff"
+        ]
+      },
+      "ReceivableRow": {
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "kind",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "branchId",
+          "branchCode",
+          "branchName",
+          "currency",
+          "since",
+          "ageDays",
+          "bucket",
+          "balance"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReceivableKind"
+          },
+          "customerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "since": {
+            "type": "string",
+            "format": "date"
+          },
+          "ageDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bucket": {
+            "$ref": "#/components/schemas/AgeBucket"
+          },
+          "balance": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceivablesCurrencyTotals": {
+        "required": [
+          "currency",
+          "orders",
+          "balance",
+          "buckets"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivableBucketTotal"
+            }
+          }
+        }
+      },
+      "ReceivablesReportResponse": {
+        "required": [
+          "today",
+          "totals",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivablesCurrencyTotals"
+            }
+          },
+          "rows": {
+            "$ref": "#/components/schemas/PagedResultOfReceivableRow"
+          }
+        }
+      },
       "RecoveryCodesResponse": {
         "required": [
           "recoveryCodes"
@@ -15320,6 +15670,200 @@
           "Damaged",
           null
         ]
+      },
+      "RevenueBranch": {
+        "required": [
+          "branchId",
+          "branchCode",
+          "branchName",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/RevenueFigures"
+          }
+        }
+      },
+      "RevenueCategory": {
+        "required": [
+          "category",
+          "hire"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "hire": {
+            "type": "string"
+          }
+        }
+      },
+      "RevenueChargeType": {
+        "required": [
+          "type",
+          "net"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          }
+        }
+      },
+      "RevenueCurrencyBlock": {
+        "required": [
+          "currency",
+          "totals",
+          "months",
+          "branches",
+          "categories",
+          "charges",
+          "payments"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RevenueFigures"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueMonth"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueBranch"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueCategory"
+            }
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueChargeType"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueMethod"
+            }
+          }
+        }
+      },
+      "RevenueFigures": {
+        "required": [
+          "invoices",
+          "hire",
+          "charges",
+          "revenue",
+          "tax",
+          "writtenOff"
+        ],
+        "type": "object",
+        "properties": {
+          "invoices": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hire": {
+            "type": "string"
+          },
+          "charges": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "tax": {
+            "type": "string"
+          },
+          "writtenOff": {
+            "type": "string"
+          }
+        }
+      },
+      "RevenueMethod": {
+        "required": [
+          "method",
+          "taken",
+          "givenBack"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "taken": {
+            "type": "string"
+          },
+          "givenBack": {
+            "type": "string"
+          }
+        }
+      },
+      "RevenueMonth": {
+        "required": [
+          "month",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/RevenueFigures"
+          }
+        }
+      },
+      "RevenueReportResponse": {
+        "required": [
+          "from",
+          "to",
+          "currencies"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueCurrencyBlock"
+            }
+          }
+        }
       },
       "SetCartRequest": {
         "required": [

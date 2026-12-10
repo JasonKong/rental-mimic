@@ -8,7 +8,10 @@ using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Billing;
 
-/// <summary>A hire line as the invoice copied it, with its working.</summary>
+/// <summary>
+/// A hire line as the invoice copied it, with its working. <c>Category</c> is the product's
+/// category name when the invoice was made (M17); null on an invoice made before that.
+/// </summary>
 public sealed record InvoiceLine(
     string Sku,
     string Name,
@@ -20,7 +23,8 @@ public sealed record InvoiceLine(
     Money Gross,
     Money Discount,
     Money Net,
-    IReadOnlyList<string> Units);
+    IReadOnlyList<string> Units,
+    string? Category = null);
 
 /// <summary>A charge as the invoice copied it.</summary>
 public sealed record InvoiceCharge(ChargeType Type, string Description, string? AssetTag, Money Net, Money Tax, Money Total);

@@ -16,6 +16,15 @@ public static class ReportsModule
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem();
+        reports.MapGet("/revenue", RevenueReport.GetAsync)
+            .WithName("GetRevenueReport")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
+        reports.MapGet("/receivables", ReceivablesReport.GetAsync)
+            .WithName("GetReceivablesReport")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return api;
     }
 }

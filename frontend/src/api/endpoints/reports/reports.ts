@@ -19,9 +19,13 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  GetReceivablesReportParams,
+  GetRevenueReportParams,
   GetUtilisationReportParams,
   HttpValidationProblemDetails,
   ProblemDetails,
+  ReceivablesReportResponse,
+  RevenueReportResponse,
   UtilisationReportResponse,
 } from '../../model';
 
@@ -177,6 +181,270 @@ export function useGetUtilisationReport<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetUtilisationReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetRevenueReportUrl = (params?: GetRevenueReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/revenue?${stringifiedParams}`
+    : `/api/reports/revenue`;
+};
+
+export const getRevenueReport = async (
+  params?: GetRevenueReportParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RevenueReportResponse> => {
+  return apiFetch<RevenueReportResponse>(getGetRevenueReportUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetRevenueReportQueryKey = (params?: GetRevenueReportParams) => {
+  return [`/api/reports/revenue`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetRevenueReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRevenueReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRevenueReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRevenueReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRevenueReportQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRevenueReport>>> = ({ signal }) =>
+    getRevenueReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRevenueReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetRevenueReportQueryResult = NonNullable<Awaited<ReturnType<typeof getRevenueReport>>>;
+export type GetRevenueReportQueryError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+
+export function useGetRevenueReport<
+  TData = Awaited<ReturnType<typeof getRevenueReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params: undefined | GetRevenueReportParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRevenueReport>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRevenueReport>>,
+          TError,
+          Awaited<ReturnType<typeof getRevenueReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRevenueReport<
+  TData = Awaited<ReturnType<typeof getRevenueReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRevenueReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRevenueReport>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRevenueReport>>,
+          TError,
+          Awaited<ReturnType<typeof getRevenueReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRevenueReport<
+  TData = Awaited<ReturnType<typeof getRevenueReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRevenueReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRevenueReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetRevenueReport<
+  TData = Awaited<ReturnType<typeof getRevenueReport>>,
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+>(
+  params?: GetRevenueReportParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getRevenueReport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetRevenueReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetReceivablesReportUrl = (params?: GetReceivablesReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/receivables?${stringifiedParams}`
+    : `/api/reports/receivables`;
+};
+
+export const getReceivablesReport = async (
+  params?: GetReceivablesReportParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ReceivablesReportResponse> => {
+  return apiFetch<ReceivablesReportResponse>(getGetReceivablesReportUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetReceivablesReportQueryKey = (params?: GetReceivablesReportParams) => {
+  return [`/api/reports/receivables`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetReceivablesReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getReceivablesReport>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: GetReceivablesReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getReceivablesReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetReceivablesReportQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceivablesReport>>> = ({ signal }) =>
+    getReceivablesReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getReceivablesReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetReceivablesReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getReceivablesReport>>
+>;
+export type GetReceivablesReportQueryError = ErrorType<ProblemDetails>;
+
+export function useGetReceivablesReport<
+  TData = Awaited<ReturnType<typeof getReceivablesReport>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params: undefined | GetReceivablesReportParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getReceivablesReport>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceivablesReport>>,
+          TError,
+          Awaited<ReturnType<typeof getReceivablesReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetReceivablesReport<
+  TData = Awaited<ReturnType<typeof getReceivablesReport>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: GetReceivablesReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getReceivablesReport>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceivablesReport>>,
+          TError,
+          Awaited<ReturnType<typeof getReceivablesReport>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetReceivablesReport<
+  TData = Awaited<ReturnType<typeof getReceivablesReport>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: GetReceivablesReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getReceivablesReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetReceivablesReport<
+  TData = Awaited<ReturnType<typeof getReceivablesReport>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  params?: GetReceivablesReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getReceivablesReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetReceivablesReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
