@@ -4,17 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelShopOrder,
   getShopOrder,
+  getShopOrderCreditNotes,
   getShopOrderInvoice,
   listShopOrders,
   payShopOrderDeposit,
 } from '@/api/endpoints';
 import type {
   DepositResponse,
+  CreditNoteResponse,
   InvoiceResponse,
   ShopOrderResponse,
   ShopOrderSummary,
 } from '@/api/model';
 import { leaveFor } from '@/lib/deposits';
+import { CreditNotePanel } from './CreditNotePanel';
 import { InvoicePanel } from './InvoicePanel';
 import { OrderList } from './OrderList';
 import { confirmEvery, OrderPanel } from './OrderPanel';
@@ -24,6 +27,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => 
 vi.mock('@/api/endpoints', () => ({
   listShopOrders: vi.fn(),
   getShopOrder: vi.fn(),
+  getShopOrderCreditNotes: vi.fn(),
   getShopOrderInvoice: vi.fn(),
   cancelShopOrder: vi.fn(),
   payShopOrderDeposit: vi.fn(),
@@ -175,6 +179,8 @@ describe('OrderPanel', () => {
           paidAtBranch: nzd('427.25'),
           refundedAtBranch: nzd('0.00'),
           balance: nzd('0.00'),
+          credited: nzd('0.00'),
+          writtenOff: nzd('0.00'),
           invoiceNumber: 'AKL-INV-000007',
         },
       }),
@@ -188,6 +194,73 @@ describe('OrderPanel', () => {
       'href',
       '/account/orders/AKL01-000042/invoice',
     );
+  });
+
+  const creditNote: CreditNoteResponse = {
+    id: 9,
+    number: 'AKL-CN-000001',
+    invoiceNumber: 'AKL-INV-000007',
+    orderNumber: 'AKL01-000042',
+    issuedAt: '2027-03-09T09:00:00+13:00',
+    issuedByName: null,
+    reason: 'The damage was fair wear',
+    customerCode: 'C-0005',
+    customerName: 'Ana Lee',
+    branchCode: 'AKL01',
+    branchName: 'Auckland',
+    taxRate: 0.15,
+    lines: [{ kind: 'Charge', index: 0, description: 'Damage: Bent teeth', net: nzd('100.00') }],
+    hireNet: nzd('0.00'),
+    hireTax: nzd('0.00'),
+    chargesNet: nzd('100.00'),
+    chargesTax: nzd('15.00'),
+    total: nzd('115.00'),
+  };
+
+  it('lists the credit notes of a closed order, and what we owe', async () => {
+    vi.mocked(getShopOrder).mockResolvedValue(
+      answer(200, {
+        ...order,
+        status: 'Closed',
+        settlement: {
+          charges: [],
+          chargesTotal: nzd('115.00'),
+          depositPaid: nzd('0.00'),
+          paidAtBranch: nzd('658.38'),
+          refundedAtBranch: nzd('0.00'),
+          balance: nzd('-115.00'),
+          credited: nzd('115.00'),
+          writtenOff: nzd('0.00'),
+          invoiceNumber: 'AKL-INV-000007',
+        },
+      }),
+    );
+    vi.mocked(getShopOrderCreditNotes).mockResolvedValue(answer(200, [creditNote]));
+    render(<OrderPanel number="AKL01-000042" placed={false} />);
+
+    const section = within(await screen.findByRole('region', { name: 'What it came to' }));
+    expect(section.getByText('We owe you').nextElementSibling).toHaveTextContent('$115.00');
+    expect(await section.findByRole('link', { name: 'Credit note AKL-CN-000001' })).toHaveAttribute(
+      'href',
+      '/account/orders/AKL01-000042/credit-notes/9',
+    );
+  });
+
+  it('prints one credit note, and says when there is no such note', async () => {
+    vi.mocked(getShopOrderCreditNotes).mockResolvedValue(answer(200, [creditNote]));
+    const { unmount } = render(<CreditNotePanel number="AKL01-000042" noteId="9" />);
+    const article = within(
+      await screen.findByRole('article', { name: 'Credit note AKL-CN-000001' }),
+    );
+    expect(article.getByText('The damage was fair wear')).toBeInTheDocument();
+    expect(article.getByText('Total credited').nextElementSibling).toHaveTextContent('$115.00');
+    expect(article.getByRole('button', { name: 'Print' })).toBeInTheDocument();
+    unmount();
+
+    render(<CreditNotePanel number="AKL01-000042" noteId="10" />);
+    expect(
+      await screen.findByRole('heading', { name: 'Credit note not found' }),
+    ).toBeInTheDocument();
   });
 
   it('cancels after asking, with the version and a key, and then says so', async () => {
