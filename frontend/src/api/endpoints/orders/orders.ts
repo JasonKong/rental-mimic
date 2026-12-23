@@ -40,10 +40,13 @@ import type {
   ConfirmOrderRequest,
   CreateOrderHeaders,
   CreateOrderRequest,
+  CreditNoteRequest,
+  CreditNotesResponse,
   GetBranchBoardParams,
   GetOrderAvailabilityParams,
   HttpValidationProblemDetails,
   InvoiceResponse,
+  IssueCreditNoteHeaders,
   ListOrdersParams,
   OrderDepositResponse,
   OrderEventResponse,
@@ -2221,4 +2224,222 @@ export const useRemoveOrderCharge = <
   TContext
 > => {
   return useMutation(getRemoveOrderChargeMutationOptions(options), queryClient);
+};
+export const getGetOrderCreditNotesUrl = (id: number) => {
+  return `/api/orders/${id}/credit-notes`;
+};
+
+export const getOrderCreditNotes = async (
+  id: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CreditNotesResponse> => {
+  return apiFetch<CreditNotesResponse>(getGetOrderCreditNotesUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetOrderCreditNotesQueryKey = (id: number) => {
+  return [`/api/orders/${id}/credit-notes`] as const;
+};
+
+export const getGetOrderCreditNotesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOrderCreditNotesQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderCreditNotes>>> = ({ signal }) =>
+    getOrderCreditNotes(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetOrderCreditNotesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrderCreditNotes>>
+>;
+export type GetOrderCreditNotesQueryError = ErrorType<ProblemDetails>;
+
+export function useGetOrderCreditNotes<
+  TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderCreditNotes>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderCreditNotes>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderCreditNotes<
+  TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderCreditNotes>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderCreditNotes>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderCreditNotes<
+  TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetOrderCreditNotes<
+  TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
+  TError = ErrorType<ProblemDetails>,
+>(
+  id: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrderCreditNotesQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getIssueCreditNoteUrl = (id: number) => {
+  return `/api/orders/${id}/credit-notes`;
+};
+
+export const issueCreditNote = async (
+  id: number,
+  creditNoteRequest: CreditNoteRequest,
+  headers: IssueCreditNoteHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getIssueCreditNoteUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(creditNoteRequest),
+  });
+};
+
+export const getIssueCreditNoteMutationKey = () => ['issueCreditNote'] as const;
+
+export const getIssueCreditNoteMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof issueCreditNote>>,
+    TError,
+    IssueCreditNoteMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof issueCreditNote>>,
+  TError,
+  IssueCreditNoteMutationVariables,
+  TContext
+> => {
+  const mutationKey = getIssueCreditNoteMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof issueCreditNote>>,
+    IssueCreditNoteMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return issueCreditNote(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type IssueCreditNoteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof issueCreditNote>>
+>;
+export type IssueCreditNoteMutationBody = CreditNoteRequest;
+export type IssueCreditNoteMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type IssueCreditNoteMutationVariables = {
+  id: number;
+  data: CreditNoteRequest;
+  headers: IssueCreditNoteHeaders;
+};
+
+export const useIssueCreditNote = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof issueCreditNote>>,
+      TError,
+      IssueCreditNoteMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof issueCreditNote>>,
+  TError,
+  IssueCreditNoteMutationVariables,
+  TContext
+> => {
+  return useMutation(getIssueCreditNoteMutationOptions(options), queryClient);
 };

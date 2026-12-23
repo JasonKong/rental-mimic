@@ -46,6 +46,9 @@ public enum OrderEventType
 
     /// <summary>An order was closed with a balance still owed (M16).</summary>
     WrittenOff,
+
+    /// <summary>A credit note was issued for a closed order (M21); the status does not change.</summary>
+    CreditNoteIssued,
 }
 
 /// <summary>

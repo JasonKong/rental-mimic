@@ -23,4 +23,5 @@ export const OrderEventType = {
   PaymentTaken: 'PaymentTaken',
   RefundGiven: 'RefundGiven',
   WrittenOff: 'WrittenOff',
+  CreditNoteIssued: 'CreditNoteIssued',
 } as const;
