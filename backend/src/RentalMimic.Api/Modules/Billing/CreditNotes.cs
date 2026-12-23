@@ -42,7 +42,7 @@ public sealed record CreditNoteResponse(
     string InvoiceNumber,
     string OrderNumber,
     DateTimeOffset IssuedAt,
-    string IssuedByName,
+    string? IssuedByName,
     string Reason,
     string CustomerCode,
     string CustomerName,
@@ -117,7 +117,19 @@ internal static class CreditNoteViews
             Convert.ToBase64String(order.RowVersion));
     }
 
-    public static CreditNoteResponse ToResponse(CreditNote note, Invoice invoice, string issuedBy, string timeZoneId)
+    /// <summary>An order's credit notes as its customer sees them, newest first, without who issued them.</summary>
+    public static async Task<IReadOnlyList<CreditNoteResponse>?> ForCustomerAsync(AppDbContext db, int orderId, string timeZoneId, CancellationToken ct)
+    {
+        if (await db.Invoices().AsNoTracking().SingleOrDefaultAsync(i => i.OrderId == orderId, ct) is not { } invoice)
+        {
+            return null;
+        }
+
+        var notes = await db.CreditNotes().AsNoTracking().Where(n => n.OrderId == orderId).OrderByDescending(n => n.Id).ToListAsync(ct);
+        return [.. notes.Select(n => ToResponse(n, invoice, null, timeZoneId))];
+    }
+
+    public static CreditNoteResponse ToResponse(CreditNote note, Invoice invoice, string? issuedBy, string timeZoneId)
     {
         Money M(decimal amount) => Money.Of(amount, invoice.Currency);
         return new CreditNoteResponse(
@@ -188,7 +200,7 @@ public static class CreditNoteEndpoints
 
     /// <summary>Issues a credit note. Only a region manager of the branch's region or an admin may.</summary>
     private static Task<Results<Ok<SettlementResponse>, ProblemHttpResult, ValidationProblem>> IssueAsync(
-        int id, CreditNoteRequest request, SettlementContext context, CreditNoteIssuer issuer, IAuthorizationService authorization, IHttpContextAccessor accessor) =>
+        int id, CreditNoteRequest request, SettlementContext context, CreditNoteIssuer issuer, IInvoiceNotices notices, IAuthorizationService authorization, IHttpContextAccessor accessor) =>
         context.RunAsync(id, async (order, branch, now) =>
         {
             var user = accessor.HttpContext!.User;
@@ -212,7 +224,13 @@ public static class CreditNoteEndpoints
                     .ToDictionary(g => g.Key, g => g.Select(p => p.Message).ToArray()));
             }
 
+            // Read before the note is added: what the branch owes now, and after it.
+            var figures = await SettlementViews.FiguresAsync(context.Db, order, context.Ct);
+            var owedBack = SettlementCalculator.MaxRefund(figures.Balance + figures.WrittenOff - note.Total);
             context.Db.CreditNotes().Add(note);
+            await notices.CreditNoteIssuedAsync(
+                order.CustomerId, order.Number, note.Number, Money.Of(note.Total, order.Currency), note.Reason,
+                Money.Of(owedBack, order.Currency), context.Ct);
             order.Events.Add(context.Event(
                 OrderEventType.CreditNoteIssued, order, now, new(Amount: Money.Of(note.Total, order.Currency), Reason: note.Reason, Detail: note.Number)));
             return null;

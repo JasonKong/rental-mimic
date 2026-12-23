@@ -11560,6 +11560,69 @@
         }
       }
     },
+    "/api/shop/orders/{number}/credit-notes": {
+      "get": {
+        "tags": [
+          "Shop"
+        ],
+        "operationId": "GetShopOrderCreditNotes",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditNoteResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/orders/{number}/cancel": {
       "post": {
         "tags": [
@@ -14055,7 +14118,10 @@
             "format": "date-time"
           },
           "issuedByName": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reason": {
             "type": "string"
@@ -18350,6 +18416,8 @@
           "taken",
           "givenBack",
           "balance",
+          "credited",
+          "writtenOff",
           "invoiceNumber",
           "canWriteOff",
           "version"
@@ -18401,6 +18469,12 @@
             "$ref": "#/components/schemas/Money"
           },
           "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "credited": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "writtenOff": {
             "$ref": "#/components/schemas/Money"
           },
           "invoiceNumber": {
@@ -18832,6 +18906,8 @@
           "paidAtBranch",
           "refundedAtBranch",
           "balance",
+          "credited",
+          "writtenOff",
           "invoiceNumber"
         ],
         "type": "object",
@@ -18855,6 +18931,12 @@
             "$ref": "#/components/schemas/Money"
           },
           "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "credited": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "writtenOff": {
             "$ref": "#/components/schemas/Money"
           },
           "invoiceNumber": {

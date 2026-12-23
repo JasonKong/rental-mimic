@@ -6,7 +6,7 @@ using RentalMimic.IntegrationTests.Infrastructure;
 
 namespace RentalMimic.IntegrationTests.Billing;
 
-/// <summary>A closed order of 621.00 with a charge of 115.00 on it: 736.00 invoiced and paid.</summary>
+/// <summary>A closed order with a charge of 115.00 on it: with no discount, 736.00 invoiced and paid.</summary>
 public abstract class CreditNoteTestBase(ApiFactory api) : BillingTestBase(api)
 {
     protected async Task<(HttpClient Manager, OrderResponse Order)> ClosedWithChargeAsync(decimal paid = 736m, int? customerId = null)
@@ -21,7 +21,7 @@ public abstract class CreditNoteTestBase(ApiFactory api) : BillingTestBase(api)
         }
 
         var manager = await SignedInClientAsync(TestData.NorthManagerEmail);
-        var closed = await (await CloseAsync(manager, order.Id, version, paid < 736m ? WriteOff("Waived") : null))
+        var closed = await (await CloseAsync(manager, order.Id, version, (await SettlementOfAsync(manager, order.Id)).Balance.Amount == "0.00" ? null : WriteOff("Waived")))
             .ReadOkJsonAsync<OrderResponse>();
         return (manager, closed);
     }

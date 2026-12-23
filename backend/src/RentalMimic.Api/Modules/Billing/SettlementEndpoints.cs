@@ -184,7 +184,8 @@ public static class SettlementEndpoints
         });
 
     /// <summary>
-    /// Takes a payment or gives a refund, while the order is on rent or returned. A payment is at
+    /// Takes a payment or gives a refund, while the order is on rent or returned, or gives a
+    /// refund on a closed one that a credit note left owing money (M21). A payment is at
     /// most the balance, and only while the customer owes money; a refund is at most what the
     /// branch owes, and only while it owes. So an order is never overpaid and money is never given
     /// back that was not paid.
@@ -193,13 +194,16 @@ public static class SettlementEndpoints
         int id, AddPaymentRequest request, SettlementContext context) =>
         context.RunAsync(id, async (order, _, now) =>
         {
-            if (order.Status is not (OrderStatus.OnRent or OrderStatus.Returned))
+            var figures = await SettlementViews.FiguresAsync(context.Db, order, context.Ct);
+            var balance = figures.Balance;
+            var refundOfClosed = order.Status == OrderStatus.Closed && request.Kind == PaymentKind.Refund && balance < 0m;
+            if (order.Status is not (OrderStatus.OnRent or OrderStatus.Returned) && !refundOfClosed)
             {
                 return ApiProblem.Conflict(
-                    ErrorCodes.InvalidTransition, "The order's status does not allow this.", "Money is taken or given back while an order is on rent or returned.");
+                    ErrorCodes.InvalidTransition, "The order's status does not allow this.",
+                    "Money is taken or given back while an order is on rent or returned, or given back on a closed order that owes it.");
             }
 
-            var balance = (await SettlementViews.FiguresAsync(context.Db, order, context.Ct)).Balance;
             var amount = decimal.Round(request.Amount, 2);
             var isPayment = request.Kind == PaymentKind.Payment;
             var most = isPayment ? SettlementCalculator.MaxPayment(balance) : SettlementCalculator.MaxRefund(balance);

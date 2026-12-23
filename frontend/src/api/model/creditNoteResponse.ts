@@ -14,7 +14,8 @@ export interface CreditNoteResponse {
   invoiceNumber: string;
   orderNumber: string;
   issuedAt: string;
-  issuedByName: string;
+  /** @nullable */
+  issuedByName: string | null;
   reason: string;
   customerCode: string;
   customerName: string;

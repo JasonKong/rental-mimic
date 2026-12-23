@@ -19,4 +19,16 @@ internal sealed class ShopInvoiceNotices(AppDbContext db, ShopEmails emails) : I
             emails.QueueInvoice(login, orderNumber, invoiceNumber, total);
         }
     }
+
+    public async Task CreditNoteIssuedAsync(
+        int customerId, string orderNumber, string creditNoteNumber, Money total, string reason, Money owedBack, CancellationToken ct)
+    {
+        var logins = await db.Users
+            .Where(u => u.Kind == UserKind.Customer && u.CustomerId == customerId && u.IsActive && u.EmailConfirmed && u.Email != null)
+            .ToListAsync(ct);
+        foreach (var login in logins)
+        {
+            emails.QueueCreditNote(login, orderNumber, creditNoteNumber, total, reason, owedBack);
+        }
+    }
 }

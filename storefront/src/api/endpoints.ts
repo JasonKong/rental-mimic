@@ -10,6 +10,7 @@ import type {
   CartResponse,
   ChangeShopPasswordRequest,
   CloseShopAccountRequest,
+  CreditNoteResponse,
   DepositResponse,
   FakeCheckoutResponse,
   GetPublicAvailabilityParams,
@@ -1596,6 +1597,54 @@ export const getShopOrderInvoice = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<getShopOrderInvoiceResponse> => {
   return apiFetch<getShopOrderInvoiceResponse>(getGetShopOrderInvoiceUrl(number), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type getShopOrderCreditNotesResponse200 = {
+  data: CreditNoteResponse[];
+  status: 200;
+};
+
+export type getShopOrderCreditNotesResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopOrderCreditNotesResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getShopOrderCreditNotesResponse404 = {
+  data: ProblemDetails;
+  status: 404;
+};
+
+export type getShopOrderCreditNotesResponseSuccess = getShopOrderCreditNotesResponse200 & {
+  headers: Headers;
+};
+export type getShopOrderCreditNotesResponseError = (
+  | getShopOrderCreditNotesResponse401
+  | getShopOrderCreditNotesResponse403
+  | getShopOrderCreditNotesResponse404
+) & {
+  headers: Headers;
+};
+
+export type getShopOrderCreditNotesResponse =
+  getShopOrderCreditNotesResponseSuccess | getShopOrderCreditNotesResponseError;
+
+export const getGetShopOrderCreditNotesUrl = (number: string) => {
+  return `/api/shop/orders/${number}/credit-notes`;
+};
+
+export const getShopOrderCreditNotes = async (
+  number: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopOrderCreditNotesResponse> => {
+  return apiFetch<getShopOrderCreditNotesResponse>(getGetShopOrderCreditNotesUrl(number), {
     ...options,
     method: 'GET',
   });

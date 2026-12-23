@@ -321,6 +321,8 @@ export const owingSettlement: SettlementResponse = {
   taken: nzd('0.00'),
   givenBack: nzd('0.00'),
   balance: nzd('621.00'),
+  credited: nzd('0.00'),
+  writtenOff: nzd('0.00'),
   invoiceNumber: null,
   canWriteOff: false,
   version: 'v1',

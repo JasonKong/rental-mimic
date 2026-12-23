@@ -30,6 +30,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string OrderConfirmed = "OrderConfirmed";
         public const string OrderCancelled = "OrderCancelled";
         public const string InvoiceIssued = "InvoiceIssued";
+        public const string CreditNoteIssued = "CreditNoteIssued";
         public const string Reminder = "Reminder";
     }
 
@@ -164,6 +165,19 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph(Greeting(user.DisplayName))
             .Paragraph($"Your booking {orderNumber} is closed. Invoice {invoiceNumber} is for {total.Amount} {total.Currency}, with tax. Nothing more is owed.")
             .Link("See your invoice", options.Value.Link($"{OrdersPath}/{orderNumber}/invoice", new Dictionary<string, string>()))
+            .Build());
+
+    /// <summary>To a customer whose invoice got a credit note (M21).</summary>
+    public void QueueCreditNote(AppUser user, string orderNumber, string creditNoteNumber, Money total, string reason, Money owedBack) => outbox.Queue(
+        user.Email!,
+        Purposes.CreditNoteIssued,
+        new EmailBuilder($"Your Mimic Hire credit note {creditNoteNumber}")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph($"We have taken {total.Amount} {total.Currency}, with tax, off the invoice of your booking {orderNumber}: {reason}")
+            .Paragraph(owedBack.Amount == "0.00"
+                ? "No money is to be given back."
+                : $"We owe you {owedBack.Amount} {owedBack.Currency}. The branch will give it back.")
+            .Link("See your booking", options.Value.Link($"{OrdersPath}/{orderNumber}", new Dictionary<string, string>()))
             .Build());
 
     /// <summary>A reminder about a pickup or a return (M19), to the customer's email, with times in the branch's time zone.</summary>
