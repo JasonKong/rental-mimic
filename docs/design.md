@@ -55,6 +55,7 @@ The company, branches, products, customers and prices are all made up. Nothing c
 | Cart | A customer login's choice of a branch, a period and products before ordering (M13); each line holds its units for 15 minutes |
 | Online order | An order a customer placed on the storefront (M13), with `Source = Online`; staff handle it as any other |
 | Deposit | The part of an online order's total paid online when it is placed (M14), in Stripe's test mode; the rest is paid at the branch |
+| Credit note | A document that takes back all or part of what an invoice billed (M21); the invoice itself never changes |
 
 ## Architecture
 
@@ -1400,7 +1401,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | OrderEvents | Five new types, `ChargeAdded`, `ChargeRemoved`, `PaymentTaken`, `RefundGiven` and `WrittenOff`, in the check on `Type` |
 
 - Amounts are `decimal(19,2)`. A charge's tax is its net times the order's tax rate, rounded half away from zero to the cent, and the rate is copied onto the charge, as an order copies it. The customer's discount applies to the hire only, never to a charge.
-- `OrderPayments` and `Invoices` are insert only, like the audit log: a trigger refuses every update and delete, and the interceptor refuses to save one. There is no credit note: a mistake in a payment is a refund, and a mistake in an invoice is a later idea.
+- `OrderPayments` and `Invoices` are insert only, like the audit log: a trigger refuses every update and delete, and the interceptor refuses to save one. There is no credit note: a mistake in a payment is a refund, and a mistake in an invoice is put right by a credit note (M21).
 - Late returns need no charge of their own. M5 already prices the actual period at check-in, so a unit kept longer costs more days at the order's rates.
 
 **The balance, a rule of this made-up company**
@@ -1638,6 +1639,64 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: a unit is under repair exactly while it has one open repair, shown by tests that open and close repairs concurrently and by the migration's backfill; check-in opens a repair for each damaged unit once; the cost against the damage charged agrees with a hand count in the tests; every new endpoint passes the role matrix; the measured medians meet the target or the design says why not; the end-to-end path passes in CI.
 
+## M21 Credit notes
+
+**Goal**: put right an invoice that was wrong. An invoice (M16) is insert only, and until M21 nothing corrects one: a damage charge that should not have been made, or a hire billed a day too long, stays on the books, and money given back for it has nowhere to go. A credit note takes back all or part of what an invoice billed, without changing the invoice. It only ever lowers what the customer owes.
+
+**1. Credit notes.** A credit note belongs to one invoice. An invoice can have several.
+
+| Table | Columns |
+| --- | --- |
+| CreditNotes | Id, InvoiceId, OrderId, Number (unique), IssuedAt, IssuedBy, Reason, Lines (JSON), HireNet, HireTax, ChargesNet, ChargesTax, Total; insert only |
+| CreditNoteCounters | RegionId, Last: the last credit note number a region has used |
+| OrderEvents | A new type, `CreditNoteIssued`, in the check on `Type` |
+
+- A credit note names lines of its invoice, each a hire line or a charge line, with a net amount for each: more than 0 and at most what is left of that line, which is the line's net less what earlier credit notes took from it. A reason of 1 to 200 characters is required.
+- `CreditNoteCalculator` is pure. Its inputs are the invoice's figures, the net already credited on each line and the amounts asked for; it answers the credit note's figures or says which line asks for too much.
+- **Tax** follows the way the invoice's tax was worked out. The invoice taxes the hire once, on its subtotal (M5), and each charge on its own (M16). So the tax of a credit is the tax of everything credited so far with this one, less the tax of what was credited before, at the invoice's rate, rounded half away from zero to the cent: once for the hire as a whole, and once for each charge line. However many parts an invoice is credited in, crediting all of it gives back exactly its tax and its total.
+- The number is `<RegionCode>-CN-<000000>`, gap-free per region, taken from the region's row in `CreditNoteCounters` in the same transaction, as an invoice number is.
+- `CreditNotes` is insert only, like `Invoices`: a trigger refuses every update and delete, and the interceptor refuses to save one. The database checks that the figures add up. A wrong credit note has no correction; it can only be issued with care.
+- Region managers of the invoice's region and admins issue credit notes, since each one gives money up. Staff and everyone who can see the invoice can read them.
+
+**2. The balance of a closed order.** A closed order was settled: paid, or partly written off (M16). A credit note lowers what it should have cost.
+
+- `net = Total − Credited − Deposit − Payments + Refunds`, where `Total` is the invoice's total and `Credited` the totals of its credit notes. For an open order `Credited` is zero and nothing changes.
+- When `net` is negative the branch owes the customer that much, and it is given back with a refund at the branch (M16), which is accepted on a closed order for this and only up to that amount. When `net` is positive it is what is still written off: a credit note first reduces a debt that was never paid, and money is returned only for money that was received. So the written-off amount of an order is `max(0, net)`, and its balance is `min(0, net)`.
+- The order stays `Closed`. No payment is taken on a closed order, and nothing is added to it: an invoice that billed too little is not corrected.
+- A credit note and a refund change the order's version and write an event, as every settlement action does, so two credit notes made at once cannot both take the same remainder: the second finds its version out of date.
+
+**3. What else reads an invoice.**
+
+- **Revenue** (M17) counts a credit note in the month it is issued, not the month of its invoice, so a past month never changes: each block has a `Credited` figure, before tax, and revenue is what was invoiced less what was credited. Its tax is taken from the tax shown. A month can be negative. The hire of a credit note is taken from the category its invoice line records.
+- **Receivables** (M17) lists a written-off order for what is still written off, and drops it when nothing is. A new block lists the closed orders the branch owes money, with the amount and the age since the credit note.
+- **Repairs** (M20) counts as charged the damage charges less what was credited from them.
+
+**API**
+
+- `GET /api/orders/{id}/credit-notes`: the invoice's credit notes, newest first, and what is left to credit on each of its lines. 404 outside the caller's scope or when the order has no invoice.
+- `POST /api/orders/{id}/credit-notes` (`reason`, `lines` of `kind`, `index` and `amount`), with `If-Match` and an optional `Idempotency-Key`. Too much on a line is a field error on that line; an order with no invoice is 409 `INVALID_TRANSITION`.
+- `GET /api/orders/{id}/settlement` shows the credited total, the balance of a closed order and what is still written off. `POST /api/orders/{id}/payments` takes a refund on a closed order with a negative balance.
+- `GET /api/shop/orders/{number}/credit-notes`: the credit notes of a customer's own order.
+
+**Emails**: the customer gets "Your credit note" through the outbox (M12), with the amount, the reason and a link, and whether money will be given back.
+
+**Back office.** The invoice page lists the credit notes under the invoice and offers "Issue credit note" to those who may: a dialog with each line, what is left of it, an amount, and the reason. Each credit note is a page of its own with a print stylesheet, `/orders/{id}/credit-notes/{creditNoteId}`. The order's Settlement section shows what was credited and offers "Give refund" when money is owed.
+
+**Storefront**: a customer's closed order lists its credit notes, each with a page that prints.
+
+**4. Seed, measurement and tests.** The seed gives each branch two credit notes on closed orders: one that was refunded and one whose refund is still owed. The reports are measured again on the large seed, to which `seed-large` adds a credit note to about one invoice in twenty (targets as in M17: a median under 300 ms for one branch and 1.5 s for all).
+
+**Tests**
+
+- Unit: `CreditNoteCalculator` with FsCheck: no line is ever credited beyond its net; crediting everything in any number of parts, in any order, gives exactly the invoice's tax and total; a credit note's figures add up; the balance identity of a closed order.
+- Integration: a credit note in full and in parts; too much on a line; the number with no gap under concurrency and after a failed issue; two credit notes racing for the same remainder; the refund and its bounds; a written-off invoice credited below and above what was written off; the database refuses updates and deletes; the revenue, receivables and repairs reports against credit notes made through the API; the role matrix.
+- Back office and storefront (Vitest): the dialog, the pages, the settlement section.
+- End to end: a manager credits a charge of a closed order, gives the refund, the settlement is zero again, and the customer sees the credit note on the storefront and gets the email.
+
+**Open questions.** An invoice that billed too little needs a second invoice, which is left out: an order has one invoice. Undoing a credit note is left out too. Refunding the online deposit through the provider for a credit note is left out: the refund is recorded at the branch, as M16's are.
+
+**Exit criteria**: no invoice line is credited beyond its net, also under concurrency; every credit note number in a region is used once with no gap; an invoice never changes; a closed order is never refunded more than it was paid; the reports agree with the invoices and credit notes; every new endpoint passes the role matrix; the measured medians meet the targets or the design says why not; the end-to-end path passes in CI.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1662,6 +1721,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M18 | Finding equipment | Reading prices and bands for a whole page in one query, ranking a search, suggestions computed from data in a pure function, keeping cached pages the same for every visitor |
 | M19 | Reminders and servicing | A background job that must send once however often it runs, a pure planner for what is due, a schedule computed from history, booking time through the same code as maintenance |
 | M20 | Repairs | A state that must follow a record, a unique index for one open job per unit, a migration that backfills from history, money recovered against money spent in a pure function |
+| M21 | Credit notes | Correcting an immutable record with a second one, tax rounded so that parts add up to the whole, money owed back to the customer, past periods that do not change |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
