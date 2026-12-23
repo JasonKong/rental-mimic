@@ -51,7 +51,7 @@ type Dialog = 'charge' | 'payment' | 'refund' | null;
  * An order's money (M16): the hire's total, its charges, the deposit, what was taken and given
  * back at the branch, and the balance. Staff add charges to a returned order, take payments and
  * give refunds; the API calculates every amount and refuses what is not allowed. A closed order
- * links to its invoice.
+ * links to its invoice, and offers a refund when a credit note left the branch owing money.
  */
 export function OrderSettlement({ order }: { order: OrderResponse }) {
   const settlement = useGetOrderSettlement(order.id, { query: { meta: { handlesErrors: true } } });
@@ -77,6 +77,14 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
         items={[
           { key: 'hire', label: 'Hire total', children: formatMoney(data.orderTotal) },
           { key: 'charges', label: 'Charges', children: formatMoney(data.chargesTotal) },
+          ...(Number(data.credited.amount) === 0
+            ? []
+            : [{ key: 'credited', label: 'Credited', children: formatMoney(data.credited) }]),
+          ...(Number(data.writtenOff.amount) === 0
+            ? []
+            : [
+                { key: 'writtenOff', label: 'Written off', children: formatMoney(data.writtenOff) },
+              ]),
           ...(data.deposit === null
             ? []
             : [
@@ -128,12 +136,14 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
           This order was closed before invoices began, so it has none.
         </Typography.Paragraph>
       )}
-      {open && (
+      {(open || side === 'refundable') && (
         <Space wrap style={{ marginTop: 12 }}>
           {order.status === 'Returned' && (
             <Button onClick={() => setDialog('charge')}>Add charge</Button>
           )}
-          {side === 'owed' && <Button onClick={() => setDialog('payment')}>Take payment</Button>}
+          {open && side === 'owed' && (
+            <Button onClick={() => setDialog('payment')}>Take payment</Button>
+          )}
           {side === 'refundable' && (
             <Button onClick={() => setDialog('refund')}>Give refund</Button>
           )}

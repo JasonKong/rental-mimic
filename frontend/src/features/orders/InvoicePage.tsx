@@ -5,14 +5,10 @@ import type { InvoiceCharge, InvoiceLine, Money } from '../../api/model';
 import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { readId } from '../../app/listParams';
 import { describeUnit } from '../quotes/quoteFormat';
+import { CreditNotesSection } from './CreditNotes';
 import { formatOrderTime } from './orderFormat';
+import { printStyles } from './printStyles';
 import { chargeTypeLabels } from './settlementFormat';
-
-const printStyles = `
-@media print {
-  .ant-layout-sider, .ant-layout-header, .invoice-actions { display: none !important; }
-  .ant-layout-content, .ant-card { padding: 0 !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
-}`;
 
 /**
  * An order's invoice (M16), as it was issued: a copy, so later changes to the customer or the
@@ -147,6 +143,7 @@ function Invoice({ id }: { id: number }) {
           title={`Written off: ${data.writeOffReason}`}
         />
       )}
+      <CreditNotesSection orderId={id} />
     </article>
   );
 }
