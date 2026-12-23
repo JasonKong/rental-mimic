@@ -58,6 +58,7 @@ const figures = (revenue: string, invoices = 1) => ({
   revenue,
   tax: '10.00',
   writtenOff: '0.00',
+  credited: '0.00',
 });
 
 const revenue: RevenueReportResponse = {
@@ -96,6 +97,26 @@ const revenue: RevenueReportResponse = {
 
 const receivables: ReceivablesReportResponse = {
   today: '2027-03-11',
+  refundTotals: [{ currency: 'NZD', orders: 1, amount: '115.00' }],
+  refundsDue: [
+    {
+      orderId: 78,
+      orderNumber: 'AKL-000078',
+      status: 'Closed',
+      kind: 'RefundDue',
+      customerId: 5,
+      customerCode: 'C-0005',
+      customerName: 'Totara Earthworks',
+      branchId: 10,
+      branchCode: 'AKL01',
+      branchName: 'Auckland',
+      currency: 'NZD',
+      since: '2027-03-09',
+      ageDays: 2,
+      bucket: 'Days0To7',
+      balance: '115.00',
+    },
+  ],
   totals: [
     {
       currency: 'NZD',
@@ -302,6 +323,9 @@ describe('reports', () => {
     expect(row.getByText('NZD 621.00')).toBeInTheDocument();
     expect(screen.getByText(/NZD: NZD 621.00 owed on 1 order/)).toBeInTheDocument();
     expect(screen.getByText('8 to 30 days')).toBeInTheDocument();
+    const due = screen.getByRole('region', { name: 'Refunds due' });
+    expect(within(due).getByText('NZD 115.00 to be given back on 1 order')).toBeInTheDocument();
+    expect(within(due).getByRole('link', { name: 'AKL-000078' })).toBeInTheDocument();
   });
 
   it('shows the repairs closed in the period with what they cost and what customers were charged, and how many are still open', async () => {

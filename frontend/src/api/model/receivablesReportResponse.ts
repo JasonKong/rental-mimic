@@ -6,10 +6,14 @@
  * OpenAPI spec version: v1
  */
 import type { PagedResultOfReceivableRow } from './pagedResultOfReceivableRow';
+import type { ReceivableRow } from './receivableRow';
 import type { ReceivablesCurrencyTotals } from './receivablesCurrencyTotals';
+import type { RefundDueTotal } from './refundDueTotal';
 
 export interface ReceivablesReportResponse {
   today: string;
   totals: ReceivablesCurrencyTotals[];
   rows: PagedResultOfReceivableRow;
+  refundsDue: ReceivableRow[];
+  refundTotals: RefundDueTotal[];
 }

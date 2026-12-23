@@ -11,4 +11,5 @@ export type ReceivableKind = (typeof ReceivableKind)[keyof typeof ReceivableKind
 export const ReceivableKind = {
   Owing: 'Owing',
   WrittenOff: 'WrittenOff',
+  RefundDue: 'RefundDue',
 } as const;

@@ -11,8 +11,12 @@ using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Reports;
 
-/// <summary>What was invoiced, before tax, with the tax beside it. Amounts are decimal text with two places.</summary>
-public sealed record RevenueFigures(int Invoices, string Hire, string Charges, string Revenue, string Tax, string WrittenOff);
+/// <summary>
+/// What was invoiced, before tax, and what credit notes issued in the period took back (M21):
+/// revenue is the one less the other, and tax is shown net of the credits' tax. Amounts are
+/// decimal text with two places.
+/// </summary>
+public sealed record RevenueFigures(int Invoices, string Hire, string Charges, string Credited, string Revenue, string Tax, string WrittenOff);
 
 public sealed record RevenueMonth(string Month, RevenueFigures Figures);
 
@@ -77,7 +81,7 @@ internal static class RevenueReport
     /// <summary>The screen's figures as one table: a row for each total, month, branch, category, charge type and payment method.</summary>
     private static IEnumerable<IReadOnlyList<CsvCell>> CsvRows(RevenueReportResponse report)
     {
-        yield return ["Currency", "Section", "Name", "Invoices", "Hire", "Charges", "Revenue", "Tax", "Written off", "Taken", "Given back"];
+        yield return ["Currency", "Section", "Name", "Invoices", "Hire", "Charges", "Credited", "Revenue", "Tax", "Written off", "Taken", "Given back"];
         foreach (var block in report.Currencies)
         {
             var currency = block.Currency.ToString();
@@ -94,17 +98,17 @@ internal static class RevenueReport
 
             foreach (var c in block.Categories)
             {
-                yield return [currency, "Category", c.Category, string.Empty, CsvCell.Number(c.Hire), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
+                yield return [currency, "Category", c.Category, string.Empty, CsvCell.Number(c.Hire), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
             }
 
             foreach (var c in block.Charges)
             {
-                yield return [currency, "Charge", c.Type, string.Empty, string.Empty, CsvCell.Number(c.Net), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
+                yield return [currency, "Charge", c.Type, string.Empty, string.Empty, CsvCell.Number(c.Net), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
             }
 
             foreach (var p in block.Payments)
             {
-                yield return [currency, "Payment", p.Method, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, CsvCell.Number(p.Taken), CsvCell.Number(p.GivenBack)];
+                yield return [currency, "Payment", p.Method, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, CsvCell.Number(p.Taken), CsvCell.Number(p.GivenBack)];
             }
         }
     }
@@ -112,7 +116,7 @@ internal static class RevenueReport
     private static CsvCell[] FiguresRow(string currency, string section, string name, RevenueFigures f) =>
     [
         currency, section, name, CsvCell.Number(f.Invoices), CsvCell.Number(f.Hire), CsvCell.Number(f.Charges),
-        CsvCell.Number(f.Revenue), CsvCell.Number(f.Tax), CsvCell.Number(f.WrittenOff), string.Empty, string.Empty,
+        CsvCell.Number(f.Credited), CsvCell.Number(f.Revenue), CsvCell.Number(f.Tax), CsvCell.Number(f.WrittenOff), string.Empty, string.Empty,
     ];
 
     internal static async Task<RevenueReportResponse> BuildAsync(
@@ -132,7 +136,21 @@ internal static class RevenueReport
                     .Select(i => new { i.IssuedAt, i.Subtotal, i.ChargesNet, i.HireTax, i.ChargesTax, i.WrittenOff, i.Lines, i.ChargeLines })
                     .ToListAsync(ct);
                 invoices.AddRange(found.Select(i => new Row(
-                    branch, MonthOf(i.IssuedAt, zone), i.Subtotal, i.ChargesNet, i.HireTax + i.ChargesTax, i.WrittenOff, i.Lines, i.ChargeLines)));
+                    branch, MonthOf(i.IssuedAt, zone), 1, i.Subtotal, i.ChargesNet, 0m, i.HireTax + i.ChargesTax, i.WrittenOff,
+                    i.Lines, i.ChargeLines, null)));
+
+                // A credit note counts in the month it is issued, so a past month never changes.
+                var notes = await (
+                    from n in db.CreditNotes().AsNoTracking()
+                    join i in db.Invoices().AsNoTracking() on n.InvoiceId equals i.Id
+                    where i.BranchCode == branch.Code && n.IssuedAt >= period.Start && n.IssuedAt < period.End
+                    select new
+                    {
+                        n.IssuedAt, n.HireNet, n.ChargesNet, n.HireTax, n.ChargesTax, Credit = n.Lines, i.Lines, i.ChargeLines,
+                    }).ToListAsync(ct);
+                invoices.AddRange(notes.Select(n => new Row(
+                    branch, MonthOf(n.IssuedAt, zone), 0, 0m, 0m, n.HireNet + n.ChargesNet, -(n.HireTax + n.ChargesTax), 0m,
+                    n.Lines, n.ChargeLines, n.Credit)));
                 payments.AddRange(await (
                     from p in db.OrderPayments().AsNoTracking()
                     join o in db.Orders().AsNoTracking() on p.OrderId equals o.Id
@@ -146,7 +164,13 @@ internal static class RevenueReport
         return new RevenueReportResponse(from, to, blocks);
     }
 
-    private sealed record Row(ReportBranch Branch, string Month, decimal Hire, decimal Charges, decimal Tax, decimal WrittenOff, string Lines, string ChargeLines);
+    /// <summary>
+    /// An invoice (<c>Count</c> 1) or a credit note (0, with its own lines in <c>Credit</c> and the
+    /// invoice's in <c>Lines</c> and <c>ChargeLines</c>, for the category and the charge type).
+    /// </summary>
+    private sealed record Row(
+        ReportBranch Branch, string Month, int Count, decimal Hire, decimal Charges, decimal Credited, decimal Tax, decimal WrittenOff,
+        string Lines, string ChargeLines, string? Credit);
 
     private sealed record PaymentRow(PaymentMethod Method, PaymentKind Kind, decimal Amount);
 
@@ -154,10 +178,11 @@ internal static class RevenueReport
         TimeZoneInfo.ConvertTime(instant, zone).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private static RevenueFigures Figures(IReadOnlyCollection<Row> rows) => new(
-        rows.Count,
+        rows.Sum(r => r.Count),
         Format(rows.Sum(r => r.Hire)),
         Format(rows.Sum(r => r.Charges)),
-        Format(rows.Sum(r => r.Hire + r.Charges)),
+        Format(rows.Sum(r => r.Credited)),
+        Format(rows.Sum(r => r.Hire + r.Charges - r.Credited)),
         Format(rows.Sum(r => r.Tax)),
         Format(rows.Sum(r => r.WrittenOff)));
 
@@ -167,7 +192,28 @@ internal static class RevenueReport
     {
         var categories = new Dictionary<string, decimal>();
         var charges = new Dictionary<ChargeType, decimal>();
-        foreach (var invoice in invoices)
+        foreach (var credit in invoices.Where(i => i.Credit is not null))
+        {
+            var hire = OrderJson.Read<List<InvoiceLine>>(credit.Lines);
+            var billed = OrderJson.Read<List<InvoiceCharge>>(credit.ChargeLines);
+            foreach (var line in OrderJson.Read<List<CreditNoteLine>>(credit.Credit!))
+            {
+                var net = decimal.Parse(line.Net.Amount, CultureInfo.InvariantCulture);
+                if (line.Kind == CreditLineKind.Hire)
+                {
+                    var category = hire[line.Index].Category;
+                    var name = string.IsNullOrWhiteSpace(category) ? NotRecorded : category;
+                    categories[name] = categories.GetValueOrDefault(name) - net;
+                }
+                else
+                {
+                    var type = billed[line.Index].Type;
+                    charges[type] = charges.GetValueOrDefault(type) - net;
+                }
+            }
+        }
+
+        foreach (var invoice in invoices.Where(i => i.Credit is null))
         {
             foreach (var line in OrderJson.Read<List<InvoiceLine>>(invoice.Lines))
             {

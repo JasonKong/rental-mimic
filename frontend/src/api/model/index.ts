@@ -195,6 +195,7 @@ export * from './receivablesCurrencyTotals';
 export * from './receivablesReportResponse';
 export * from './receiveTransferHeaders';
 export * from './recoveryCodesResponse';
+export * from './refundDueTotal';
 export * from './regionClosureResponse';
 export * from './regionResponse';
 export * from './reminderKind';

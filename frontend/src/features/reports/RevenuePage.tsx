@@ -42,7 +42,10 @@ function Revenue() {
     setSearchParams(writeReportFilters({ ...filters, page: 1, ...next }));
   const blocks = report.data?.currencies ?? [];
   const nothing = blocks.every(
-    (block) => block.totals.invoices === 0 && block.payments.length === 0,
+    (block) =>
+      block.totals.invoices === 0 &&
+      block.payments.length === 0 &&
+      block.totals.credited === '0.00',
   );
 
   return (
@@ -88,6 +91,12 @@ function figuresColumns(block: RevenueCurrencyBlock) {
     },
     { key: 'hire', title: 'Hire', align: 'right' as const, render: money((f) => f.hire) },
     { key: 'charges', title: 'Charges', align: 'right' as const, render: money((f) => f.charges) },
+    {
+      key: 'credited',
+      title: 'Credited',
+      align: 'right' as const,
+      render: money((f) => f.credited),
+    },
     { key: 'revenue', title: 'Revenue', align: 'right' as const, render: money((f) => f.revenue) },
     { key: 'tax', title: 'Tax', align: 'right' as const, render: money((f) => f.tax) },
     {
@@ -124,8 +133,11 @@ function CurrencyBlock({ block }: { block: RevenueCurrencyBlock }) {
   return (
     <section aria-label={`${block.currency} revenue`} style={{ marginBottom: 32 }}>
       <Typography.Title level={4}>{block.currency}</Typography.Title>
-      <Descriptions size="small" column={5} style={{ marginBottom: 16 }}>
+      <Descriptions size="small" column={6} style={{ marginBottom: 16 }}>
         <Descriptions.Item label="Invoices">{block.totals.invoices}</Descriptions.Item>
+        <Descriptions.Item label="Credited">
+          {formatAmount(block.currency, block.totals.credited)}
+        </Descriptions.Item>
         <Descriptions.Item label="Revenue">
           {formatAmount(block.currency, block.totals.revenue)}
         </Descriptions.Item>

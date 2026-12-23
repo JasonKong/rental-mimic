@@ -17521,7 +17521,8 @@
       "ReceivableKind": {
         "enum": [
           "Owing",
-          "WrittenOff"
+          "WrittenOff",
+          "RefundDue"
         ]
       },
       "ReceivableRow": {
@@ -17627,7 +17628,9 @@
         "required": [
           "today",
           "totals",
-          "rows"
+          "rows",
+          "refundsDue",
+          "refundTotals"
         ],
         "type": "object",
         "properties": {
@@ -17643,6 +17646,18 @@
           },
           "rows": {
             "$ref": "#/components/schemas/PagedResultOfReceivableRow"
+          },
+          "refundsDue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivableRow"
+            }
+          },
+          "refundTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundDueTotal"
+            }
           }
         }
       },
@@ -17657,6 +17672,26 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RefundDueTotal": {
+        "required": [
+          "currency",
+          "orders",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "string"
           }
         }
       },
@@ -18089,6 +18124,7 @@
           "invoices",
           "hire",
           "charges",
+          "credited",
           "revenue",
           "tax",
           "writtenOff"
@@ -18103,6 +18139,9 @@
             "type": "string"
           },
           "charges": {
+            "type": "string"
+          },
+          "credited": {
             "type": "string"
           },
           "revenue": {
