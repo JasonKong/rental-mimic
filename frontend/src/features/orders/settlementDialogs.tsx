@@ -4,6 +4,7 @@ import {
   useAddOrderCharge,
   useAddOrderPayment,
   useGetOrderSettlement,
+  useReturnDepositToCard,
 } from '../../api/endpoints/orders/orders';
 import type {
   ChargeType,
@@ -160,6 +161,85 @@ interface PaymentValues {
   method: PaymentMethod;
   amount: number;
   reference?: string;
+}
+
+/**
+ * Gives money the branch owes back to the card the online deposit was paid with (M22). The API
+ * asks the payment provider and refuses more than the branch owes or the deposit has left.
+ */
+export function CardReturnDialog({
+  order,
+  settlement,
+  onClose,
+}: {
+  order: OrderResponse;
+  settlement: SettlementResponse;
+  onClose: () => void;
+}) {
+  const [form] = Form.useForm<{ amount: number }>();
+  const keys = useIdempotencyKeys();
+  const handleError = useFormErrorHandler(form);
+  const settled = useSettled(
+    order,
+    `Money returned to the card for order ${order.number}.`,
+    onClose,
+  );
+  const give = useReturnDepositToCard({
+    mutation: {
+      meta: { handlesErrors: true },
+      onSuccess: (saved) => {
+        keys.settle();
+        settled(saved);
+      },
+      onError: (error) => {
+        keys.settle(error);
+        handleError(error);
+      },
+    },
+  });
+  const returnable = settlement.deposit?.returnable;
+
+  return (
+    <Modal
+      open
+      title={`Return money to the card for order ${order.number}`}
+      okText="Return to card"
+      cancelText="Cancel"
+      confirmLoading={give.isPending}
+      onOk={() => form.submit()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <p>
+        Up to {returnable && formatMoney(returnable)} can go back to the card the deposit was paid
+        with. The payment provider moves the money; this cannot be undone here.
+      </p>
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ amount: Number(returnable?.amount ?? 0) }}
+        onFinish={({ amount }) => {
+          const data = { amount };
+          give.mutate({
+            id: order.id,
+            data,
+            headers: {
+              'If-Match': `"${settlement.version}"`,
+              'Idempotency-Key': keys.keyFor({ version: settlement.version, data }),
+            },
+          });
+        }}
+      >
+        <Form.Item
+          label={`Amount (${order.currency})`}
+          name="amount"
+          rules={[{ required: true, message: 'Enter the amount.' }]}
+        >
+          <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
 }
 
 /**

@@ -6,6 +6,7 @@ import { ErrorResult, NotFoundPage } from '../../app/ErrorPages';
 import { readId } from '../../app/listParams';
 import { describeUnit } from '../quotes/quoteFormat';
 import { CreditNotesSection } from './CreditNotes';
+import { DebitNotesSection } from './DebitNotes';
 import { formatOrderTime } from './orderFormat';
 import { printStyles } from './printStyles';
 import { chargeTypeLabels } from './settlementFormat';
@@ -144,6 +145,7 @@ function Invoice({ id }: { id: number }) {
         />
       )}
       <CreditNotesSection orderId={id} />
+      <DebitNotesSection orderId={id} />
     </article>
   );
 }

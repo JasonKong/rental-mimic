@@ -1,11 +1,16 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { CreditNoteResponse, CreditNotesResponse, InvoiceResponse } from '../../api/model';
+import type {
+  CreditNoteResponse,
+  CreditNotesResponse,
+  DebitNoteResponse,
+  InvoiceResponse,
+} from '../../api/model';
 import { aucklandStaff } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
-import { nzd, owingSettlement } from './orderTestData';
+import { nzd, owingSettlement, returnedOrder } from './orderTestData';
 
 const invoice: InvoiceResponse = {
   number: 'AKL-INV-000007',
@@ -85,6 +90,9 @@ function serve(answer: CreditNotesResponse = notes) {
     signedInAs(aucklandStaff),
     http.get('/api/orders/500/invoice', () => HttpResponse.json(invoice)),
     http.get('/api/orders/500/credit-notes', () => HttpResponse.json(answer)),
+    http.get('/api/orders/500/debit-notes', () =>
+      HttpResponse.json({ notes: [], canIssue: false, version: 'v1' }),
+    ),
   );
 }
 
@@ -145,5 +153,108 @@ describe('Credit notes', () => {
     expect(within(article).getByText('Cleaning was not needed')).toBeInTheDocument();
     expect(within(article).getByText('Cleaning: Mud')).toBeInTheDocument();
     expect(within(article).getByRole('button', { name: 'Print' })).toBeInTheDocument();
+  });
+
+  it('takes back the latest one with a reason', async () => {
+    serve({ ...notes, reversibleId: note.id });
+    let sent: unknown;
+    server.use(
+      http.post('/api/orders/500/credit-notes/9/reversal', async ({ request }) => {
+        sent = { ifMatch: request.headers.get('If-Match'), body: await request.json() };
+        return HttpResponse.json({ ...owingSettlement, status: 'Closed' });
+      }),
+    );
+    const { user } = renderApp('/orders/500/invoice');
+
+    await user.click(await screen.findByRole('button', { name: 'Take back' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Reason'), 'Credited in error');
+    await user.click(within(dialog).getByRole('button', { name: 'Take it back' }));
+
+    expect(await screen.findByText('Credit note taken back.')).toBeInTheDocument();
+    expect(sent).toEqual({ ifMatch: '"v1"', body: { reason: 'Credited in error' } });
+  });
+});
+
+describe('Debit notes', () => {
+  const debit: DebitNoteResponse = {
+    id: 4,
+    number: 'AKL-DN-000001',
+    invoiceNumber: invoice.number,
+    orderNumber: invoice.orderNumber,
+    issuedAt: '2027-03-10T09:00:00+13:00',
+    issuedByName: 'North Manager',
+    reason: 'Found after closing',
+    reversesNumber: null,
+    customerCode: invoice.customerCode,
+    customerName: invoice.customerName,
+    branchCode: 'AKL01',
+    branchName: 'Auckland',
+    taxRate: 0.15,
+    lines: [
+      {
+        type: 'Damage',
+        description: 'Bent boom',
+        assetId: 1,
+        assetTag: 'EXC-0001',
+        net: nzd('40.00'),
+      },
+    ],
+    hireNet: nzd('0.00'),
+    hireTax: nzd('0.00'),
+    chargesNet: nzd('40.00'),
+    chargesTax: nzd('6.00'),
+    total: nzd('46.00'),
+  };
+
+  function serveDebits() {
+    serve();
+    server.use(
+      http.get('/api/orders/500/debit-notes', () =>
+        HttpResponse.json({ notes: [debit], canIssue: true, version: 'v2' }),
+      ),
+    );
+  }
+
+  it('issues one, and lists it with a link', async () => {
+    serveDebits();
+    let sent: unknown;
+    server.use(
+      http.get('/api/orders/500', () => HttpResponse.json(returnedOrder)),
+      http.post('/api/orders/500/debit-notes', async ({ request }) => {
+        sent = { ifMatch: request.headers.get('If-Match'), body: await request.json() };
+        return HttpResponse.json({ ...owingSettlement, status: 'Closed' });
+      }),
+    );
+    const { user } = renderApp('/orders/500/invoice');
+
+    const section = await screen.findByRole('region', { name: 'Debit notes' });
+    expect(within(section).getByRole('link', { name: 'AKL-DN-000001' })).toHaveAttribute(
+      'href',
+      '/orders/500/debit-notes/4',
+    );
+    await user.click(within(section).getByRole('button', { name: 'Issue debit note' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('What it is for'), 'Late cleaning');
+    await user.type(within(dialog).getByLabelText('Amount before tax'), '25');
+    await user.type(within(dialog).getByLabelText('Reason'), 'Missed');
+    await user.click(within(dialog).getByRole('button', { name: 'Issue debit note' }));
+
+    expect(await screen.findByText('Debit note issued.')).toBeInTheDocument();
+    expect(sent).toEqual({
+      ifMatch: '"v2"',
+      body: {
+        reason: 'Missed',
+        lines: [{ type: 'Damage', description: 'Late cleaning', amount: 25, assetId: null }],
+      },
+    });
+  });
+
+  it('prints one', async () => {
+    serveDebits();
+    renderApp('/orders/500/debit-notes/4');
+
+    const article = await screen.findByRole('article', { name: 'Debit note AKL-DN-000001' });
+    expect(within(article).getByText('Bent boom (EXC-0001)')).toBeInTheDocument();
   });
 });

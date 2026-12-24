@@ -618,6 +618,42 @@ describe('order page', () => {
     expect(within(money).queryByRole('button', { name: 'Take payment' })).not.toBeInTheDocument();
   });
 
+  it('returns money the branch owes to the card of the online deposit', async () => {
+    serveOrder({ ...returnedOrder, status: 'Closed', allowedActions: [] });
+    let sent: unknown;
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json({
+          ...owingSettlement,
+          status: 'Closed',
+          balance: nzd('-50.00'),
+          invoiceNumber: 'AKL-INV-000007',
+          deposit: {
+            amount: nzd('200.00'),
+            status: 'Paid',
+            returnedToCard: nzd('0.00'),
+            returnable: nzd('50.00'),
+          },
+        }),
+      ),
+      http.post(`/api/orders/${reservedOrder.id}/card-returns`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...owingSettlement, status: 'Closed', balance: nzd('0.00') });
+      }),
+    );
+    const { user } = renderApp(`/orders/${reservedOrder.id}`);
+
+    const money = await screen.findByRole('region', { name: 'Settlement' });
+    await user.click(await within(money).findByRole('button', { name: 'Return to card' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Return to card' }));
+
+    expect(
+      await screen.findByText('Money returned to the card for order AKL01-000123.'),
+    ).toBeInTheDocument();
+    expect(sent).toEqual({ amount: 50 });
+  });
+
   it("links a closed order's invoice", async () => {
     serveOrder({ ...returnedOrder, status: 'Closed', allowedActions: [] });
     server.use(

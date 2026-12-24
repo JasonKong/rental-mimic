@@ -5,6 +5,7 @@ import {
   cancelShopOrder,
   getShopOrder,
   getShopOrderCreditNotes,
+  getShopOrderDebitNotes,
   getShopOrderInvoice,
   listShopOrders,
   payShopOrderDeposit,
@@ -12,12 +13,14 @@ import {
 import type {
   DepositResponse,
   CreditNoteResponse,
+  DebitNoteResponse,
   InvoiceResponse,
   ShopOrderResponse,
   ShopOrderSummary,
 } from '@/api/model';
 import { leaveFor } from '@/lib/deposits';
 import { CreditNotePanel } from './CreditNotePanel';
+import { DebitNotePanel } from './DebitNotePanel';
 import { InvoicePanel } from './InvoicePanel';
 import { OrderList } from './OrderList';
 import { confirmEvery, OrderPanel } from './OrderPanel';
@@ -28,6 +31,7 @@ vi.mock('@/api/endpoints', () => ({
   listShopOrders: vi.fn(),
   getShopOrder: vi.fn(),
   getShopOrderCreditNotes: vi.fn(),
+  getShopOrderDebitNotes: vi.fn(),
   getShopOrderInvoice: vi.fn(),
   cancelShopOrder: vi.fn(),
   payShopOrderDeposit: vi.fn(),
@@ -92,7 +96,12 @@ const order: ShopOrderResponse = {
 const answer = (status: number, data: unknown = {}) =>
   ({ status, headers: new Headers(), data }) as never;
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  // An invoiced order reads both kinds of note; a test says which has any.
+  vi.mocked(getShopOrderCreditNotes).mockResolvedValue(answer(200, []));
+  vi.mocked(getShopOrderDebitNotes).mockResolvedValue(answer(200, []));
+});
 
 describe('OrderList', () => {
   it("lists the customer's orders as the API gives them, newest pickup first", async () => {
@@ -264,6 +273,34 @@ describe('OrderPanel', () => {
     expect(
       await screen.findByRole('heading', { name: 'Credit note not found' }),
     ).toBeInTheDocument();
+  });
+
+  it('links the debit notes of an invoiced order, and prints one', async () => {
+    const debitNote: DebitNoteResponse = {
+      ...creditNote,
+      id: 4,
+      number: 'AKL-DN-000001',
+      reason: 'Found after closing',
+      reversesNumber: null,
+      lines: [
+        {
+          type: 'Damage',
+          description: 'Bent boom',
+          assetId: null,
+          assetTag: null,
+          net: nzd('40.00'),
+        },
+      ],
+      total: nzd('46.00'),
+    };
+    vi.mocked(getShopOrderDebitNotes).mockResolvedValue(answer(200, [debitNote]));
+    render(<DebitNotePanel number="AKL01-000042" noteId="4" />);
+
+    const article = within(
+      await screen.findByRole('article', { name: 'Debit note AKL-DN-000001' }),
+    );
+    expect(article.getByText('Bent boom')).toBeInTheDocument();
+    expect(article.getByText('Total added').nextElementSibling).toHaveTextContent('$46.00');
   });
 
   it('cancels after asking, with the version and a key, and then says so', async () => {

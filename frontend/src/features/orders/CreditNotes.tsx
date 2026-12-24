@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   getGetOrderCreditNotesQueryKey,
+  getGetOrderDebitNotesQueryKey,
   getGetOrderInvoiceQueryKey,
   useGetOrderCreditNotes,
   useIssueCreditNote,
@@ -14,6 +15,7 @@ import { describeError } from '../../app/errors';
 import { useIdempotencyKeys } from '../../app/idempotency';
 import { useFormErrorHandler } from '../../app/useFormErrorHandler';
 import { formatMoney } from '../quotes/quoteFormat';
+import { ReversalDialog } from './DebitNotes';
 import { refreshSettlement } from './orderCache';
 import { formatOrderTime } from './orderFormat';
 
@@ -27,6 +29,7 @@ const maxReasonLength = 200;
 export function CreditNotesSection({ orderId }: { orderId: number }) {
   const notes = useGetOrderCreditNotes(orderId, { query: { meta: { handlesErrors: true } } });
   const [issuing, setIssuing] = useState(false);
+  const [reversing, setReversing] = useState<CreditNoteResponse | null>(null);
 
   if (notes.isPending) {
     return <Skeleton active paragraph={{ rows: 2 }} />;
@@ -63,6 +66,18 @@ export function CreditNotesSection({ orderId }: { orderId: number }) {
             { title: 'By', render: (_, note) => note.issuedByName ?? '' },
             { title: 'Reason', dataIndex: 'reason' },
             { title: 'Total', align: 'right', render: (_, note) => formatMoney(note.total) },
+            {
+              title: '',
+              key: 'reversal',
+              render: (_, note) =>
+                note.reversedByNumber !== null ? (
+                  `Taken back by ${note.reversedByNumber}`
+                ) : note.id === data.reversibleId ? (
+                  <Button size="small" onClick={() => setReversing(note)}>
+                    Take back
+                  </Button>
+                ) : null,
+            },
           ]}
         />
       )}
@@ -72,6 +87,14 @@ export function CreditNotesSection({ orderId }: { orderId: number }) {
         </Button>
       )}
       {issuing && <IssueDialog orderId={orderId} notes={data} onClose={() => setIssuing(false)} />}
+      {reversing !== null && (
+        <ReversalDialog
+          orderId={orderId}
+          note={reversing}
+          version={data.version}
+          onClose={() => setReversing(null)}
+        />
+      )}
     </section>
   );
 }
@@ -107,6 +130,7 @@ function IssueDialog({
         keys.settle();
         void refreshSettlement(queryClient, orderId, settlement);
         void queryClient.invalidateQueries({ queryKey: getGetOrderCreditNotesQueryKey(orderId) });
+        void queryClient.invalidateQueries({ queryKey: getGetOrderDebitNotesQueryKey(orderId) });
         void queryClient.invalidateQueries({ queryKey: getGetOrderInvoiceQueryKey(orderId) });
         notification.success({ title: 'Credit note issued.' });
         onClose();
