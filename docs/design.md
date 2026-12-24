@@ -24,7 +24,7 @@ The company, branches, products, customers and prices are all made up. Nothing c
 - Delivery and transport logistics.
 - A mobile app. A public website came in with M11 (the storefront); before that it was a non-goal.
 - Integration with real external systems.
-- Multi-tenancy, microservices, cloud deployment. M6 builds a container image; deploying it is not planned.
+- Multi-tenancy and microservices. M6 builds a container image; deploying it to a cloud service was planned in M14 and is paused.
 
 **Design principles**
 
@@ -56,6 +56,7 @@ The company, branches, products, customers and prices are all made up. Nothing c
 | Online order | An order a customer placed on the storefront (M13), with `Source = Online`; staff handle it as any other |
 | Deposit | The part of an online order's total paid online when it is placed (M14), in Stripe's test mode; the rest is paid at the branch |
 | Credit note | A document that takes back all or part of what an invoice billed (M21); the invoice itself never changes |
+| Debit note | A document that adds charges to an invoice that billed too little, or takes a credit note back (M22) |
 
 ## Architecture
 
@@ -363,7 +364,7 @@ The indexes follow the list queries. Products are indexed by (Name, Sku) and (Ca
 - `Retired` is final (409 `INVALID_TRANSITION`), and a status change must change the status (a field error otherwise).
 - From M5, a unit checked in damaged goes to `UnderRepair` through `IAssetRepairs`, with a status change that names the order and repeats the note. A unit already under repair or retired stays as it is. From M20 the same call also opens a repair for it.
 - An asset cannot have been acquired after today in its branch's time zone.
-- An asset's branch is set when it is created. Moving assets between branches is a later idea.
+- An asset's branch is set when it is created. Assets move between branches by a transfer (M8).
 - From M5 on, an asset that is out on rent cannot change status.
 
 **UI**
@@ -1700,6 +1701,45 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **Exit criteria**: no invoice line is credited beyond its net, also under concurrency; every credit note number in a region is used once with no gap; an invoice never changes; a closed order is never refunded more than it was paid; the reports agree with the invoices and credit notes; every new endpoint passes the role matrix; the measured medians meet the targets or the design says why not; the end-to-end path passes in CI.
 
+## M22 What was left out
+
+**Goal**: build what M18 to M21 and the customer accounts of M12 named and left out. Going live stays paused. Everything that needs an outside service uses a fake one, as payments do in development.
+
+**1. Debit notes and reversing a credit note.** An invoice that billed too little is put right by a **debit note**: a second document that adds charge lines (type, description, amount before tax, and for damage optionally the unit) to one invoice, with a reason.
+
+- `DebitNotes` is insert only, numbered without gaps in each region from `DebitNoteCounters` (`<region>-DN-000001`), at the invoice's tax rate, rounded once for each line. Region managers of the region and admins issue them.
+- A debit note's lines can be credited like the invoice's charges: in `CreditNoteCalculator` they are charge lines after the invoice's own.
+- A **reversal** takes a credit note back. It is a debit note that names the credit note and repeats its amounts and tax exactly. Only the latest credit note of an invoice that is not yet reversed can be reversed, so the tax of the others still adds up, and a credit note is reversed at most once. A reversed credit note no longer counts against what a line has left.
+- The balance of a closed order: `writtenOff = max(0, invoice.writtenOff − credited)`, where `credited` leaves out reversed credit notes, and `balance = total + debited − credited − deposit − payments + refunds − writtenOff`. A debit note does not add a reversal's amount twice: `debited` counts only debit notes that are not reversals. A closed order with a positive balance takes payments up to it.
+- Revenue counts a debit note, and a reversal, in the month it is issued, as `Debited`; revenue is invoiced plus debited less credited. Receivables lists a closed order that owes money from the date of its latest debit note. Repairs counts damage lines of debit notes as charged.
+- The customer is emailed, and reads and prints debit notes on the storefront beside the credit notes.
+
+**2. Giving the online deposit back.** When the branch owes money on an order whose online deposit was paid, a region manager or an admin can return up to that amount to the card: at most the deposit less what has already gone back to it. The payment gateway refunds part of a payment, with a key made from the order and its version, so a repeated request refunds once; the refund is recorded as a refund at the branch with the method `Online`, which only this path can use. Development and CI use the fake gateway.
+
+**3. Repairs.**
+
+- A repair can list **parts and labour**: lines of kind, description, quantity and unit cost. With lines, the cost is their sum; without them it is one amount, as before.
+- A repair can name an **outside repairer** and their reference.
+- A repair can be **scheduled** to start later, with a number of days. It books a maintenance block for them and leaves the unit in service. Staff start it, which opens it and moves the unit to `UnderRepair`, or cancel it, which releases the block. A unit has at most one repair that is open or scheduled.
+
+**4. Finding equipment and reminders.**
+
+- A category or search page with a branch and dates can list **only what is available**, paged after filtering: `GET /api/public/availability/search`.
+- A signed-in customer with a price list of their own sees **their own "from" prices**, read by the browser from `GET /api/shop/rates`; cached pages stay the same for everyone.
+- A **quote about to lapse** is one more reminder: a quote whose validity ends today or tomorrow, once.
+- **Text messages**: a reminder also goes by text to a customer with a phone number, when the branch's reminders are on. There is only a fake sender: messages are kept in `SmsOutbox` and logged.
+
+**5. Accounts.**
+
+- A customer can turn on **two-factor sign-in** on the storefront, with an authenticator app and recovery codes, as staff can since M10.
+- A daily job deletes **customer logins whose email was never confirmed** seven days after they were made.
+
+**6. Seed, measurement and tests.** The seed gives each branch a debit note, a reversed credit note, a repair with lines and a repairer, and a scheduled repair. The reports and the new searches are measured on the large seed (targets as in M17 and M18). Unit tests cover the calculators and planners, integration tests every endpoint with the role matrix, Vitest the screens, and the end-to-end tests a debit note, a deposit returned to the card, a scheduled repair and a customer with two-factor sign-in.
+
+**Open questions.** Real text messages and a real card refund need outside services and keys, and are not part of M22. A debit note has no due date and no interest.
+
+**Exit criteria**: an invoice never changes; a credit note is reversed at most once; numbers have no gap; the online deposit is never returned beyond what was paid; a unit is under repair exactly while it has an open repair; every new endpoint passes the role matrix; the measured medians meet the targets or the design says why not; the end-to-end paths pass in CI.
+
 ## Roadmap
 
 | Milestone | Theme | Main things learned |
@@ -1725,6 +1765,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 | M19 | Reminders and servicing | A background job that must send once however often it runs, a pure planner for what is due, a schedule computed from history, booking time through the same code as maintenance |
 | M20 | Repairs | A state that must follow a record, a unique index for one open job per unit, a migration that backfills from history, money recovered against money spent in a pure function |
 | M21 | Credit notes | Correcting an immutable record with a second one, tax rounded so that parts add up to the whole, money owed back to the customer, past periods that do not change |
+| M22 | What was left out | A second correcting document, a partial refund that is safe to repeat, scheduled work, filtering before paging |
 
 When a milestone starts, it becomes a GitHub milestone with one issue per task.
 
