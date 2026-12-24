@@ -1662,6 +1662,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 - `net = Total − Credited − Deposit − Payments + Refunds`, where `Total` is the invoice's total and `Credited` the totals of its credit notes. For an open order `Credited` is zero and nothing changes.
 - When `net` is negative the branch owes the customer that much, and it is given back with a refund at the branch (M16), which is accepted on a closed order for this and only up to that amount. When `net` is positive it is what is still written off: a credit note first reduces a debt that was never paid, and money is returned only for money that was received. So the written-off amount of an order is `max(0, net)`, and its balance is `min(0, net)`.
+- As built, a settlement answers `credited` and `writtenOff` beside the balance, so a closed order that was written off reports a balance of zero.
 - The order stays `Closed`. No payment is taken on a closed order, and nothing is added to it: an invoice that billed too little is not corrected.
 - A credit note and a refund change the order's version and write an event, as every settlement action does, so two credit notes made at once cannot both take the same remainder: the second finds its version out of date.
 
