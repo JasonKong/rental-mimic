@@ -129,7 +129,12 @@ export const listServiceDue = async (
 };
 
 export const getListServiceDueQueryKey = (id: number, params?: ListServiceDueParams) => {
-  return [`/api/branches/${id}/service-due`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/branches/${id}/service-due`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listServiceDue>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getListServiceDueQueryOptions = <
@@ -156,7 +161,7 @@ export const getListServiceDueQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listServiceDue>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
   };
 };
 
@@ -182,7 +187,9 @@ export function useListServiceDue<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
+};
 export function useListServiceDue<
   TData = Awaited<ReturnType<typeof listServiceDue>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -202,7 +209,9 @@ export function useListServiceDue<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
+};
 export function useListServiceDue<
   TData = Awaited<ReturnType<typeof listServiceDue>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -214,7 +223,9 @@ export function useListServiceDue<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
+};
 export function useListServiceDue<
   TData = Awaited<ReturnType<typeof listServiceDue>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -226,11 +237,13 @@ export function useListServiceDue<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
+} {
   const queryOptions = getListServiceDueQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listServiceDue>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -350,7 +363,12 @@ export const getAvailability = async (
 };
 
 export const getGetAvailabilityQueryKey = (params?: GetAvailabilityParams) => {
-  return [`/api/availability`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/availability`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getAvailability>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetAvailabilityQueryOptions = <
@@ -374,7 +392,7 @@ export const getGetAvailabilityQueryOptions = <
     Awaited<ReturnType<typeof getAvailability>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError> };
 };
 
 export type GetAvailabilityQueryResult = NonNullable<Awaited<ReturnType<typeof getAvailability>>>;
@@ -398,7 +416,9 @@ export function useGetAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError>;
+};
 export function useGetAvailability<
   TData = Awaited<ReturnType<typeof getAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -417,7 +437,9 @@ export function useGetAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError>;
+};
 export function useGetAvailability<
   TData = Awaited<ReturnType<typeof getAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -428,7 +450,9 @@ export function useGetAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError>;
+};
 export function useGetAvailability<
   TData = Awaited<ReturnType<typeof getAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -439,11 +463,13 @@ export function useGetAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError>;
+} {
   const queryOptions = getGetAvailabilityQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailability>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -476,7 +502,12 @@ export const searchAvailability = async (
 };
 
 export const getSearchAvailabilityQueryKey = (params?: SearchAvailabilityParams) => {
-  return [`/api/availability/search`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/availability/search`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof searchAvailability>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getSearchAvailabilityQueryOptions = <
@@ -500,7 +531,7 @@ export const getSearchAvailabilityQueryOptions = <
     Awaited<ReturnType<typeof searchAvailability>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError> };
 };
 
 export type SearchAvailabilityQueryResult = NonNullable<
@@ -526,7 +557,9 @@ export function useSearchAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError>;
+};
 export function useSearchAvailability<
   TData = Awaited<ReturnType<typeof searchAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -547,7 +580,9 @@ export function useSearchAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError>;
+};
 export function useSearchAvailability<
   TData = Awaited<ReturnType<typeof searchAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -558,7 +593,9 @@ export function useSearchAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError>;
+};
 export function useSearchAvailability<
   TData = Awaited<ReturnType<typeof searchAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -569,11 +606,13 @@ export function useSearchAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError>;
+} {
   const queryOptions = getSearchAvailabilityQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAvailability>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -606,7 +645,12 @@ export const getNearbyAvailability = async (
 };
 
 export const getGetNearbyAvailabilityQueryKey = (params?: GetNearbyAvailabilityParams) => {
-  return [`/api/availability/nearby`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/availability/nearby`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getNearbyAvailability>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetNearbyAvailabilityQueryOptions = <
@@ -632,7 +676,7 @@ export const getGetNearbyAvailabilityQueryOptions = <
     Awaited<ReturnType<typeof getNearbyAvailability>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError> };
 };
 
 export type GetNearbyAvailabilityQueryResult = NonNullable<
@@ -662,7 +706,9 @@ export function useGetNearbyAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError>;
+};
 export function useGetNearbyAvailability<
   TData = Awaited<ReturnType<typeof getNearbyAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -683,7 +729,9 @@ export function useGetNearbyAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError>;
+};
 export function useGetNearbyAvailability<
   TData = Awaited<ReturnType<typeof getNearbyAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -696,7 +744,9 @@ export function useGetNearbyAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError>;
+};
 export function useGetNearbyAvailability<
   TData = Awaited<ReturnType<typeof getNearbyAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -709,11 +759,13 @@ export function useGetNearbyAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError>;
+} {
   const queryOptions = getGetNearbyAvailabilityQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNearbyAvailability>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -746,7 +798,12 @@ export const getAvailabilityCalendar = async (
 };
 
 export const getGetAvailabilityCalendarQueryKey = (params?: GetAvailabilityCalendarParams) => {
-  return [`/api/availability/calendar`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/availability/calendar`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getAvailabilityCalendar>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetAvailabilityCalendarQueryOptions = <
@@ -773,7 +830,7 @@ export const getGetAvailabilityCalendarQueryOptions = <
     Awaited<ReturnType<typeof getAvailabilityCalendar>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError> };
 };
 
 export type GetAvailabilityCalendarQueryResult = NonNullable<
@@ -803,7 +860,9 @@ export function useGetAvailabilityCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError>;
+};
 export function useGetAvailabilityCalendar<
   TData = Awaited<ReturnType<typeof getAvailabilityCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -824,7 +883,9 @@ export function useGetAvailabilityCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError>;
+};
 export function useGetAvailabilityCalendar<
   TData = Awaited<ReturnType<typeof getAvailabilityCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -837,7 +898,9 @@ export function useGetAvailabilityCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError>;
+};
 export function useGetAvailabilityCalendar<
   TData = Awaited<ReturnType<typeof getAvailabilityCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -850,11 +913,13 @@ export function useGetAvailabilityCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError>;
+} {
   const queryOptions = getGetAvailabilityCalendarQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityCalendar>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -887,7 +952,12 @@ export const getAvailabilityTimeline = async (
 };
 
 export const getGetAvailabilityTimelineQueryKey = (params?: GetAvailabilityTimelineParams) => {
-  return [`/api/availability/timeline`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/availability/timeline`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getAvailabilityTimeline>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetAvailabilityTimelineQueryOptions = <
@@ -914,7 +984,7 @@ export const getGetAvailabilityTimelineQueryOptions = <
     Awaited<ReturnType<typeof getAvailabilityTimeline>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError> };
 };
 
 export type GetAvailabilityTimelineQueryResult = NonNullable<
@@ -944,7 +1014,9 @@ export function useGetAvailabilityTimeline<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError>;
+};
 export function useGetAvailabilityTimeline<
   TData = Awaited<ReturnType<typeof getAvailabilityTimeline>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -965,7 +1037,9 @@ export function useGetAvailabilityTimeline<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError>;
+};
 export function useGetAvailabilityTimeline<
   TData = Awaited<ReturnType<typeof getAvailabilityTimeline>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -978,7 +1052,9 @@ export function useGetAvailabilityTimeline<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError>;
+};
 export function useGetAvailabilityTimeline<
   TData = Awaited<ReturnType<typeof getAvailabilityTimeline>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -991,11 +1067,13 @@ export function useGetAvailabilityTimeline<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError>;
+} {
   const queryOptions = getGetAvailabilityTimelineQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAvailabilityTimeline>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

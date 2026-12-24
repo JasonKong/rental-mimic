@@ -120,7 +120,12 @@ export const listBranches = async (
 };
 
 export const getListBranchesQueryKey = (params?: ListBranchesParams) => {
-  return [`/api/branches`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/branches`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listBranches>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListBranchesQueryOptions = <
@@ -144,7 +149,7 @@ export const getListBranchesQueryOptions = <
     Awaited<ReturnType<typeof listBranches>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError> };
 };
 
 export type ListBranchesQueryResult = NonNullable<Awaited<ReturnType<typeof listBranches>>>;
@@ -168,7 +173,9 @@ export function useListBranches<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError>;
+};
 export function useListBranches<
   TData = Awaited<ReturnType<typeof listBranches>>,
   TError = ErrorType<ProblemDetails>,
@@ -187,7 +194,9 @@ export function useListBranches<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError>;
+};
 export function useListBranches<
   TData = Awaited<ReturnType<typeof listBranches>>,
   TError = ErrorType<ProblemDetails>,
@@ -198,7 +207,9 @@ export function useListBranches<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError>;
+};
 export function useListBranches<
   TData = Awaited<ReturnType<typeof listBranches>>,
   TError = ErrorType<ProblemDetails>,
@@ -209,11 +220,13 @@ export function useListBranches<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError>;
+} {
   const queryOptions = getListBranchesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listBranches>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -315,7 +328,12 @@ export const getBranch = async (
 };
 
 export const getGetBranchQueryKey = (id: number) => {
-  return [`/api/branches/${id}`] as const;
+  const queryKey = [`/api/branches/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getBranch>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetBranchQueryOptions = <
@@ -341,7 +359,7 @@ export const getGetBranchQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getBranch>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
   };
 };
 
@@ -366,7 +384,9 @@ export function useGetBranch<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
+};
 export function useGetBranch<
   TData = Awaited<ReturnType<typeof getBranch>>,
   TError = ErrorType<ProblemDetails>,
@@ -385,7 +405,9 @@ export function useGetBranch<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
+};
 export function useGetBranch<
   TData = Awaited<ReturnType<typeof getBranch>>,
   TError = ErrorType<ProblemDetails>,
@@ -396,7 +418,9 @@ export function useGetBranch<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
+};
 export function useGetBranch<
   TData = Awaited<ReturnType<typeof getBranch>>,
   TError = ErrorType<ProblemDetails>,
@@ -407,11 +431,13 @@ export function useGetBranch<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
+} {
   const queryOptions = getGetBranchQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranch>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -605,7 +631,12 @@ export const getOpeningHours = async (
 };
 
 export const getGetOpeningHoursQueryKey = (id: number) => {
-  return [`/api/branches/${id}/opening-hours`] as const;
+  const queryKey = [`/api/branches/${id}/opening-hours`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOpeningHours>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOpeningHoursQueryOptions = <
@@ -631,7 +662,7 @@ export const getGetOpeningHoursQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOpeningHours>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
   };
 };
 
@@ -656,7 +687,9 @@ export function useGetOpeningHours<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
+};
 export function useGetOpeningHours<
   TData = Awaited<ReturnType<typeof getOpeningHours>>,
   TError = ErrorType<ProblemDetails>,
@@ -675,7 +708,9 @@ export function useGetOpeningHours<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
+};
 export function useGetOpeningHours<
   TData = Awaited<ReturnType<typeof getOpeningHours>>,
   TError = ErrorType<ProblemDetails>,
@@ -686,7 +721,9 @@ export function useGetOpeningHours<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
+};
 export function useGetOpeningHours<
   TData = Awaited<ReturnType<typeof getOpeningHours>>,
   TError = ErrorType<ProblemDetails>,
@@ -697,11 +734,13 @@ export function useGetOpeningHours<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
+} {
   const queryOptions = getGetOpeningHoursQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOpeningHours>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -821,7 +860,12 @@ export const listClosures = async (
 };
 
 export const getListClosuresQueryKey = (id: number, params?: ListClosuresParams) => {
-  return [`/api/branches/${id}/closures`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/branches/${id}/closures`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listClosures>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListClosuresQueryOptions = <
@@ -848,7 +892,7 @@ export const getListClosuresQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listClosures>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
   };
 };
 
@@ -874,7 +918,9 @@ export function useListClosures<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
+};
 export function useListClosures<
   TData = Awaited<ReturnType<typeof listClosures>>,
   TError = ErrorType<ProblemDetails>,
@@ -894,7 +940,9 @@ export function useListClosures<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
+};
 export function useListClosures<
   TData = Awaited<ReturnType<typeof listClosures>>,
   TError = ErrorType<ProblemDetails>,
@@ -906,7 +954,9 @@ export function useListClosures<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
+};
 export function useListClosures<
   TData = Awaited<ReturnType<typeof listClosures>>,
   TError = ErrorType<ProblemDetails>,
@@ -918,11 +968,13 @@ export function useListClosures<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
+} {
   const queryOptions = getListClosuresQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listClosures>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -1115,7 +1167,12 @@ export const getBranchCalendar = async (
 };
 
 export const getGetBranchCalendarQueryKey = (id: number, params?: GetBranchCalendarParams) => {
-  return [`/api/branches/${id}/calendar`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/branches/${id}/calendar`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getBranchCalendar>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetBranchCalendarQueryOptions = <
@@ -1142,7 +1199,7 @@ export const getGetBranchCalendarQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getBranchCalendar>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
   };
 };
 
@@ -1170,7 +1227,9 @@ export function useGetBranchCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
+};
 export function useGetBranchCalendar<
   TData = Awaited<ReturnType<typeof getBranchCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1190,7 +1249,9 @@ export function useGetBranchCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
+};
 export function useGetBranchCalendar<
   TData = Awaited<ReturnType<typeof getBranchCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1202,7 +1263,9 @@ export function useGetBranchCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
+};
 export function useGetBranchCalendar<
   TData = Awaited<ReturnType<typeof getBranchCalendar>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1214,11 +1277,13 @@ export function useGetBranchCalendar<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
+} {
   const queryOptions = getGetBranchCalendarQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchCalendar>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

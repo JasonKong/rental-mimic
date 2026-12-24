@@ -186,7 +186,12 @@ export const listRegions = async (
 };
 
 export const getListRegionsQueryKey = () => {
-  return [`/api/regions`] as const;
+  const queryKey = [`/api/regions`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listRegions>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListRegionsQueryOptions = <
@@ -207,7 +212,7 @@ export const getListRegionsQueryOptions = <
     Awaited<ReturnType<typeof listRegions>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError> };
 };
 
 export type ListRegionsQueryResult = NonNullable<Awaited<ReturnType<typeof listRegions>>>;
@@ -230,7 +235,9 @@ export function useListRegions<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError>;
+};
 export function useListRegions<
   TData = Awaited<ReturnType<typeof listRegions>>,
   TError = ErrorType<ProblemDetails>,
@@ -248,7 +255,9 @@ export function useListRegions<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError>;
+};
 export function useListRegions<
   TData = Awaited<ReturnType<typeof listRegions>>,
   TError = ErrorType<ProblemDetails>,
@@ -258,7 +267,9 @@ export function useListRegions<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError>;
+};
 export function useListRegions<
   TData = Awaited<ReturnType<typeof listRegions>>,
   TError = ErrorType<ProblemDetails>,
@@ -268,11 +279,13 @@ export function useListRegions<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError>;
+} {
   const queryOptions = getListRegionsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRegions>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -374,7 +387,12 @@ export const getRegion = async (
 };
 
 export const getGetRegionQueryKey = (id: number) => {
-  return [`/api/regions/${id}`] as const;
+  const queryKey = [`/api/regions/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getRegion>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetRegionQueryOptions = <
@@ -400,7 +418,7 @@ export const getGetRegionQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getRegion>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
   };
 };
 
@@ -425,7 +443,9 @@ export function useGetRegion<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
+};
 export function useGetRegion<
   TData = Awaited<ReturnType<typeof getRegion>>,
   TError = ErrorType<ProblemDetails>,
@@ -444,7 +464,9 @@ export function useGetRegion<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
+};
 export function useGetRegion<
   TData = Awaited<ReturnType<typeof getRegion>>,
   TError = ErrorType<ProblemDetails>,
@@ -455,7 +477,9 @@ export function useGetRegion<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
+};
 export function useGetRegion<
   TData = Awaited<ReturnType<typeof getRegion>>,
   TError = ErrorType<ProblemDetails>,
@@ -466,11 +490,13 @@ export function useGetRegion<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
+} {
   const queryOptions = getGetRegionQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRegion>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

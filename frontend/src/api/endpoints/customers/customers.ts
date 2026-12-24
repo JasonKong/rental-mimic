@@ -112,7 +112,12 @@ export const listCustomers = async (
 };
 
 export const getListCustomersQueryKey = (params?: ListCustomersParams) => {
-  return [`/api/customers`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/customers`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listCustomers>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getListCustomersQueryOptions = <
@@ -136,7 +141,7 @@ export const getListCustomersQueryOptions = <
     Awaited<ReturnType<typeof listCustomers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError> };
 };
 
 export type ListCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomers>>>;
@@ -160,7 +165,9 @@ export function useListCustomers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError>;
+};
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -179,7 +186,9 @@ export function useListCustomers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError>;
+};
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -190,7 +199,9 @@ export function useListCustomers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError>;
+};
 export function useListCustomers<
   TData = Awaited<ReturnType<typeof listCustomers>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -201,11 +212,13 @@ export function useListCustomers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError>;
+} {
   const queryOptions = getListCustomersQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCustomers>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -307,7 +320,12 @@ export const getCustomer = async (
 };
 
 export const getGetCustomerQueryKey = (id: number) => {
-  return [`/api/customers/${id}`] as const;
+  const queryKey = [`/api/customers/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getCustomer>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetCustomerQueryOptions = <
@@ -333,7 +351,7 @@ export const getGetCustomerQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getCustomer>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
   };
 };
 
@@ -358,7 +376,9 @@ export function useGetCustomer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
+};
 export function useGetCustomer<
   TData = Awaited<ReturnType<typeof getCustomer>>,
   TError = ErrorType<ProblemDetails>,
@@ -377,7 +397,9 @@ export function useGetCustomer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
+};
 export function useGetCustomer<
   TData = Awaited<ReturnType<typeof getCustomer>>,
   TError = ErrorType<ProblemDetails>,
@@ -388,7 +410,9 @@ export function useGetCustomer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
+};
 export function useGetCustomer<
   TData = Awaited<ReturnType<typeof getCustomer>>,
   TError = ErrorType<ProblemDetails>,
@@ -399,11 +423,13 @@ export function useGetCustomer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
+} {
   const queryOptions = getGetCustomerQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCustomer>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
