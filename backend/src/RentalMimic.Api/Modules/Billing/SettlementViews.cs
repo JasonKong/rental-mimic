@@ -36,6 +36,8 @@ public sealed record SettlementResponse(
     Money Taken,
     Money GivenBack,
     Money Balance,
+    Money Credited,
+    Money WrittenOff,
     string? InvoiceNumber,
     bool CanWriteOff,
     string Version);
@@ -47,7 +49,10 @@ internal sealed record SettlementFigures(
     IReadOnlyList<(OrderPayment Payment, string TakenBy)> Payments,
     decimal Taken,
     decimal GivenBack,
-    decimal Balance);
+    decimal Balance,
+    decimal Credited,
+    decimal WrittenOff,
+    string? InvoiceNumber);
 
 /// <summary>Reads an order's settlement.</summary>
 internal static class SettlementViews
@@ -71,19 +76,28 @@ internal static class SettlementViews
 
         var taken = payments.Where(p => p.Payment.Kind == PaymentKind.Payment).Sum(p => p.Payment.Amount);
         var givenBack = payments.Where(p => p.Payment.Kind == PaymentKind.Refund).Sum(p => p.Payment.Amount);
-        var balance = SettlementCalculator.Balance(new SettlementInput(
+        var invoice = await db.Invoices().AsNoTracking().Where(i => i.OrderId == order.Id).Select(i => new { i.Id, i.Number }).SingleOrDefaultAsync(ct);
+        var credited = invoice is null
+            ? 0m
+            : await db.CreditNotes().AsNoTracking().Where(n => n.InvoiceId == invoice.Id).SumAsync(n => n.Total, ct);
+        var net = SettlementCalculator.Balance(new SettlementInput(
             order.Total,
             [.. charges.Select(c => c.Charge.Total)],
             deposit is { Status: PaymentStatus.Paid } ? deposit.Amount : 0m,
             taken,
-            givenBack));
+            givenBack,
+            credited));
+        var closed = order.Status == OrderStatus.Closed && invoice is not null;
         return new SettlementFigures(
             [.. charges.Select(c => (c.Charge, c.Tag))],
             deposit,
             [.. payments.Select(p => (p.Payment, p.DisplayName))],
             taken,
             givenBack,
-            balance);
+            closed ? SettlementCalculator.ClosedBalance(net) : net,
+            credited,
+            closed ? SettlementCalculator.WrittenOff(net) : 0m,
+            invoice?.Number);
     }
 
     public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, bool canWriteOff, CancellationToken ct)
@@ -119,7 +133,9 @@ internal static class SettlementViews
             M(figures.Taken),
             M(figures.GivenBack),
             M(figures.Balance),
-            await db.Invoices().AsNoTracking().Where(i => i.OrderId == order.Id).Select(i => i.Number).SingleOrDefaultAsync(ct),
+            M(figures.Credited),
+            M(figures.WrittenOff),
+            figures.InvoiceNumber,
             canWriteOff && order.Status == OrderStatus.Returned && figures.Balance > 0m,
             Convert.ToBase64String(order.RowVersion));
     }

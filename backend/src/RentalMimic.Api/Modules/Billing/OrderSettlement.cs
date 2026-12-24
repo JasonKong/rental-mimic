@@ -18,6 +18,13 @@ public interface IInvoiceNotices
 {
     /// <summary>Queues the invoice email for the logins of the order's customer that can read it.</summary>
     Task InvoiceIssuedAsync(int customerId, string orderNumber, string invoiceNumber, Money total, CancellationToken ct);
+
+    /// <summary>
+    /// Queues the credit note email (M21). <paramref name="owedBack"/> is what the branch now owes
+    /// the customer for the order; zero when it gives nothing back.
+    /// </summary>
+    Task CreditNoteIssuedAsync(
+        int customerId, string orderNumber, string creditNoteNumber, Money total, string reason, Money owedBack, CancellationToken ct);
 }
 
 /// <summary>

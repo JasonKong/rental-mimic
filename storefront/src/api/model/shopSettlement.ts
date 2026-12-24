@@ -15,6 +15,8 @@ export interface ShopSettlement {
   paidAtBranch: Money;
   refundedAtBranch: Money;
   balance: Money;
+  credited: Money;
+  writtenOff: Money;
   /** @nullable */
   invoiceNumber: string | null;
 }
