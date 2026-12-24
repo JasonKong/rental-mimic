@@ -35,6 +35,9 @@ public enum BookingPurpose
 {
     /// <summary>A scheduled service of the unit; the block's end, once passed, counts as its last service.</summary>
     Service,
+
+    /// <summary>The days a repair is scheduled for (M22); released when it starts or is cancelled.</summary>
+    Repair,
 }
 
 public enum BookingStatus

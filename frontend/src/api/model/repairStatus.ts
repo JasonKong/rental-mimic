@@ -11,4 +11,6 @@ export type RepairStatus = (typeof RepairStatus)[keyof typeof RepairStatus];
 export const RepairStatus = {
   Open: 'Open',
   Closed: 'Closed',
+  Scheduled: 'Scheduled',
+  Cancelled: 'Cancelled',
 } as const;

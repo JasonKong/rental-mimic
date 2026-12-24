@@ -203,6 +203,11 @@ public static class HoldEndpoints
             return ApiProblem.Forbidden(forbidden);
         }
 
+        if (await db.Bookings().AnyAsync(b => b.GroupId == groupId && b.Purpose == BookingPurpose.Repair && b.Status == BookingStatus.Active, ct))
+        {
+            return ApiProblem.Conflict(ErrorCodes.Conflict, "These days are for a scheduled repair.", "Cancel the repair to free them.");
+        }
+
         await availability.ReleaseAsync(groupId, ct);
         return TypedResults.NoContent();
     }

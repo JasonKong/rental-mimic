@@ -25,6 +25,7 @@ import type {
   AssetResponse,
   AssetStatusChangeResponse,
   BranchStock,
+  CancelRepairHeaders,
   CategoryResponse,
   CategoryTreeNode,
   ChangeAssetStatusHeaders,
@@ -47,6 +48,8 @@ import type {
   ProductImageResponse,
   ProductResponse,
   RepairResponse,
+  ScheduleRepairRequest,
+  StartRepairHeaders,
   UpdateAssetHeaders,
   UpdateAssetRequest,
   UpdateCategoryRequest,
@@ -474,6 +477,88 @@ export const useOpenRepair = <
   TContext
 > => {
   return useMutation(getOpenRepairMutationOptions(options), queryClient);
+};
+export const getScheduleRepairUrl = (id: number) => {
+  return `/api/assets/${id}/repairs/scheduled`;
+};
+
+export const scheduleRepair = async (
+  id: number,
+  scheduleRepairRequest: ScheduleRepairRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getScheduleRepairUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(scheduleRepairRequest),
+  });
+};
+
+export const getScheduleRepairMutationKey = () => ['scheduleRepair'] as const;
+
+export const getScheduleRepairMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof scheduleRepair>>,
+    TError,
+    ScheduleRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof scheduleRepair>>,
+  TError,
+  ScheduleRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getScheduleRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof scheduleRepair>>,
+    ScheduleRepairMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return scheduleRepair(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ScheduleRepairMutationResult = NonNullable<Awaited<ReturnType<typeof scheduleRepair>>>;
+export type ScheduleRepairMutationBody = ScheduleRepairRequest;
+export type ScheduleRepairMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>;
+export type ScheduleRepairMutationVariables = { id: number; data: ScheduleRepairRequest };
+
+export const useScheduleRepair = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof scheduleRepair>>,
+      TError,
+      ScheduleRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof scheduleRepair>>,
+  TError,
+  ScheduleRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getScheduleRepairMutationOptions(options), queryClient);
 };
 export const getListCategoriesUrl = () => {
   return `/api/categories`;
@@ -2554,6 +2639,162 @@ export const useChangeAssetStatus = <
   TContext
 > => {
   return useMutation(getChangeAssetStatusMutationOptions(options), queryClient);
+};
+export const getStartRepairUrl = (id: number) => {
+  return `/api/repairs/${id}/start`;
+};
+
+export const startRepair = async (
+  id: number,
+  headers: StartRepairHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getStartRepairUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers),
+  });
+};
+
+export const getStartRepairMutationKey = () => ['startRepair'] as const;
+
+export const getStartRepairMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startRepair>>,
+    TError,
+    StartRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startRepair>>,
+  TError,
+  StartRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getStartRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startRepair>>,
+    StartRepairMutationVariables
+  > = (props) => {
+    const { id, headers } = props ?? {};
+
+    return startRepair(id, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartRepairMutationResult = NonNullable<Awaited<ReturnType<typeof startRepair>>>;
+
+export type StartRepairMutationError = ErrorType<ProblemDetails>;
+export type StartRepairMutationVariables = { id: number; headers: StartRepairHeaders };
+
+export const useStartRepair = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof startRepair>>,
+      TError,
+      StartRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof startRepair>>,
+  TError,
+  StartRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getStartRepairMutationOptions(options), queryClient);
+};
+export const getCancelRepairUrl = (id: number) => {
+  return `/api/repairs/${id}/cancel`;
+};
+
+export const cancelRepair = async (
+  id: number,
+  headers: CancelRepairHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<RepairResponse> => {
+  return apiFetch<RepairResponse>(getCancelRepairUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers),
+  });
+};
+
+export const getCancelRepairMutationKey = () => ['cancelRepair'] as const;
+
+export const getCancelRepairMutationOptions = <
+  TError = ErrorType<ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelRepair>>,
+    TError,
+    CancelRepairMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelRepair>>,
+  TError,
+  CancelRepairMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCancelRepairMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelRepair>>,
+    CancelRepairMutationVariables
+  > = (props) => {
+    const { id, headers } = props ?? {};
+
+    return cancelRepair(id, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CancelRepairMutationResult = NonNullable<Awaited<ReturnType<typeof cancelRepair>>>;
+
+export type CancelRepairMutationError = ErrorType<ProblemDetails>;
+export type CancelRepairMutationVariables = { id: number; headers: CancelRepairHeaders };
+
+export const useCancelRepair = <TError = ErrorType<ProblemDetails>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof cancelRepair>>,
+      TError,
+      CancelRepairMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof cancelRepair>>,
+  TError,
+  CancelRepairMutationVariables,
+  TContext
+> => {
+  return useMutation(getCancelRepairMutationOptions(options), queryClient);
 };
 export const getGetRepairUrl = (id: number) => {
   return `/api/repairs/${id}`;

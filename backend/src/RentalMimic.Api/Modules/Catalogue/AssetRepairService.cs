@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Security;
+using RentalMimic.Api.Modules.Availability;
 
 namespace RentalMimic.Api.Modules.Catalogue;
 
@@ -19,7 +20,7 @@ public interface IAssetRepairs
     Task SendForRepairAsync(IReadOnlyCollection<AssetRepair> repairs, CancellationToken ct);
 }
 
-internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICurrentUser currentUser) : IAssetRepairs
+internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICurrentUser currentUser, IAvailabilityService availability) : IAssetRepairs
 {
     public async Task SendForRepairAsync(IReadOnlyCollection<AssetRepair> repairs, CancellationToken ct)
     {
@@ -34,6 +35,10 @@ internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICu
             .ToDictionaryAsync(a => a.Id, ct);
         var now = time.GetUtcNow();
         var userId = currentUser.UserId ?? throw new InvalidOperationException("A status change needs a signed-in user.");
+        // A unit with a repair already booked starts it now, for the damage as well (M22).
+        var scheduled = await db.Repairs()
+            .Where(r => ids.Contains(r.AssetId) && r.Status == RepairStatus.Scheduled)
+            .ToDictionaryAsync(r => r.AssetId, ct);
         foreach (var repair in repairs.DistinctBy(r => r.AssetId))
         {
             if (!assets.TryGetValue(repair.AssetId, out var asset))
@@ -50,15 +55,28 @@ internal sealed class AssetRepairService(AppDbContext db, TimeProvider time, ICu
                 At = now,
                 By = userId,
             });
-            db.Repairs().Add(new Repair
+            if (scheduled.TryGetValue(asset.Id, out var booked))
             {
-                AssetId = asset.Id,
-                OrderId = repair.OrderId,
-                Description = Shorten(repair.Reason.Trim(), RepairConfiguration.MaxTextLength),
-                OpenedAt = now,
-                OpenedBy = userId,
-                Status = RepairStatus.Open,
-            });
+                booked.OrderId = repair.OrderId;
+                booked.Description = Shorten($"{repair.Reason.Trim()}. Booked: {booked.Description}", RepairConfiguration.MaxTextLength);
+                booked.Status = RepairStatus.Open;
+                booked.OpenedAt = now;
+                booked.OpenedBy = userId;
+                await availability.ReleaseAsync(booked.BlockGroupId!.Value, ct);
+            }
+            else
+            {
+                db.Repairs().Add(new Repair
+                {
+                    AssetId = asset.Id,
+                    OrderId = repair.OrderId,
+                    Description = Shorten(repair.Reason.Trim(), RepairConfiguration.MaxTextLength),
+                    OpenedAt = now,
+                    OpenedBy = userId,
+                    Status = RepairStatus.Open,
+                });
+            }
+
             asset.Status = AssetStatus.UnderRepair;
         }
 

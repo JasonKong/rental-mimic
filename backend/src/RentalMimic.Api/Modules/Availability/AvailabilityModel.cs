@@ -22,7 +22,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             table.HasCheckConstraint(
                 "CK_Bookings_Expiry",
                 "([Kind] = 'Hold' AND [ExpiresAt] IS NOT NULL) OR ([Kind] <> 'Hold' AND [ExpiresAt] IS NULL)");
-            table.HasCheckConstraint("CK_Bookings_Purpose", "[Purpose] IS NULL OR ([Kind] = 'Maintenance' AND [Purpose] = 'Service')");
+            table.HasCheckConstraint("CK_Bookings_Purpose", "[Purpose] IS NULL OR ([Kind] = 'Maintenance' AND [Purpose] IN ('Service', 'Repair'))");
         });
         booking.Property(b => b.Purpose).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         booking.Property(b => b.Kind).HasConversion<string>().HasMaxLength(20).IsUnicode(false);

@@ -39,5 +39,9 @@ export interface RepairResponse {
   /** @nullable */
   repairerReference: string | null;
   daysOpen: number;
+  /** @nullable */
+  scheduledStartAt: string | null;
+  /** @nullable */
+  scheduledDays: number | null;
   version: string;
 }
