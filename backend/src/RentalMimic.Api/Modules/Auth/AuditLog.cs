@@ -40,6 +40,9 @@ public enum AuditKind
     /// <summary>Staff locked a customer's login.</summary>
     CustomerLocked,
     CustomerUnlocked,
+
+    /// <summary>The daily job deleted a login whose email was never confirmed (M22).</summary>
+    UnconfirmedLoginDeleted,
 }
 
 /// <summary>
@@ -90,8 +93,8 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         entry.HasIndex(e => e.At);
         entry.HasIndex(e => e.ActorUserId);
         entry.HasIndex(e => e.SubjectUserId);
-        entry.HasOne<AppUser>().WithMany().HasForeignKey(e => e.ActorUserId).OnDelete(DeleteBehavior.Restrict);
-        entry.HasOne<AppUser>().WithMany().HasForeignKey(e => e.SubjectUserId).OnDelete(DeleteBehavior.Restrict);
+        // No foreign keys to the users: the log outlives a login that is deleted because its email
+        // was never confirmed (M22), and its entries are never changed.
     }
 }
 

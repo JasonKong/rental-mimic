@@ -28,4 +28,5 @@ export const AuditKind = {
   CustomerClosed: 'CustomerClosed',
   CustomerLocked: 'CustomerLocked',
   CustomerUnlocked: 'CustomerUnlocked',
+  UnconfirmedLoginDeleted: 'UnconfirmedLoginDeleted',
 } as const;
