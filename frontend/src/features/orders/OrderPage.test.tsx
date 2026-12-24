@@ -635,6 +635,27 @@ describe('order page', () => {
     expect(link).toHaveAttribute('href', `/orders/${reservedOrder.id}/invoice`);
   });
 
+  it('offers only a refund on a closed order that a credit note left owing', async () => {
+    serveOrder({ ...returnedOrder, status: 'Closed', allowedActions: [] });
+    server.use(
+      http.get(`/api/orders/${reservedOrder.id}/settlement`, () =>
+        HttpResponse.json({
+          ...owingSettlement,
+          status: 'Closed',
+          invoiceNumber: 'AKL-INV-000007',
+          credited: nzd('115.00'),
+          balance: nzd('-115.00'),
+        }),
+      ),
+    );
+    renderApp(path);
+
+    const money = await screen.findByRole('region', { name: 'Settlement' });
+    expect(await within(money).findByText('NZD 115.00')).toBeInTheDocument();
+    expect(within(money).getByRole('button', { name: 'Give refund' })).toBeInTheDocument();
+    expect(within(money).queryByRole('button', { name: 'Take payment' })).not.toBeInTheDocument();
+  });
+
   it('loads the order again when someone else changed it first', async () => {
     const current = serveOrder(quoteOrder);
     server.use(
