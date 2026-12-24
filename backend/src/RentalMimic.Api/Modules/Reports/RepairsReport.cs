@@ -7,6 +7,7 @@ using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Modules.Billing;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
+using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Reports;
@@ -134,11 +135,7 @@ internal static class RepairsReport
             }
 
             var orderIds = closed.Where(c => c.OrderId != null).Select(c => c.OrderId!.Value).Distinct().ToList();
-            var charges = (await db.OrderCharges().AsNoTracking()
-                .Where(c => c.Type == ChargeType.Damage && c.AssetId != null && orderIds.Contains(c.OrderId))
-                .Select(c => new { c.OrderId, AssetId = c.AssetId!.Value, c.Net })
-                .ToListAsync(ct))
-                .ToLookup(c => (c.OrderId, c.AssetId), c => c.Net);
+            var charges = await DamageChargedAsync(db, orderIds, ct);
             foreach (var product in closed.GroupBy(c => c.ProductId).OrderBy(g => g.First().Sku, StringComparer.Ordinal))
             {
                 var counted = product.Select(c => new Counted(
@@ -153,5 +150,31 @@ internal static class RepairsReport
         }
 
         return lines;
+    }
+
+    /// <summary>The damage charged on each unit of these orders, less what credit notes took back of each charge (M21).</summary>
+    private static async Task<ILookup<(int OrderId, int AssetId), decimal>> DamageChargedAsync(
+        AppDbContext db, List<int> orderIds, CancellationToken ct)
+    {
+        // An invoice copies its order's charges in the order of their ids, and a closed order's
+        // charges cannot change, so a charge's place is its line on the invoice.
+        var all = await db.OrderCharges().AsNoTracking()
+            .Where(c => orderIds.Contains(c.OrderId))
+            .OrderBy(c => c.Id)
+            .Select(c => new { c.OrderId, c.Type, c.AssetId, c.Net })
+            .ToListAsync(ct);
+        var credited = (await db.CreditNotes().AsNoTracking()
+                .Where(n => orderIds.Contains(n.OrderId))
+                .Select(n => new { n.OrderId, n.Lines })
+                .ToListAsync(ct))
+            .SelectMany(n => OrderJson.Read<List<CreditNoteLine>>(n.Lines)
+                .Where(l => l.Kind == CreditLineKind.Charge)
+                .Select(l => (n.OrderId, l.Index, Net: decimal.Parse(l.Net.Amount, System.Globalization.CultureInfo.InvariantCulture))))
+            .GroupBy(l => (l.OrderId, l.Index))
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Net));
+        return all.GroupBy(c => c.OrderId)
+            .SelectMany(order => order.Select((c, index) => (Charge: c, Net: c.Net - credited.GetValueOrDefault((c.OrderId, index)))))
+            .Where(x => x.Charge.Type == ChargeType.Damage && x.Charge.AssetId != null)
+            .ToLookup(x => (x.Charge.OrderId, x.Charge.AssetId!.Value), x => x.Net);
     }
 }

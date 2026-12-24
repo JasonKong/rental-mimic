@@ -2,7 +2,7 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { Alert, Card, Flex, Table, Tag, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router';
 import { useGetReceivablesReport } from '../../api/endpoints/reports/reports';
-import type { ReceivableRow, ReceivablesCurrencyTotals } from '../../api/model';
+import type { ReceivableRow, ReceivablesCurrencyTotals, RefundDueTotal } from '../../api/model';
 import { formatCalendarDate } from '../../app/format';
 import { DownloadCsvButton } from './DownloadCsvButton';
 import { ReportAccess } from './ReportAccess';
@@ -13,7 +13,7 @@ import { ReportsNav } from './ReportsNav';
 
 const pageSize = 100;
 
-/** Orders that owe money, and those written off, with the age of the debt, oldest first. */
+/** Orders that owe money or were written off, and those that are owed money, oldest first. */
 export function ReceivablesPage() {
   return (
     <ReportAccess>
@@ -95,7 +95,56 @@ function Receivables() {
           onChange: (page) => setSearchParams(writeReportFilters({ ...filters, page })),
         }}
       />
+      {report.data && report.data.refundsDue.length > 0 && (
+        <RefundsDue rows={report.data.refundsDue} totals={report.data.refundTotals} />
+      )}
     </Card>
+  );
+}
+
+/** Closed orders whose credit notes left the branch owing the customer. */
+function RefundsDue({ rows, totals }: { rows: ReceivableRow[]; totals: RefundDueTotal[] }) {
+  return (
+    <section aria-label="Refunds due" style={{ marginTop: 24 }}>
+      <Typography.Title level={4}>Refunds due</Typography.Title>
+      {totals.map((total) => (
+        <Typography.Paragraph key={total.currency}>
+          {formatAmount(total.currency, total.amount)} to be given back on {total.orders}{' '}
+          {total.orders === 1 ? 'order' : 'orders'}
+        </Typography.Paragraph>
+      ))}
+      <Table<ReceivableRow>
+        size="small"
+        rowKey="orderId"
+        dataSource={rows}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        columns={[
+          {
+            key: 'order',
+            title: 'Order',
+            render: (_, row) => <Link to={`/orders/${row.orderId}`}>{row.orderNumber}</Link>,
+          },
+          {
+            key: 'customer',
+            title: 'Customer',
+            render: (_, row) => `${row.customerCode} ${row.customerName}`,
+          },
+          { key: 'branch', title: 'Branch', dataIndex: 'branchCode' },
+          {
+            key: 'since',
+            title: 'Credited',
+            render: (_, row) => formatCalendarDate(row.since),
+          },
+          {
+            key: 'amount',
+            title: 'To give back',
+            align: 'right',
+            render: (_, row) => formatAmount(row.currency, row.balance),
+          },
+        ]}
+      />
+    </section>
   );
 }
 

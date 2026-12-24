@@ -34,11 +34,15 @@ public static class AgeBuckets
     };
 }
 
-/// <summary>Owing: a returned or out order with a balance. WrittenOff: a closed order whose balance was written off.</summary>
+/// <summary>
+/// Owing: a returned or out order with a balance. WrittenOff: a closed order with an amount still
+/// written off. RefundDue: a closed order the branch owes money after a credit note (M21).
+/// </summary>
 public enum ReceivableKind
 {
     Owing,
     WrittenOff,
+    RefundDue,
 }
 
 public sealed record ReceivableRow(
@@ -63,12 +67,20 @@ public sealed record ReceivableBucketTotal(AgeBucket Bucket, int Orders, string 
 /// <summary>One currency's totals, over every row and not only the page.</summary>
 public sealed record ReceivablesCurrencyTotals(Currency Currency, int Orders, string Balance, IReadOnlyList<ReceivableBucketTotal> Buckets);
 
+/// <summary>What one currency's branches owe customers, over every such order.</summary>
+public sealed record RefundDueTotal(Currency Currency, int Orders, string Amount);
+
+/// <summary><c>rows</c> and <c>totals</c> are what customers owe; <c>refundsDue</c> what is owed to them, oldest first.</summary>
 public sealed record ReceivablesReportResponse(
-    DateOnly Today, IReadOnlyList<ReceivablesCurrencyTotals> Totals, PagedResult<ReceivableRow> Rows);
+    DateOnly Today,
+    IReadOnlyList<ReceivablesCurrencyTotals> Totals,
+    PagedResult<ReceivableRow> Rows,
+    IReadOnlyList<ReceivableRow> RefundsDue,
+    IReadOnlyList<RefundDueTotal> RefundTotals);
 
 /// <summary>
 /// Receivables (M17): orders returned or out with a balance above zero, and closed orders that were
-/// written off, oldest debt first. The balance is read through <see cref="SettlementViews"/>, the
+/// written off, oldest debt first; and, apart, closed orders the branch owes money (M21). The balance is read through <see cref="SettlementViews"/>, the
 /// code behind the settlement endpoint, so the report and the order page agree.
 /// </summary>
 internal static class ReceivablesReport
@@ -97,12 +109,17 @@ internal static class ReceivablesReport
             return new CsvResult(CsvResult.FileName("receivables", null, null), CsvRows(rows));
         }
 
+        var due = rows.Where(r => r.Row.Kind == ReceivableKind.RefundDue).ToList();
+        rows = [.. rows.Where(r => r.Row.Kind != ReceivableKind.RefundDue)];
         var (p, _) = Paging.Normalize(page, PageSize);
         var today = branches.Count == 0 ? DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime) : BranchRules.LocalDate(time.GetUtcNow(), branches[0].TimeZoneId);
         return TypedResults.Ok(new ReceivablesReportResponse(
             today,
             TotalsOf(rows),
-            new PagedResult<ReceivableRow>([.. rows.Skip((p - 1) * PageSize).Take(PageSize).Select(r => r.Row)], p, PageSize, rows.Count)));
+            new PagedResult<ReceivableRow>([.. rows.Skip((p - 1) * PageSize).Take(PageSize).Select(r => r.Row)], p, PageSize, rows.Count),
+            [.. due.Select(r => r.Row)],
+            [.. due.GroupBy(r => r.Row.Currency).OrderBy(g => g.Key)
+                .Select(g => new RefundDueTotal(g.Key, g.Count(), Amounts.Format(g.Sum(r => r.Amount))))]));
     }
 
     private static IEnumerable<IReadOnlyList<CsvCell>> CsvRows(IReadOnlyList<Line> rows)
@@ -178,13 +195,41 @@ internal static class ReceivablesReport
                 }
             }
 
+            // A written-off amount shrinks by what was credited since; what is credited beyond it
+            // is owed back, until it is refunded at the branch.
             var writtenOff = await (
                 from i in db.Invoices().AsNoTracking()
                 join o in db.Orders().AsNoTracking() on i.OrderId equals o.Id
-                where o.BranchId == branch.Id && i.WrittenOff > 0m
+                where o.BranchId == branch.Id && i.WrittenOff > 0m && !db.CreditNotes().Any(n => n.InvoiceId == i.Id)
                 select new { o.Id, o.Number, o.Status, o.CustomerId, Since = o.ActualReturnAt ?? o.ReturnAt, i.WrittenOff }).ToListAsync(ct);
             lines.AddRange(writtenOff.Select(w =>
                 new Line(Row(w.Id, w.Number, w.Status, ReceivableKind.WrittenOff, w.CustomerId, w.Since, w.WrittenOff), w.WrittenOff)));
+
+            var credited = await (
+                from i in db.Invoices().AsNoTracking()
+                join o in db.Orders().AsNoTracking() on i.OrderId equals o.Id
+                where o.BranchId == branch.Id && db.CreditNotes().Any(n => n.InvoiceId == i.Id)
+                select new
+                {
+                    o.Id, o.Number, o.Status, o.CustomerId, Since = o.ActualReturnAt ?? o.ReturnAt, i.WrittenOff,
+                    Credited = db.CreditNotes().Where(n => n.InvoiceId == i.Id).Sum(n => n.Total),
+                    CreditedAt = db.CreditNotes().Where(n => n.InvoiceId == i.Id).Max(n => n.IssuedAt),
+                    RefundedSince = db.OrderPayments().Where(p => p.OrderId == o.Id && p.Kind == PaymentKind.Refund).Sum(p => p.Amount)
+                        - i.RefundedAtBranch,
+                }).ToListAsync(ct);
+            foreach (var order in credited)
+            {
+                var still = order.WrittenOff - order.Credited;
+                var owedBack = order.Credited - order.WrittenOff - order.RefundedSince;
+                if (still > 0m)
+                {
+                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.WrittenOff, order.CustomerId, order.Since, still), still));
+                }
+                else if (owedBack > 0m)
+                {
+                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.RefundDue, order.CustomerId, order.CreditedAt, owedBack), owedBack));
+                }
+            }
         }
 
         return [.. lines.OrderByDescending(l => l.Row.AgeDays).ThenBy(l => l.Row.OrderNumber, StringComparer.Ordinal)];
