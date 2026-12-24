@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ListChoice } from '@/lib/choice';
 
 /** Previous and next links between the pages of a list, keeping the search. */
 export function Pager({
@@ -6,11 +7,14 @@ export function Pager({
   page,
   pages,
   search,
+  filter,
 }: {
   path: string;
   page: number;
   pages: number;
   search?: string;
+  /** The branch and dates the list is filtered by, kept from page to page. */
+  filter?: ListChoice | null;
 }) {
   if (pages <= 1) {
     return null;
@@ -20,6 +24,13 @@ export function Pager({
     const query = new URLSearchParams();
     if (search) {
       query.set('q', search);
+    }
+
+    if (filter) {
+      query.set('branch', filter.branch);
+      query.set('from', filter.from);
+      query.set('to', filter.to);
+      query.set('hideNone', '1');
     }
 
     if (to > 1) {

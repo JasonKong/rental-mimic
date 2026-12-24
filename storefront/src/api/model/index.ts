@@ -61,6 +61,7 @@ export * from './publicRateBranch';
 export * from './publicSpec';
 export * from './publicSubcategory';
 export * from './quoteUnit';
+export * from './searchPublicAvailableProductsParams';
 export * from './setCartRequest';
 export * from './shopBranchRef';
 export * from './shopCharge';

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
+using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
@@ -63,6 +64,7 @@ public static class PublicAvailabilityEndpoints
     {
         publicApi.MapGet("/availability", GetAsync).WithName("GetPublicAvailability");
         publicApi.MapGet("/availability/products", ListAsync).WithName("ListPublicProductAvailability");
+        publicApi.MapGet("/availability/search", SearchAsync).WithName("SearchPublicAvailableProducts");
         return publicApi;
     }
 
@@ -230,6 +232,60 @@ public static class PublicAvailabilityEndpoints
         }
 
         return TypedResults.Ok(answer);
+    }
+
+    /// <summary>
+    /// The products of a category or a search that have at least one unit free at the branch for
+    /// the period (M22), in the catalogue's order, paged after filtering. The period follows
+    /// <see cref="GetAsync"/>'s rules, with the same field errors. Never cached.
+    /// </summary>
+    private static async Task<Results<Ok<PagedResult<PublicProductSummary>>, ValidationProblem>> SearchAsync(
+        [Description("The branch's slug.")] string branch,
+        [Description("The pickup, in the branch's local time without an offset, such as 2027-03-01T08:00.")] DateTime from,
+        [Description("The return, in the branch's local time without an offset.")] DateTime to,
+        string? category,
+        string? q,
+        int? page,
+        int? pageSize,
+        HttpResponse response,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IBranchCalendar calendar,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        response.Headers.CacheControl = "no-store";
+        var errors = new Dictionary<string, string[]>();
+        var branchRow = await db.Branches().AsNoTracking()
+            .Where(b => b.Slug == branch && b.IsActive)
+            .Select(b => new { b.Id, b.TimeZoneId })
+            .SingleOrDefaultAsync(ct);
+        if (branchRow is null)
+        {
+            errors["branch"] = ["Choose a branch."];
+            return ApiProblem.Validation(errors);
+        }
+
+        var matching = PublicCatalogueEndpoints.Matching(db, category, q);
+        var ids = await matching.Select(p => p.Id).ToListAsync(ct);
+        var free = await availability.FreeCountsAsync(branchRow.Id, ids, from, to, errors, ct);
+        if (free is null)
+        {
+            return ApiProblem.Validation(errors);
+        }
+
+        var (period, periodErrors) = await BookingPeriod.CheckAsync(branchRow.Id, branchRow.TimeZoneId, from, to, Fields, time.GetUtcNow(), calendar, ct);
+        if (period is null)
+        {
+            return ApiProblem.Validation(periodErrors);
+        }
+
+        var available = ids.Where(id => free.GetValueOrDefault(id) > 0).ToList();
+        var (number, size) = Paging.Normalize(page, pageSize);
+        var wanted = available.Skip((number - 1) * size).Take(size).ToList();
+        var items = await PublicCatalogueEndpoints.Summaries(PublicCatalogueEndpoints.Matching(db, category, q).Where(p => wanted.Contains(p.Id)))
+            .ToListAsync(ct);
+        return TypedResults.Ok(new PagedResult<PublicProductSummary>(items, number, size, available.Count));
     }
 
     internal static PublicPrice ToPrice(PricedQuote priced)
