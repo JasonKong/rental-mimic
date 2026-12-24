@@ -6,6 +6,7 @@
  * OpenAPI spec version: v1
  */
 import type { Currency } from './currency';
+import type { RepairLine } from './repairLine';
 import type { RepairOutcome } from './repairOutcome';
 import type { RepairStatus } from './repairStatus';
 
@@ -32,6 +33,11 @@ export interface RepairResponse {
   closedByName: string | null;
   /** @nullable */
   closingNote: string | null;
+  lines: RepairLine[];
+  /** @nullable */
+  repairer: string | null;
+  /** @nullable */
+  repairerReference: string | null;
   daysOpen: number;
   version: string;
 }

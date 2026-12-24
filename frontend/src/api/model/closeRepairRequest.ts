@@ -5,6 +5,7 @@
  * Back office API for a made-up equipment rental company. Errors are ProblemDetails with a code.
  * OpenAPI spec version: v1
  */
+import type { RepairLine } from './repairLine';
 import type { RepairOutcome } from './repairOutcome';
 
 export interface CloseRepairRequest {
@@ -13,4 +14,6 @@ export interface CloseRepairRequest {
   cost?: number | null;
   /** @nullable */
   note?: string | null;
+  /** @nullable */
+  lines?: RepairLine[] | null;
 }

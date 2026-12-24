@@ -8,6 +8,8 @@ import {
   Modal,
   Radio,
   Segmented,
+  Select,
+  Space,
   Skeleton,
   Table,
   Tag,
@@ -17,8 +19,18 @@ import type { ColumnsType } from 'antd/es/table';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useCloseRepair, useListBranchRepairs } from '../../api/endpoints/catalogue/catalogue';
-import type { BranchResponse, RepairOutcome, RepairResponse, RepairStatus } from '../../api/model';
+import {
+  useCloseRepair,
+  useListBranchRepairs,
+  useUpdateRepair,
+} from '../../api/endpoints/catalogue/catalogue';
+import type {
+  BranchResponse,
+  RepairLine,
+  RepairOutcome,
+  RepairResponse,
+  RepairStatus,
+} from '../../api/model';
 import { describeError } from '../../app/errors';
 import { ApiError } from '../../app/http';
 import { canManageBranch, canWorkAt } from '../../app/permissions';
@@ -31,6 +43,11 @@ const pageSize = 20;
 
 /** The API's outcome is nullable only while a repair is open. */
 type Outcome = NonNullable<RepairOutcome>;
+
+const lineKinds: { value: RepairLine['kind']; label: string }[] = [
+  { value: 'Part', label: 'Part' },
+  { value: 'Labour', label: 'Labour' },
+];
 
 const outcomeLabels: Record<Outcome, string> = { Repaired: 'Repaired', Retired: 'Retired' };
 
@@ -52,6 +69,7 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
   const [status, setStatus] = useState<RepairStatus>('Open');
   const [page, setPage] = useState(1);
   const [closing, setClosing] = useState<RepairResponse | null>(null);
+  const [naming, setNaming] = useState<RepairResponse | null>(null);
   const repairs = useListBranchRepairs(
     branch.id,
     { status, page, pageSize },
@@ -64,6 +82,16 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
     { title: 'Unit', key: 'unit', render: (_, repair) => unit(repair) },
     { title: 'Product', dataIndex: 'productName', key: 'product' },
     { title: 'What is wrong', dataIndex: 'description', key: 'description' },
+    {
+      title: 'Outside repairer',
+      key: 'repairer',
+      render: (_, r) =>
+        r.repairer === null
+          ? null
+          : r.repairerReference === null
+            ? r.repairer
+            : `${r.repairer} (${r.repairerReference})`,
+    },
     {
       title: 'Order',
       key: 'order',
@@ -83,9 +111,14 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
                   title: '',
                   key: 'close',
                   render: (_: unknown, repair: RepairResponse) => (
-                    <Button size="small" onClick={() => setClosing(repair)}>
-                      Close repair
-                    </Button>
+                    <Space>
+                      <Button size="small" onClick={() => setNaming(repair)}>
+                        Repairer
+                      </Button>
+                      <Button size="small" onClick={() => setClosing(repair)}>
+                        Close repair
+                      </Button>
+                    </Space>
                   ),
                 },
               ]
@@ -152,6 +185,7 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
           }}
         />
       )}
+      {naming && <RepairerModal repair={naming} onClose={() => setNaming(null)} />}
       {closing && (
         <CloseRepairModal
           branch={branch}
@@ -168,6 +202,7 @@ interface CloseValues {
   outcome: Outcome;
   cost: number | null;
   note: string;
+  lines?: RepairLine[];
 }
 
 /** Closes one repair as repaired, or retires the unit, with what it cost and a note. */
@@ -183,6 +218,8 @@ function CloseRepairModal({
 }) {
   const [form] = Form.useForm<CloseValues>();
   const chosen = Form.useWatch('outcome', form);
+  const lines = Form.useWatch('lines', form);
+  const itemised = (lines?.length ?? 0) > 0;
   const queryClient = useQueryClient();
   const { notification } = App.useApp();
   const handleFormError = useFormErrorHandler(form);
@@ -236,7 +273,8 @@ function CloseRepairModal({
             id: repair.id,
             data: {
               outcome: values.outcome,
-              cost: values.cost,
+              cost: values.lines?.length ? null : values.cost,
+              ...(values.lines?.length ? { lines: values.lines } : {}),
               note: values.note.trim() === '' ? null : values.note.trim(),
             },
             headers: { 'If-Match': `"${repair.version}"` },
@@ -263,21 +301,130 @@ function CloseRepairModal({
             style={{ marginBottom: 16 }}
           />
         )}
-        <Form.Item
-          label={`Cost (${repair.currency}, before tax)`}
-          name="cost"
-          rules={[
-            { type: 'number', min: 0, max: 1_000_000, message: 'Use an amount from 0 to 1000000.' },
-          ]}
-        >
-          <InputNumber min={0} max={1_000_000} precision={2} style={{ width: 200 }} />
-        </Form.Item>
+        <Form.List name="lines">
+          {(fields, { add, remove }) => (
+            <>
+              {fields.map((field) => (
+                <Space key={field.key} align="start" wrap>
+                  <Form.Item label="Kind" name={[field.name, 'kind']}>
+                    <Select options={lineKinds} style={{ width: 100 }} />
+                  </Form.Item>
+                  <Form.Item
+                    label="Item"
+                    name={[field.name, 'description']}
+                    rules={[{ required: true, whitespace: true, message: 'Say what it is.' }]}
+                  >
+                    <Input maxLength={100} />
+                  </Form.Item>
+                  <Form.Item
+                    label="Quantity"
+                    name={[field.name, 'quantity']}
+                    rules={[{ required: true, message: 'Enter the quantity.' }]}
+                  >
+                    <InputNumber min={0.01} max={1_000} precision={2} style={{ width: 90 }} />
+                  </Form.Item>
+                  <Form.Item
+                    label={`Unit cost (${repair.currency})`}
+                    name={[field.name, 'unitCost']}
+                    rules={[{ required: true, message: 'Enter the cost.' }]}
+                  >
+                    <InputNumber min={0} max={1_000_000} precision={2} style={{ width: 120 }} />
+                  </Form.Item>
+                  <Button type="link" onClick={() => remove(field.name)}>
+                    Remove line
+                  </Button>
+                </Space>
+              ))}
+              <Form.Item>
+                <Button onClick={() => add({ kind: 'Part', quantity: 1 })}>
+                  Add part or labour
+                </Button>
+              </Form.Item>
+            </>
+          )}
+        </Form.List>
+        {itemised ? (
+          <Typography.Paragraph type="secondary">
+            The cost is the sum of the lines, before tax.
+          </Typography.Paragraph>
+        ) : (
+          <Form.Item
+            label={`Cost (${repair.currency}, before tax)`}
+            name="cost"
+            rules={[
+              {
+                type: 'number',
+                min: 0,
+                max: 1_000_000,
+                message: 'Use an amount from 0 to 1000000.',
+              },
+            ]}
+          >
+            <InputNumber min={0} max={1_000_000} precision={2} style={{ width: 200 }} />
+          </Form.Item>
+        )}
         <Form.Item
           label="Note"
           name="note"
           rules={[{ max: 500, message: 'Use at most 500 characters.' }]}
         >
           <Input.TextArea maxLength={500} showCount rows={3} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+/** Names the outside repairer of an open repair, with their reference (M22). */
+function RepairerModal({ repair, onClose }: { repair: RepairResponse; onClose: () => void }) {
+  const [form] = Form.useForm<{ repairer: string; repairerReference: string }>();
+  const queryClient = useQueryClient();
+  const handleFormError = useFormErrorHandler(form);
+  const update = useUpdateRepair({
+    mutation: {
+      meta: { handlesErrors: true },
+      onSuccess: () => {
+        void refreshAfterRepair(queryClient);
+        onClose();
+      },
+      onError: (error) => handleFormError(error),
+    },
+  });
+
+  return (
+    <Modal
+      open
+      title={`Outside repairer of ${repair.assetTag}`}
+      okText="Save"
+      confirmLoading={update.isPending}
+      onOk={() => form.submit()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{
+          repairer: repair.repairer ?? '',
+          repairerReference: repair.repairerReference ?? '',
+        }}
+        onFinish={(values) =>
+          update.mutate({
+            id: repair.id,
+            data: {
+              description: repair.description,
+              repairer: values.repairer.trim() || null,
+              repairerReference: values.repairerReference.trim() || null,
+            },
+            headers: { 'If-Match': `"${repair.version}"` },
+          })
+        }
+      >
+        <Form.Item label="Repairer" name="repairer">
+          <Input maxLength={100} />
+        </Form.Item>
+        <Form.Item label="Their reference" name="repairerReference">
+          <Input maxLength={100} />
         </Form.Item>
       </Form>
     </Modal>

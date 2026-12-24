@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { RepairResponse } from '../../api/model';
@@ -25,6 +25,9 @@ const open: RepairResponse = {
   closedByName: null,
   closingNote: null,
   daysOpen: 4,
+  lines: [],
+  repairer: null,
+  repairerReference: null,
   version: 'AAAAAAAAB9E=',
 };
 const closed: RepairResponse = {
@@ -113,6 +116,61 @@ describe('repairs', () => {
     expect(await screen.findByText('EXC-0001 is back in service.')).toBeInTheDocument();
     expect(sent).toEqual({ outcome: 'Repaired', cost: 125.5, note: 'New seal' });
     expect(ifMatch).toBe(`"${open.version}"`);
+  });
+
+  it('closes with parts and labour instead of one cost', async () => {
+    serve();
+    let sent: unknown;
+    server.use(
+      signedInAs(aucklandStaff),
+      http.post('/api/repairs/7/close', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...open, status: 'Closed', outcome: 'Repaired' });
+      }),
+    );
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Close repair' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close the repair of EXC-0001' });
+    await user.click(within(dialog).getByRole('button', { name: 'Add part or labour' }));
+    await user.type(within(dialog).getByLabelText('Item'), 'Seal kit');
+    await user.type(within(dialog).getByLabelText(/Unit cost/), '45.5');
+    expect(within(dialog).queryByLabelText(/^Cost/)).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Close repair' }));
+
+    expect(await screen.findByText('EXC-0001 is back in service.')).toBeInTheDocument();
+    expect(sent).toEqual({
+      outcome: 'Repaired',
+      cost: null,
+      note: null,
+      lines: [{ kind: 'Part', description: 'Seal kit', quantity: 1, unitCost: 45.5 }],
+    });
+  });
+
+  it('names an outside repairer', async () => {
+    serve();
+    let sent: unknown;
+    server.use(
+      signedInAs(aucklandStaff),
+      http.put('/api/repairs/7', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...open, repairer: 'Coast Hydraulics' });
+      }),
+    );
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByRole('button', { name: 'Repairer' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Outside repairer of EXC-0001' });
+    await user.type(within(dialog).getByLabelText('Repairer'), 'Coast Hydraulics');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent).toEqual({
+        description: open.description,
+        repairer: 'Coast Hydraulics',
+        repairerReference: null,
+      }),
+    );
   });
 
   it('lets a region manager retire the unit, with a warning that it is final', async () => {

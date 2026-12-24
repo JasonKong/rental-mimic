@@ -153,6 +153,33 @@ public sealed class RepairTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task A_cost_can_be_given_as_parts_and_labour_and_is_their_sum()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var unit = AucklandMinis[0];
+        var repair = await OpenedAsync(staff, unit);
+        var named = await (await SendAsync(
+                staff, HttpMethod.Put, $"/api/repairs/{repair.Id}",
+                new { description = repair.Description, repairer = " Coast Hydraulics ", repairerReference = "CH-118" }, $"\"{repair.Version}\""))
+            .ReadOkJsonAsync<RepairResponse>();
+        var lines = new object[]
+        {
+            new { kind = "Part", description = "Seal kit", quantity = 2m, unitCost = 45.50m },
+            new { kind = "Labour", description = "Fitting", quantity = 1.25m, unitCost = 90.10m },
+        };
+
+        var both = await CloseAsync(staff, named, new { outcome = "Repaired", cost = 1m, lines });
+        var bad = await CloseAsync(staff, named, new { outcome = "Repaired", lines = new[] { new { kind = "Part", description = " ", quantity = 0m, unitCost = 1m } } });
+        var closed = await (await CloseAsync(staff, named, new { outcome = "Repaired", lines })).ReadOkJsonAsync<RepairResponse>();
+
+        Assert.Equal(("Coast Hydraulics", "CH-118"), (named.Repairer, named.RepairerReference));
+        await AssertFieldError(both, "cost");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal((203.63m, 2, "Coast Hydraulics"), (closed.Cost, closed.Lines.Count, closed.Repairer));
+        Assert.Equal((RepairLineKind.Labour, 112.63m), (closed.Lines[1].Kind, closed.Lines[1].Amount));
+    }
+
+    [Fact]
     public async Task Retiring_needs_a_region_manager_or_an_admin_and_retires_the_unit()
     {
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);

@@ -208,6 +208,8 @@ export * from './regionResponse';
 export * from './reminderKind';
 export * from './removeOrderChargeHeaders';
 export * from './repairFigures';
+export * from './repairLine';
+export * from './repairLineKind';
 export * from './repairOutcome';
 export * from './repairResponse';
 export * from './repairsReportResponse';
