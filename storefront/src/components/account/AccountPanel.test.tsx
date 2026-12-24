@@ -1,7 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeShopAccount, getShopMe, updateShopMe } from '@/api/endpoints';
+import {
+  closeShopAccount,
+  enableShopTwoFactor,
+  getShopMe,
+  newShopAuthenticatorKey,
+  updateShopMe,
+} from '@/api/endpoints';
 import { AccountLink } from './AccountLink';
 import { AccountPanel } from './AccountPanel';
 
@@ -13,6 +19,15 @@ vi.mock('@/api/endpoints', () => ({
   changeShopPassword: vi.fn(),
   closeShopAccount: vi.fn(),
   shopLogout: vi.fn(),
+  getShopTwoFactor: vi.fn(async () => ({
+    status: 200,
+    headers: new Headers(),
+    data: { enabled: false, recoveryCodesLeft: 0 },
+  })),
+  newShopAuthenticatorKey: vi.fn(),
+  enableShopTwoFactor: vi.fn(),
+  disableShopTwoFactor: vi.fn(),
+  renewShopRecoveryCodes: vi.fn(),
 }));
 
 const me = {
@@ -144,5 +159,33 @@ describe('AccountPanel', () => {
 
     await userEvent.click(section.getByRole('button', { name: 'Close my account' }));
     await vi.waitFor(() => expect(router.replace).toHaveBeenCalledWith('/account/closed'));
+  });
+});
+
+describe('two-factor sign-in', () => {
+  it('turns it on with the key and a code, and shows the recovery codes once', async () => {
+    signedIn();
+    const headers = new Headers();
+    vi.mocked(newShopAuthenticatorKey).mockResolvedValue({
+      status: 200,
+      headers,
+      data: { sharedKey: 'abcd efgh', authenticatorUri: 'otpauth://totp/x?secret=ABCDEFGH' },
+    });
+    vi.mocked(enableShopTwoFactor).mockResolvedValue({
+      status: 200,
+      headers,
+      data: { recoveryCodes: ['AAAAA-BBBBB'] },
+    });
+    render(<AccountPanel confirmed={false} />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Turn on two-factor sign-in' }),
+    );
+    expect(await screen.findByText('abcd efgh')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Code from your authenticator app'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Turn it on' }));
+
+    expect(await screen.findByText('AAAAA-BBBBB')).toBeInTheDocument();
+    expect(enableShopTwoFactor).toHaveBeenCalledWith({ code: '123456' });
   });
 });

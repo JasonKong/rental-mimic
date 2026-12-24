@@ -7,6 +7,7 @@
  */
 import type {
   AddCartLineRequest,
+  AuthenticatorKeyResponse,
   CartResponse,
   ChangeShopPasswordRequest,
   CloseShopAccountRequest,
@@ -33,6 +34,7 @@ import type {
   PublicProduct,
   PublicProductAvailability,
   PublicProductRates,
+  RecoveryCodesResponse,
   SearchPublicAvailableProductsParams,
   SetCartRequest,
   ShopConfirmRequest,
@@ -44,6 +46,8 @@ import type {
   ShopRegisterRequest,
   ShopResendRequest,
   ShopResetRequest,
+  TwoFactorCodeRequest,
+  TwoFactorStatus,
   UpdateCartLineRequest,
   UpdateShopMeRequest,
 } from './model';
@@ -1068,6 +1072,213 @@ export const closeShopAccount = async (
   return apiFetch<closeShopAccountResponse>(getCloseShopAccountUrl(), {
     ...options,
     ...jsonRequestOptions('POST', closeShopAccountRequest, options?.headers),
+  });
+};
+
+export type getShopTwoFactorResponse200 = {
+  data: TwoFactorStatus;
+  status: 200;
+};
+
+export type getShopTwoFactorResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopTwoFactorResponseSuccess = getShopTwoFactorResponse200 & {
+  headers: Headers;
+};
+export type getShopTwoFactorResponseError = getShopTwoFactorResponse401 & {
+  headers: Headers;
+};
+
+export type getShopTwoFactorResponse =
+  getShopTwoFactorResponseSuccess | getShopTwoFactorResponseError;
+
+export const getGetShopTwoFactorUrl = () => {
+  return `/api/shop/me/two-factor`;
+};
+
+export const getShopTwoFactor = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopTwoFactorResponse> => {
+  return apiFetch<getShopTwoFactorResponse>(getGetShopTwoFactorUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export type enableShopTwoFactorResponse200 = {
+  data: RecoveryCodesResponse;
+  status: 200;
+};
+
+export type enableShopTwoFactorResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type enableShopTwoFactorResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type enableShopTwoFactorResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type enableShopTwoFactorResponseSuccess = enableShopTwoFactorResponse200 & {
+  headers: Headers;
+};
+export type enableShopTwoFactorResponseError = (
+  enableShopTwoFactorResponse400 | enableShopTwoFactorResponse401 | enableShopTwoFactorResponse409
+) & {
+  headers: Headers;
+};
+
+export type enableShopTwoFactorResponse =
+  enableShopTwoFactorResponseSuccess | enableShopTwoFactorResponseError;
+
+export const getEnableShopTwoFactorUrl = () => {
+  return `/api/shop/me/two-factor`;
+};
+
+export const enableShopTwoFactor = async (
+  twoFactorCodeRequest: TwoFactorCodeRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<enableShopTwoFactorResponse> => {
+  return apiFetch<enableShopTwoFactorResponse>(getEnableShopTwoFactorUrl(), {
+    ...options,
+    ...jsonRequestOptions('POST', twoFactorCodeRequest, options?.headers),
+  });
+};
+
+export type disableShopTwoFactorResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type disableShopTwoFactorResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type disableShopTwoFactorResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type disableShopTwoFactorResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type disableShopTwoFactorResponseSuccess = disableShopTwoFactorResponse204 & {
+  headers: Headers;
+};
+export type disableShopTwoFactorResponseError = (
+  | disableShopTwoFactorResponse400
+  | disableShopTwoFactorResponse401
+  | disableShopTwoFactorResponse409
+) & {
+  headers: Headers;
+};
+
+export type disableShopTwoFactorResponse =
+  disableShopTwoFactorResponseSuccess | disableShopTwoFactorResponseError;
+
+export const getDisableShopTwoFactorUrl = () => {
+  return `/api/shop/me/two-factor`;
+};
+
+export const disableShopTwoFactor = async (
+  twoFactorCodeRequest: TwoFactorCodeRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<disableShopTwoFactorResponse> => {
+  return apiFetch<disableShopTwoFactorResponse>(getDisableShopTwoFactorUrl(), {
+    ...options,
+    ...jsonRequestOptions('DELETE', twoFactorCodeRequest, options?.headers),
+  });
+};
+
+export type newShopAuthenticatorKeyResponse200 = {
+  data: AuthenticatorKeyResponse;
+  status: 200;
+};
+
+export type newShopAuthenticatorKeyResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type newShopAuthenticatorKeyResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type newShopAuthenticatorKeyResponseSuccess = newShopAuthenticatorKeyResponse200 & {
+  headers: Headers;
+};
+export type newShopAuthenticatorKeyResponseError = (
+  newShopAuthenticatorKeyResponse401 | newShopAuthenticatorKeyResponse409
+) & {
+  headers: Headers;
+};
+
+export type newShopAuthenticatorKeyResponse =
+  newShopAuthenticatorKeyResponseSuccess | newShopAuthenticatorKeyResponseError;
+
+export const getNewShopAuthenticatorKeyUrl = () => {
+  return `/api/shop/me/two-factor/key`;
+};
+
+export const newShopAuthenticatorKey = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<newShopAuthenticatorKeyResponse> => {
+  return apiFetch<newShopAuthenticatorKeyResponse>(getNewShopAuthenticatorKeyUrl(), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export type renewShopRecoveryCodesResponse200 = {
+  data: RecoveryCodesResponse;
+  status: 200;
+};
+
+export type renewShopRecoveryCodesResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type renewShopRecoveryCodesResponse409 = {
+  data: ProblemDetails;
+  status: 409;
+};
+
+export type renewShopRecoveryCodesResponseSuccess = renewShopRecoveryCodesResponse200 & {
+  headers: Headers;
+};
+export type renewShopRecoveryCodesResponseError = (
+  renewShopRecoveryCodesResponse401 | renewShopRecoveryCodesResponse409
+) & {
+  headers: Headers;
+};
+
+export type renewShopRecoveryCodesResponse =
+  renewShopRecoveryCodesResponseSuccess | renewShopRecoveryCodesResponseError;
+
+export const getRenewShopRecoveryCodesUrl = () => {
+  return `/api/shop/me/two-factor/recovery-codes`;
+};
+
+export const renewShopRecoveryCodes = async (
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<renewShopRecoveryCodesResponse> => {
+  return apiFetch<renewShopRecoveryCodesResponse>(getRenewShopRecoveryCodesUrl(), {
+    ...options,
+    method: 'POST',
   });
 };
 

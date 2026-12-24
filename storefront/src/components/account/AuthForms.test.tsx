@@ -41,6 +41,33 @@ function validation(errors: Record<string, string[]>) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('SignInForm', () => {
+  it('asks for a code once the password is right and sends it along', async () => {
+    vi.mocked(shopLogin)
+      .mockResolvedValueOnce({
+        status: 401,
+        headers,
+        data: { code: 'TWO_FACTOR_REQUIRED', status: 401 },
+      })
+      .mockResolvedValueOnce({ status: 200, headers, data: me });
+    render(<SignInForm next="/account" />);
+
+    await userEvent.type(screen.getByLabelText('Email'), 'ana@example.test');
+    await userEvent.type(screen.getByLabelText('Password'), 'Test-password-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.type(
+      await screen.findByLabelText('Code from your authenticator app'),
+      '123456',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(shopLogin).toHaveBeenLastCalledWith({
+      email: 'ana@example.test',
+      password: 'Test-password-1',
+      code: '123456',
+    });
+    expect(router.replace).toHaveBeenCalledWith('/account');
+  });
+
   it('signs in and goes where the visitor was going', async () => {
     vi.mocked(shopLogin).mockResolvedValue({ status: 200, headers, data: me });
     render(<SignInForm next="/equipment" />);

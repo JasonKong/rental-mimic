@@ -32,6 +32,8 @@ function useFormState() {
 export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
   const form = useFormState();
+  // Two-factor sign-in (M22): asked for once the password is right, and sent along with it.
+  const [second, setSecond] = useState<'code' | 'recoveryCode' | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     const values = formValues(event);
@@ -40,6 +42,7 @@ export function SignInForm({ next }: { next: string }) {
     const response = await shopLogin({
       email: values.email ?? '',
       password: values.password ?? '',
+      ...(second ? { [second]: values[second] ?? '' } : {}),
     });
     form.setBusy(false);
     if (response.status === 200) {
@@ -48,7 +51,12 @@ export function SignInForm({ next }: { next: string }) {
     }
 
     form.setErrors(fieldErrorsOf(response.data));
-    if (response.status === 401) {
+    const code = (response.data as { code?: string } | null)?.code;
+    if (code === 'TWO_FACTOR_REQUIRED') {
+      setSecond('code');
+    } else if (code === 'INVALID_CODE') {
+      form.setMessage('That code is not right.');
+    } else if (response.status === 401) {
       form.setMessage('The email or password is not right.');
     } else if (response.status !== 400) {
       form.setMessage(failureMessage(response.status));
@@ -74,6 +82,26 @@ export function SignInForm({ next }: { next: string }) {
         required
         errors={form.errors.password}
       />
+      {second ? (
+        <>
+          <Field
+            key={second}
+            name={second}
+            label={second === 'code' ? 'Code from your authenticator app' : 'Recovery code'}
+            autoComplete="one-time-code"
+            autoFocus
+            required
+            errors={form.errors[second]}
+          />
+          <button
+            type="button"
+            className="self-start text-sm underline"
+            onClick={() => setSecond(second === 'code' ? 'recoveryCode' : 'code')}
+          >
+            {second === 'code' ? 'Use a recovery code instead' : 'Use the app instead'}
+          </button>
+        </>
+      ) : null}
       <SubmitButton busy={form.busy}>Sign in</SubmitButton>
       <p className="text-sm">
         <Link href="/account/forgot" className="underline">

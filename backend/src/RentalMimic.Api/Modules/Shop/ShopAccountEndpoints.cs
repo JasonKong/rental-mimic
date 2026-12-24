@@ -11,7 +11,8 @@ using RentalMimic.Api.Modules.Customers;
 
 namespace RentalMimic.Api.Modules.Shop;
 
-public sealed record ShopLoginRequest(string Email, string Password);
+/// <summary>A login with two-factor sign-in (M22) sends its code, or a recovery code, with the password.</summary>
+public sealed record ShopLoginRequest(string Email, string Password, string? Code = null, string? RecoveryCode = null);
 
 public sealed class ShopLoginRequestValidator : AbstractValidator<ShopLoginRequest>
 {
@@ -20,6 +21,8 @@ public sealed class ShopLoginRequestValidator : AbstractValidator<ShopLoginReque
         RuleFor(r => r.Email).NotEmpty().WithMessage("Enter your email address.")
             .EmailAddress().WithMessage("Enter a valid email address.");
         RuleFor(r => r.Password).NotEmpty().WithMessage("Enter your password.");
+        RuleFor(r => r.RecoveryCode).Empty().WithMessage("Send a code or a recovery code, not both.")
+            .When(r => !string.IsNullOrWhiteSpace(r.Code));
     }
 }
 
@@ -33,6 +36,12 @@ public sealed record ShopMeResponse(string Email, bool EmailConfirmed, string Na
 /// <summary>Customers' sign-in, sign-out and account on the storefront (M12), under <c>/api/shop</c>.</summary>
 public static class ShopAccountEndpoints
 {
+    /// <summary>The password was right and the login also needs a code, which was not sent.</summary>
+    public const string TwoFactorRequired = "TWO_FACTOR_REQUIRED";
+
+    /// <summary>The password was right and the code or recovery code sent with it was not.</summary>
+    public const string InvalidCode = "INVALID_CODE";
+
     public static RouteGroupBuilder MapShopAccount(this RouteGroupBuilder shop)
     {
         var auth = shop.MapGroup("/auth").AllowAnonymous();
@@ -51,6 +60,7 @@ public static class ShopAccountEndpoints
             .WithName("ShopLogout");
 
         shop.MapShopProfile();
+        shop.MapShopTwoFactor();
 
         return shop;
     }
@@ -60,6 +70,11 @@ public static class ShopAccountEndpoints
     /// a staff user, a locked login and a closed one all get the same 401, the one staff sign-in
     /// gives. Wrong passwords count towards Identity's lockout, as for staff. A login whose email
     /// is not confirmed yet signs in, and the answer says so.
+    /// <para>
+    /// With two-factor sign-in on (M22), the right password alone answers 401
+    /// <c>TWO_FACTOR_REQUIRED</c>, and a wrong code 401 <c>INVALID_CODE</c>, which counts towards the
+    /// lockout. Nothing is kept between the two requests.
+    /// </para>
     /// </summary>
     private static async Task<Results<Ok<ShopMeResponse>, ProblemHttpResult>> LoginAsync(
         ShopLoginRequest request,
@@ -74,6 +89,11 @@ public static class ShopAccountEndpoints
         if (user is { Kind: UserKind.Customer })
         {
             var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+            if (result.Succeeded && user.TwoFactorEnabled && await SecondFactorAsync(request, user, users, audit, ct) is { } refused)
+            {
+                return refused;
+            }
+
             if (result.Succeeded)
             {
                 await ShopSession.SignInAsync(http, user, signIn.Options);
@@ -89,6 +109,36 @@ public static class ShopAccountEndpoints
             new AuditDraft(AuditKind.SignInFailed, null, "Sign-in to the storefront failed.", Email: request.Email, Anonymous: true), ct);
         return ApiProblem.Create(
             StatusCodes.Status401Unauthorized, AuthEndpoints.InvalidCredentials, "The email or password is not right.");
+    }
+
+    /// <summary>Null when the code is right; else the answer that says what is wanted.</summary>
+    private static async Task<ProblemHttpResult?> SecondFactorAsync(
+        ShopLoginRequest request, AppUser user, UserManager<AppUser> users, AuditLog audit, CancellationToken ct)
+    {
+        var recovery = !string.IsNullOrWhiteSpace(request.RecoveryCode);
+        if (!recovery && string.IsNullOrWhiteSpace(request.Code))
+        {
+            return ApiProblem.Create(StatusCodes.Status401Unauthorized, TwoFactorRequired, "Enter the code from your authenticator app.");
+        }
+
+        var right = recovery
+            ? (await users.RedeemTwoFactorRecoveryCodeAsync(user, TwoFactorCodes.NormalizeRecoveryCode(request.RecoveryCode))).Succeeded
+            : await users.VerifyTwoFactorTokenAsync(
+                user, users.Options.Tokens.AuthenticatorTokenProvider, TwoFactorCodes.NormalizeCode(request.Code));
+        if (right)
+        {
+            await users.ResetAccessFailedCountAsync(user);
+            return null;
+        }
+
+        await users.AccessFailedAsync(user);
+        await audit.RecordAsync(
+            new AuditDraft(
+                AuditKind.SignInFailed, null,
+                recovery ? "Sign-in to the storefront failed: wrong recovery code." : "Sign-in to the storefront failed: wrong code.",
+                Email: request.Email, Anonymous: true),
+            ct);
+        return ApiProblem.Create(StatusCodes.Status401Unauthorized, InvalidCode, "The code is not right.");
     }
 
     private static async Task<NoContent> LogoutAsync(

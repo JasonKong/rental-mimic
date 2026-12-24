@@ -7,6 +7,7 @@
  */
 
 export * from './addCartLineRequest';
+export * from './authenticatorKeyResponse';
 export * from './cartLinePrice';
 export * from './cartLineResponse';
 export * from './cartPrice';
@@ -62,6 +63,7 @@ export * from './publicRateBranch';
 export * from './publicSpec';
 export * from './publicSubcategory';
 export * from './quoteUnit';
+export * from './recoveryCodesResponse';
 export * from './searchPublicAvailableProductsParams';
 export * from './setCartRequest';
 export * from './shopBranchRef';
@@ -78,5 +80,7 @@ export * from './shopRegisterRequest';
 export * from './shopResendRequest';
 export * from './shopResetRequest';
 export * from './shopSettlement';
+export * from './twoFactorCodeRequest';
+export * from './twoFactorStatus';
 export * from './updateCartLineRequest';
 export * from './updateShopMeRequest';
