@@ -40,13 +40,17 @@ customer="$(get "/api/orders/$order" | jq --raw-output '.customer.name' | cut -d
 number="$(get "/api/orders/$order" | jq --raw-output '.number')"
 serial="$(get "/api/assets?branchId=$branch&pageSize=1" | jq --raw-output '.items[0].serialNumber')"
 
-# M18: the public reads for a page of 24 products at Auckland, for a Wednesday to a Friday that is open.
-wednesday=2
-while [ "$(TZ=Pacific/Auckland jq --null-input --raw-output "now + 86400 * $wednesday | localtime | strftime(\"%u\")")" != 3 ]; do
-  wednesday=$((wednesday + 1))
-done
-public_from="$(day "$wednesday")T08:00"
-public_to="$(day $((wednesday + 2)))T17:00"
+# M18: the public reads for a page of 24 products at Auckland, for a Wednesday to a Friday that is open:
+# the first Wednesday from two days ahead whose Friday the branch is open on too, past any holidays.
+dates="$(get "/api/branches/$branch/calendar?from=$(day 2)&to=$(day 60)" | jq --raw-output '
+  . as $days
+  | first(range(length - 2)
+      | select(($days[.].date + "T00:00:00Z" | fromdate | gmtime | strftime("%u")) == "3"
+          and $days[.].isOpen and $days[. + 2].isOpen)
+      | "\($days[.].date) \($days[. + 2].date)")')"
+[ -n "$dates" ] || { echo "No open Wednesday to Friday in the next 60 days." >&2; exit 1; }
+public_from="${dates% *}T08:00"
+public_to="${dates#* }T17:00"
 branch_slug="$(get '/api/public/branches' | jq --raw-output '.[] | select(.name == "Auckland") | .slug')"
 page_products="$(get '/api/public/products?pageSize=24' | jq --raw-output '[.items[].slug | "product=" + .] | join("&")')"
 product_slug="$(get "/api/products/$product" | jq --raw-output '.slug')"
