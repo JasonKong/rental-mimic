@@ -78,7 +78,12 @@ export const getUtilisationReport = async (
 };
 
 export const getGetUtilisationReportQueryKey = (params?: GetUtilisationReportParams) => {
-  return [`/api/reports/utilisation`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/reports/utilisation`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getUtilisationReport>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetUtilisationReportQueryOptions = <
@@ -104,7 +109,7 @@ export const getGetUtilisationReportQueryOptions = <
     Awaited<ReturnType<typeof getUtilisationReport>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError> };
 };
 
 export type GetUtilisationReportQueryResult = NonNullable<
@@ -134,7 +139,9 @@ export function useGetUtilisationReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError>;
+};
 export function useGetUtilisationReport<
   TData = Awaited<ReturnType<typeof getUtilisationReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -155,7 +162,9 @@ export function useGetUtilisationReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError>;
+};
 export function useGetUtilisationReport<
   TData = Awaited<ReturnType<typeof getUtilisationReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -168,7 +177,9 @@ export function useGetUtilisationReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError>;
+};
 export function useGetUtilisationReport<
   TData = Awaited<ReturnType<typeof getUtilisationReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -181,11 +192,13 @@ export function useGetUtilisationReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError>;
+} {
   const queryOptions = getGetUtilisationReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUtilisationReport>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -218,7 +231,12 @@ export const getRevenueReport = async (
 };
 
 export const getGetRevenueReportQueryKey = (params?: GetRevenueReportParams) => {
-  return [`/api/reports/revenue`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/reports/revenue`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getRevenueReport>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetRevenueReportQueryOptions = <
@@ -242,7 +260,7 @@ export const getGetRevenueReportQueryOptions = <
     Awaited<ReturnType<typeof getRevenueReport>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError> };
 };
 
 export type GetRevenueReportQueryResult = NonNullable<Awaited<ReturnType<typeof getRevenueReport>>>;
@@ -266,7 +284,9 @@ export function useGetRevenueReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError>;
+};
 export function useGetRevenueReport<
   TData = Awaited<ReturnType<typeof getRevenueReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -285,7 +305,9 @@ export function useGetRevenueReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError>;
+};
 export function useGetRevenueReport<
   TData = Awaited<ReturnType<typeof getRevenueReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -296,7 +318,9 @@ export function useGetRevenueReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError>;
+};
 export function useGetRevenueReport<
   TData = Awaited<ReturnType<typeof getRevenueReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -307,11 +331,13 @@ export function useGetRevenueReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError>;
+} {
   const queryOptions = getGetRevenueReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRevenueReport>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -344,7 +370,12 @@ export const getRepairsReport = async (
 };
 
 export const getGetRepairsReportQueryKey = (params?: GetRepairsReportParams) => {
-  return [`/api/reports/repairs`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/reports/repairs`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getRepairsReport>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetRepairsReportQueryOptions = <
@@ -368,7 +399,7 @@ export const getGetRepairsReportQueryOptions = <
     Awaited<ReturnType<typeof getRepairsReport>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError> };
 };
 
 export type GetRepairsReportQueryResult = NonNullable<Awaited<ReturnType<typeof getRepairsReport>>>;
@@ -392,7 +423,9 @@ export function useGetRepairsReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError>;
+};
 export function useGetRepairsReport<
   TData = Awaited<ReturnType<typeof getRepairsReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -411,7 +444,9 @@ export function useGetRepairsReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError>;
+};
 export function useGetRepairsReport<
   TData = Awaited<ReturnType<typeof getRepairsReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -422,7 +457,9 @@ export function useGetRepairsReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError>;
+};
 export function useGetRepairsReport<
   TData = Awaited<ReturnType<typeof getRepairsReport>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -433,11 +470,13 @@ export function useGetRepairsReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError>;
+} {
   const queryOptions = getGetRepairsReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRepairsReport>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -470,7 +509,12 @@ export const getReceivablesReport = async (
 };
 
 export const getGetReceivablesReportQueryKey = (params?: GetReceivablesReportParams) => {
-  return [`/api/reports/receivables`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/reports/receivables`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getReceivablesReport>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetReceivablesReportQueryOptions = <
@@ -496,7 +540,7 @@ export const getGetReceivablesReportQueryOptions = <
     Awaited<ReturnType<typeof getReceivablesReport>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError> };
 };
 
 export type GetReceivablesReportQueryResult = NonNullable<
@@ -524,7 +568,9 @@ export function useGetReceivablesReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError>;
+};
 export function useGetReceivablesReport<
   TData = Awaited<ReturnType<typeof getReceivablesReport>>,
   TError = ErrorType<ProblemDetails>,
@@ -545,7 +591,9 @@ export function useGetReceivablesReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError>;
+};
 export function useGetReceivablesReport<
   TData = Awaited<ReturnType<typeof getReceivablesReport>>,
   TError = ErrorType<ProblemDetails>,
@@ -558,7 +606,9 @@ export function useGetReceivablesReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError>;
+};
 export function useGetReceivablesReport<
   TData = Awaited<ReturnType<typeof getReceivablesReport>>,
   TError = ErrorType<ProblemDetails>,
@@ -571,11 +621,13 @@ export function useGetReceivablesReport<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError>;
+} {
   const queryOptions = getGetReceivablesReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReceivablesReport>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

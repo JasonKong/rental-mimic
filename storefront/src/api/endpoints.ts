@@ -82,6 +82,16 @@ const getHeaders = (
   >;
 };
 
+const jsonRequestOptions = <Method extends string>(
+  method: Method,
+  body: unknown,
+  headers: globalThis.Parameters<typeof getHeaders>[number],
+) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export type listPublicCategoriesResponse200 = {
   data: PublicCategory[];
   status: 200;
@@ -580,9 +590,7 @@ export const shopRegister = async (
 ): Promise<shopRegisterResponse> => {
   return apiFetch<shopRegisterResponse>(getShopRegisterUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopRegisterRequest),
+    ...jsonRequestOptions('POST', shopRegisterRequest, options?.headers),
   });
 };
 
@@ -623,9 +631,7 @@ export const shopConfirmEmail = async (
 ): Promise<shopConfirmEmailResponse> => {
   return apiFetch<shopConfirmEmailResponse>(getShopConfirmEmailUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopConfirmRequest),
+    ...jsonRequestOptions('POST', shopConfirmRequest, options?.headers),
   });
 };
 
@@ -666,9 +672,7 @@ export const shopResendConfirmation = async (
 ): Promise<shopResendConfirmationResponse> => {
   return apiFetch<shopResendConfirmationResponse>(getShopResendConfirmationUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopResendRequest),
+    ...jsonRequestOptions('POST', shopResendRequest, options?.headers),
   });
 };
 
@@ -709,9 +713,7 @@ export const shopForgotPassword = async (
 ): Promise<shopForgotPasswordResponse> => {
   return apiFetch<shopForgotPasswordResponse>(getShopForgotPasswordUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopForgotRequest),
+    ...jsonRequestOptions('POST', shopForgotRequest, options?.headers),
   });
 };
 
@@ -752,9 +754,7 @@ export const shopResetPassword = async (
 ): Promise<shopResetPasswordResponse> => {
   return apiFetch<shopResetPasswordResponse>(getShopResetPasswordUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopResetRequest),
+    ...jsonRequestOptions('POST', shopResetRequest, options?.headers),
   });
 };
 
@@ -799,9 +799,7 @@ export const shopLogin = async (
 ): Promise<shopLoginResponse> => {
   return apiFetch<shopLoginResponse>(getShopLoginUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(shopLoginRequest),
+    ...jsonRequestOptions('POST', shopLoginRequest, options?.headers),
   });
 };
 
@@ -915,9 +913,7 @@ export const updateShopMe = async (
 ): Promise<updateShopMeResponse> => {
   return apiFetch<updateShopMeResponse>(getUpdateShopMeUrl(), {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateShopMeRequest),
+    ...jsonRequestOptions('PUT', updateShopMeRequest, options?.headers),
   });
 };
 
@@ -963,9 +959,7 @@ export const changeShopPassword = async (
 ): Promise<changeShopPasswordResponse> => {
   return apiFetch<changeShopPasswordResponse>(getChangeShopPasswordUrl(), {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(changeShopPasswordRequest),
+    ...jsonRequestOptions('PUT', changeShopPasswordRequest, options?.headers),
   });
 };
 
@@ -1011,9 +1005,7 @@ export const closeShopAccount = async (
 ): Promise<closeShopAccountResponse> => {
   return apiFetch<closeShopAccountResponse>(getCloseShopAccountUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(closeShopAccountRequest),
+    ...jsonRequestOptions('POST', closeShopAccountRequest, options?.headers),
   });
 };
 
@@ -1127,9 +1119,7 @@ export const setShopCart = async (
 ): Promise<setShopCartResponse> => {
   return apiFetch<setShopCartResponse>(getSetShopCartUrl(), {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setCartRequest),
+    ...jsonRequestOptions('PUT', setCartRequest, options?.headers),
   });
 };
 
@@ -1194,9 +1184,7 @@ export const addShopCartLine = async (
 ): Promise<addShopCartLineResponse> => {
   return apiFetch<addShopCartLineResponse>(getAddShopCartLineUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(addCartLineRequest),
+    ...jsonRequestOptions('POST', addCartLineRequest, options?.headers),
   });
 };
 
@@ -1263,9 +1251,7 @@ export const updateShopCartLine = async (
 ): Promise<updateShopCartLineResponse> => {
   return apiFetch<updateShopCartLineResponse>(getUpdateShopCartLineUrl(product), {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateCartLineRequest),
+    ...jsonRequestOptions('PUT', updateCartLineRequest, options?.headers),
   });
 };
 
@@ -1505,9 +1491,7 @@ export const placeShopOrder = async (
 ): Promise<placeShopOrderResponse> => {
   return apiFetch<placeShopOrderResponse>(getPlaceShopOrderUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(placeShopOrderRequest),
+    ...jsonRequestOptions('POST', placeShopOrderRequest, options?.headers),
   });
 };
 
