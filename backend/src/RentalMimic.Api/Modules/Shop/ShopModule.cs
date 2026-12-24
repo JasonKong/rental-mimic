@@ -1,3 +1,4 @@
+using RentalMimic.Api.Infrastructure.Sms;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Billing;
@@ -37,6 +38,9 @@ public static class ShopModule
         services.AddScoped<ShopEmails>();
         services.AddScoped<IDepositNotices, ShopDepositNotices>();
         services.AddScoped<IReminderNotices, ShopReminderNotices>();
+        services.AddScoped<SmsOutbox>();
+        services.AddScoped<SmsDelivery>();
+        services.AddSingleton<ISmsSender, FakeSmsSender>();
         services.AddScoped<IInvoiceNotices, ShopInvoiceNotices>();
         services.AddScoped<ShopCarts>();
         services.AddOptions<CartLimitOptions>().BindConfiguration(CartLimitOptions.SectionName);

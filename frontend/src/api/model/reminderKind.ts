@@ -12,4 +12,5 @@ export const ReminderKind = {
   PickupTomorrow: 'PickupTomorrow',
   ReturnTomorrow: 'ReturnTomorrow',
   ReturnOverdue: 'ReturnOverdue',
+  QuoteLapsing: 'QuoteLapsing',
 } as const;

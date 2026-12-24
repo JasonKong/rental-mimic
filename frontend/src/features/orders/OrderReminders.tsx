@@ -8,6 +8,7 @@ const kindLabels: Record<ReminderKind, string> = {
   PickupTomorrow: 'Pickup reminder',
   ReturnTomorrow: 'Return reminder',
   ReturnOverdue: 'Overdue notice',
+  QuoteLapsing: 'Quote ending',
 };
 
 /**

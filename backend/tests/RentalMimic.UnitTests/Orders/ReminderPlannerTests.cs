@@ -36,13 +36,14 @@ public sealed class ReminderPlannerTests
     }
 
     [Fact]
-    public void Only_a_reserved_or_an_on_rent_order_is_ever_reminded_and_each_gets_its_own_kinds()
+    public void Only_a_quote_a_reserved_or_an_on_rent_order_is_ever_reminded_and_each_gets_its_own_kinds()
     {
         Check((order, now) =>
         {
             var due = ReminderPlanner.Due(order, now);
             return order.Status switch
             {
+                OrderStatus.Quote => due.All(k => k == ReminderKind.QuoteLapsing),
                 OrderStatus.Reserved => due.All(k => k == ReminderKind.PickupTomorrow),
                 OrderStatus.OnRent => due.All(k => k is ReminderKind.ReturnTomorrow or ReminderKind.ReturnOverdue),
                 _ => due.Count == 0,
@@ -87,5 +88,19 @@ public sealed class ReminderPlannerTests
             var after = order with { Sent = order.Sent.Concat(ReminderPlanner.Due(order, now)).ToHashSet() };
             return ReminderPlanner.Due(after, now).Count == 0;
         });
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(-1, false)]
+    public void A_quote_is_lapsing_on_its_last_day_and_the_day_before(int daysLeft, bool due)
+    {
+        var today = new DateOnly(2027, 3, 1);
+        var now = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        var quote = new ReminderCandidate(1, OrderStatus.Quote, now.AddDays(10), now.AddDays(12), new HashSet<ReminderKind>(), today.AddDays(daysLeft), today);
+
+        Assert.Equal(due ? [ReminderKind.QuoteLapsing] : [], ReminderPlanner.Due(quote, now));
     }
 }
