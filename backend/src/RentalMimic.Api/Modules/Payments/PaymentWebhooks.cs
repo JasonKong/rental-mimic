@@ -141,7 +141,9 @@ internal sealed partial class PaymentWebhooks(
             return WebhookOutcome.Ignored;
         }
 
-        if (!refunded.Refunded)
+        // Money given back by hand (M22) is already on the order as refunds, so even when it adds
+        // up to the whole deposit, the deposit still counts as paid.
+        if (!refunded.Refunded || payment.ReturnedToCard > 0m)
         {
             return WebhookOutcome.Ignored;
         }

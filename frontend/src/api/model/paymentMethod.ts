@@ -12,4 +12,5 @@ export const PaymentMethod = {
   Cash: 'Cash',
   Card: 'Card',
   BankTransfer: 'BankTransfer',
+  Online: 'Online',
 } as const;

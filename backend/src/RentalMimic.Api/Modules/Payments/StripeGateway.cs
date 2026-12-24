@@ -83,10 +83,10 @@ public sealed class StripeGateway(HttpClient http, IOptions<PaymentOptions> opti
         }
     }
 
-    public async Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct)
+    public async Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct, decimal? amount = null)
     {
         var refund = await CallAsync(() => new RefundService(_client).CreateAsync(
-            new RefundCreateOptions { PaymentIntent = paymentIntentId },
+            new RefundCreateOptions { PaymentIntent = paymentIntentId, Amount = amount is { } part ? MinorUnits.From(part) : null },
             new RequestOptions { IdempotencyKey = idempotencyKey },
             ct));
         return new RefundResult(refund.Id, refund.Status);

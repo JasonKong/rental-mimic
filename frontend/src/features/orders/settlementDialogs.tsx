@@ -251,10 +251,10 @@ export function PaymentDialog({
       >
         <Form.Item label="How" name="method">
           <Select
-            options={Object.values(PaymentMethods).map((value) => ({
-              value,
-              label: paymentMethodLabels[value],
-            }))}
+            options={Object.values(PaymentMethods)
+              // Money goes back to the card from the deposit, with its own button.
+              .filter((value) => value !== PaymentMethods.Online)
+              .map((value) => ({ value, label: paymentMethodLabels[value] }))}
           />
         </Form.Item>
         <Form.Item

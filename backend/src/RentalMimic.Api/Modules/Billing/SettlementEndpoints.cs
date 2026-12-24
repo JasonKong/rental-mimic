@@ -10,6 +10,7 @@ using RentalMimic.Api.Infrastructure.OpenApi;
 using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Infrastructure.Validation;
 using RentalMimic.Api.Modules.Orders;
+using RentalMimic.Api.Modules.Payments;
 using RentalMimic.Api.Modules.Pricing;
 
 namespace RentalMimic.Api.Modules.Billing;
@@ -36,12 +37,28 @@ public sealed class AddChargeRequestValidator : AbstractValidator<AddChargeReque
 /// <summary>Takes a payment at the branch, or gives a refund. <c>amount</c> is in the order's currency.</summary>
 public sealed record AddPaymentRequest(PaymentKind Kind, PaymentMethod Method, decimal Amount, string? Reference = null);
 
+/// <summary>Money to give back to the card the order's deposit was paid with (M22).</summary>
+public sealed record CardReturnRequest(decimal Amount, string? Reference = null);
+
+public sealed class CardReturnRequestValidator : AbstractValidator<CardReturnRequest>
+{
+    public CardReturnRequestValidator()
+    {
+        RuleFor(p => p.Amount)
+            .GreaterThan(0m).WithMessage("The amount must be more than 0.")
+            .Must(a => decimal.Round(a, 2) == a).WithMessage("Use at most two decimal places.");
+        RuleFor(p => p.Reference).MaximumLength(OrderPaymentConfiguration.MaxReferenceLength)
+            .WithMessage($"Use at most {OrderPaymentConfiguration.MaxReferenceLength} characters.");
+    }
+}
+
 public sealed class AddPaymentRequestValidator : AbstractValidator<AddPaymentRequest>
 {
     public AddPaymentRequestValidator()
     {
         RuleFor(p => p.Kind).IsInEnum();
-        RuleFor(p => p.Method).IsInEnum();
+        RuleFor(p => p.Method).IsInEnum()
+            .NotEqual(PaymentMethod.Online).WithMessage("Money goes back to the card from the deposit, not as a payment at the branch.");
         RuleFor(p => p.Amount)
             .GreaterThan(0m).WithMessage("The amount must be more than 0.")
             .LessThanOrEqualTo(SettlementCalculator.MaxCharge * 10).WithMessage("The amount is too large.")
@@ -74,6 +91,12 @@ public static class SettlementEndpoints
             .WithValidation<AddPaymentRequest>()
             .WithIdempotency<AddPaymentRequest>()
             .Change();
+        orders.MapPost("/{id:int}/card-returns", ReturnToCardAsync)
+            .WithName("ReturnDepositToCard")
+            .WithValidation<CardReturnRequest>()
+            .WithIdempotency<CardReturnRequest>()
+            .Change()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
         orders.MapGet("/{id:int}/invoice", GetInvoiceAsync)
             .WithName("GetOrderInvoice")
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -234,6 +257,72 @@ public static class SettlementEndpoints
                 new(Amount: Money.Of(amount, order.Currency), Detail: reference is null ? request.Method.ToString() : $"{request.Method}, {reference}")));
             return null;
         });
+
+    /// <summary>
+    /// Gives money the branch owes back to the card the online deposit was paid with (M22), at most
+    /// what is left of that deposit. Only a region manager or an admin may. The provider is asked
+    /// with a key made of the order's version, so a request repeated after a failure refunds once.
+    /// </summary>
+    private static Task<Results<Ok<SettlementResponse>, ProblemHttpResult, ValidationProblem>> ReturnToCardAsync(
+        int id, CardReturnRequest request, SettlementContext context, PaymentGateways gateways,
+        IAuthorizationService authorization, IHttpContextAccessor accessor) =>
+        context.RunAsync(id, async (order, branch, now) =>
+        {
+            if (!await authorization.IsAllowedAsync(accessor.HttpContext!.User, branch.Ref, Policies.ManageBranch))
+            {
+                return ApiProblem.Forbidden("Only a region manager or an admin can return money to a card.");
+            }
+
+            var deposit = await context.Db.Payments().SingleOrDefaultAsync(p => p.OrderId == order.Id, context.Ct);
+            var figures = await SettlementViews.FiguresAsync(context.Db, order, context.Ct);
+            var most = SettlementViews.Returnable(figures.Balance, deposit);
+            if (deposit is null || most == 0m || order.Status is not (OrderStatus.OnRent or OrderStatus.Returned or OrderStatus.Closed))
+            {
+                return ApiProblem.Conflict(
+                    ErrorCodes.InvalidTransition, "The order's status does not allow this.",
+                    "Money goes back to a card when the branch owes it and the order's online deposit has some left.");
+            }
+
+            var amount = decimal.Round(request.Amount, 2);
+            if (amount > most)
+            {
+                return ApiProblem.Validation("amount", $"The most that can be returned to the card is {Amounts.Format(most)}.");
+            }
+
+            var reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim();
+            context.Db.OrderPayments().Add(new OrderPayment
+            {
+                OrderId = order.Id,
+                Kind = PaymentKind.Refund,
+                Method = PaymentMethod.Online,
+                Amount = amount,
+                Reference = reference,
+                At = now,
+                TakenBy = context.UserId,
+            });
+            order.Events.Add(context.Event(
+                OrderEventType.RefundGiven,
+                order,
+                now,
+                new(Amount: Money.Of(amount, order.Currency), Detail: reference is null ? nameof(PaymentMethod.Online) : $"{PaymentMethod.Online}, {reference}")));
+
+            // Saved before the provider is asked, so its webhook cannot read the deposit as it was.
+            deposit.ReturnedToCard += amount;
+            await context.Db.SaveChangesAsync(context.Ct);
+            try
+            {
+                var key = $"return-{order.Id}-{Convert.ToHexString(order.RowVersion)}";
+                var result = await gateways.For(deposit.Provider).RefundAsync(deposit.PaymentIntentId!, key, context.Ct, amount);
+                return result.Status is "succeeded" or "pending" or "requires_action" ? null : Refused();
+            }
+            catch (PaymentGatewayException)
+            {
+                return Refused();
+            }
+        });
+
+    private static ProblemHttpResult Refused() => ApiProblem.Conflict(
+        ErrorCodes.Conflict, "The payment provider did not take the refund.", "Nothing was recorded. Try again, or give the money back at the branch.");
 
     internal static IResult? WrongStatus(Order order, string detail) =>
         order.Status == OrderStatus.Returned

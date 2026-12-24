@@ -55,6 +55,9 @@ public enum PaymentMethod
     Cash,
     Card,
     BankTransfer,
+
+    /// <summary>Back to the card the deposit was paid with (M22): only the card return makes it.</summary>
+    Online,
 }
 
 /// <summary>

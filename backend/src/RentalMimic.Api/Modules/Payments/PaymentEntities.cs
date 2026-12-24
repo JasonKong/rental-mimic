@@ -60,6 +60,12 @@ public sealed class Payment : AuditableEntity
     /// <summary>The provider's payment, known once it is paid; a refund names it.</summary>
     public string? PaymentIntentId { get; set; }
 
+    /// <summary>
+    /// How much of a paid deposit has gone back to the card for money the branch owed (M22). The
+    /// deposit stays <c>Paid</c>: each of these is also a refund on the order.
+    /// </summary>
+    public decimal ReturnedToCard { get; set; }
+
     public DateTimeOffset PayBy { get; set; }
 
     public DateTimeOffset? PaidAt { get; set; }
@@ -119,6 +125,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         // The deposit job finds unpaid deposits past their time and refunds that are due.
         payment.HasIndex(p => new { p.Status, p.PayBy });
         payment.Property(p => p.Amount).HasPrecision(19, 2);
+        payment.Property(p => p.ReturnedToCard).HasPrecision(19, 2);
         payment.Property(p => p.Currency).HasConversion<string>().HasMaxLength(3).IsUnicode(false);
         payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         payment.Property(p => p.Provider).HasConversion<string>().HasMaxLength(20).IsUnicode(false);

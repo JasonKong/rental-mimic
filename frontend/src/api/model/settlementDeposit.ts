@@ -11,4 +11,6 @@ import type { PaymentStatus } from './paymentStatus';
 export interface SettlementDeposit {
   amount: Money;
   status: PaymentStatus;
+  returnedToCard: Money;
+  returnable: Money;
 }
