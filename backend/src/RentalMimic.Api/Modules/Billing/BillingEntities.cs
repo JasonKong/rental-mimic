@@ -152,8 +152,54 @@ public sealed class InvoiceCounter
     public int Last { get; set; }
 }
 
+/// <summary>
+/// A credit note (M21): all or part of what one invoice billed, taken back without changing it.
+/// Insert only. <c>Total</c> is the four figures added up.
+/// </summary>
+public sealed class CreditNote : IInsertOnly
+{
+    public int Id { get; init; }
+
+    public int InvoiceId { get; init; }
+
+    public int OrderId { get; init; }
+
+    /// <summary><c>&lt;RegionCode&gt;-CN-&lt;000000&gt;</c>, with no gaps within a region.</summary>
+    public string Number { get; init; } = string.Empty;
+
+    public DateTimeOffset IssuedAt { get; init; }
+
+    public int IssuedBy { get; init; }
+
+    public string Reason { get; init; } = string.Empty;
+
+    /// <summary>JSON: the lines credited.</summary>
+    public string Lines { get; init; } = "[]";
+
+    public decimal HireNet { get; init; }
+
+    public decimal HireTax { get; init; }
+
+    public decimal ChargesNet { get; init; }
+
+    public decimal ChargesTax { get; init; }
+
+    public decimal Total { get; init; }
+}
+
+/// <summary>The last credit note number a region has used (M21), taken as an invoice number is.</summary>
+public sealed class CreditNoteCounter
+{
+    public int RegionId { get; set; }
+
+    public int Last { get; set; }
+}
+
 public static class BillingDb
 {
+    public const string CreditNotesTrigger = "CreditNotes_InsertOnly";
+
+    public static DbSet<CreditNote> CreditNotes(this AppDbContext db) => db.Set<CreditNote>();
     public const string InvoicesTrigger = "Invoices_InsertOnly";
 
     public static DbSet<Invoice> Invoices(this AppDbContext db) => db.Set<Invoice>();
@@ -262,6 +308,50 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         }
 
         invoice.HasOne<Order>().WithMany().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CreditNoteConfiguration : IEntityTypeConfiguration<CreditNote>
+{
+    public const int MaxReasonLength = 200;
+
+    public void Configure(EntityTypeBuilder<CreditNote> note)
+    {
+        note.ToTable("CreditNotes", table =>
+        {
+            table.HasTrigger(BillingDb.CreditNotesTrigger);
+            table.HasCheckConstraint("CK_CreditNotes_Json", "ISJSON([Lines]) = 1");
+            table.HasCheckConstraint(
+                "CK_CreditNotes_Amounts",
+                "[HireNet] >= 0 AND [HireTax] >= 0 AND [ChargesNet] >= 0 AND [ChargesTax] >= 0 AND [Total] > 0"
+                + " AND [Total] = [HireNet] + [HireTax] + [ChargesNet] + [ChargesTax]");
+        });
+        note.HasIndex(n => n.InvoiceId);
+        note.HasIndex(n => n.OrderId);
+        note.HasIndex(n => n.Number).IsUnique();
+        note.Property(n => n.Number).HasMaxLength(30).IsUnicode(false);
+        note.Property(n => n.Reason).HasMaxLength(MaxReasonLength);
+        note.Property(n => n.Lines).HasColumnType("nvarchar(max)");
+        foreach (var amount in new[] { nameof(CreditNote.HireNet), nameof(CreditNote.HireTax), nameof(CreditNote.ChargesNet),
+            nameof(CreditNote.ChargesTax), nameof(CreditNote.Total) })
+        {
+            note.Property(amount).HasPrecision(19, 2);
+        }
+
+        note.HasOne<Invoice>().WithMany().HasForeignKey(n => n.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        note.HasOne<Order>().WithMany().HasForeignKey(n => n.OrderId).OnDelete(DeleteBehavior.Restrict);
+        note.HasOne<AppUser>().WithMany().HasForeignKey(n => n.IssuedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CreditNoteCounterConfiguration : IEntityTypeConfiguration<CreditNoteCounter>
+{
+    public void Configure(EntityTypeBuilder<CreditNoteCounter> counter)
+    {
+        counter.ToTable("CreditNoteCounters", table => table.HasCheckConstraint("CK_CreditNoteCounters_Last", "[Last] >= 1"));
+        counter.HasKey(c => c.RegionId);
+        counter.Property(c => c.RegionId).ValueGeneratedNever();
+        counter.HasOne<Region>().WithMany().HasForeignKey(c => c.RegionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
