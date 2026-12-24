@@ -21,7 +21,13 @@ namespace RentalMimic.Api.Seed;
 /// no open day near it, no price applies or too few units are free, is left out.
 /// </summary>
 internal sealed class OrderSeeder(
-    AppDbContext db, IPricingService pricing, IAvailabilityService availability, IBranchCalendar calendar, InvoiceIssuer invoices, TimeProvider time)
+    AppDbContext db,
+    IPricingService pricing,
+    IAvailabilityService availability,
+    IBranchCalendar calendar,
+    InvoiceIssuer invoices,
+    CreditNoteIssuer creditNotes,
+    TimeProvider time)
 {
     private sealed record BranchInfo(int Id, string Code, string TimeZoneId);
 
@@ -347,6 +353,10 @@ internal sealed class OrderSeeder(
             order.Events.Add(OrderEndpoints.Event(
                 OrderEventType.Closed, OrderStatus.Returned, OrderStatus.Closed, at, by, new(Total: OrderPricing.TotalOf(order))));
             await IssueInvoiceAsync(order, branch, at, ct);
+            if (seed.Credit != SeedCredit.None)
+            {
+                await CreditAsync(order, branch, seed.Credit, Earlier(at.AddHours(3), now.AddMinutes(-5)), by, ct);
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -422,6 +432,39 @@ internal sealed class OrderSeeder(
         var info = await OrderViews.BranchAsync(db, branch.Id, ct) ?? throw new InvalidOperationException($"Branch {branch.Code} is missing.");
         var figures = await SettlementViews.FiguresAsync(db, order, ct);
         db.Invoices().Add(await invoices.IssueAsync(order, info, figures, 0m, null, at, ct));
+    }
+
+    /// <summary>
+    /// A credit note (M21) of up to 40.00 off the first line of the hire, for a day the customer
+    /// could not use the unit, with the money given back by card or still owed.
+    /// </summary>
+    private async Task CreditAsync(Order order, BranchInfo branch, SeedCredit credit, DateTimeOffset at, int by, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        var invoice = await db.Invoices().SingleAsync(i => i.OrderId == order.Id, ct);
+        var regionId = await db.Branches().Where(b => b.Id == branch.Id).Select(b => b.RegionId).SingleAsync(ct);
+        var amount = Math.Min(40m, order.Lines.OrderBy(l => l.Id).First().Net);
+        var (note, problems) = await creditNotes.IssueAsync(
+            invoice, regionId, [new CreditRequest(CreditLineKind.Hire, 0, amount)], "The unit could not be used for part of a day", by, at, ct);
+        if (note is null)
+        {
+            throw new InvalidOperationException($"The seeded credit note was refused: {string.Join(' ', problems.Select(p => p.Message))}");
+        }
+
+        db.CreditNotes().Add(note);
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.CreditNoteIssued, OrderStatus.Closed, OrderStatus.Closed, at, by,
+            new(Amount: Money.Of(note.Total, order.Currency), Reason: note.Reason, Detail: note.Number)));
+        if (credit == SeedCredit.Refunded)
+        {
+            db.OrderPayments().Add(new OrderPayment
+            {
+                OrderId = order.Id, Kind = PaymentKind.Refund, Method = PaymentMethod.Card, Amount = note.Total, At = at.AddMinutes(1), TakenBy = by,
+            });
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.RefundGiven, OrderStatus.Closed, OrderStatus.Closed, at.AddMinutes(1), by,
+                new(Amount: Money.Of(note.Total, order.Currency), Detail: nameof(PaymentMethod.Card))));
+        }
     }
 
     /// <summary>

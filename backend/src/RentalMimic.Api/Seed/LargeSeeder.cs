@@ -151,6 +151,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
         }
 
         await SaveInvoiceCountersAsync(ct);
+        await SaveCreditNoteCountersAsync(ct);
         return new LargeSeedResult(
             added.Count,
             _orderCount,
@@ -600,6 +601,10 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
     private Dictionary<int, (int RegionId, string RegionCode)>? _regions;
     private Dictionary<int, (string Sku, string Name, string Category)>? _products;
     private readonly Dictionary<int, int> _invoiceCounts = [];
+    private const int CreditedOneIn = 20;
+
+    private readonly Dictionary<int, int> _creditCounts = [];
+    private int _invoiced;
     private readonly Dictionary<int, string> _branchCodes = [];
 
     /// <summary>
@@ -616,6 +621,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             select new { p.Id, p.Sku, p.Name, Category = c.Name }).ToDictionaryAsync(p => p.Id, p => (p.Sku, p.Name, p.Category), ct);
         var branchNames = await db.Branches().ToDictionaryAsync(b => b.Id, b => b.Name, ct);
         var customers = await db.Customers().ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct);
+        var credit = new List<(Invoice, Order)>();
         foreach (var pending in _orders.Where(p => p.Status is OrderStatus.Closed))
         {
             var order = pending.Order;
@@ -635,7 +641,7 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
             {
                 new(product.Sku, product.Name, line.Quantity, line.IsHalfDay, line.ChargeableDays, [], MoneyOf(line.Gross), MoneyOf(line.Gross), MoneyOf(line.Discount), MoneyOf(line.Net), [], product.Category),
             };
-            db.Add(new Invoice
+            var invoice = new Invoice
             {
                 OrderId = order.Id,
                 Number = InvoiceNumber.For(regionCode, last),
@@ -657,7 +663,13 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
                 ChargesTax = 0m,
                 Total = order.Total,
                 PaidAtBranch = order.Total,
-            });
+            };
+            db.Add(invoice);
+            if (++_invoiced % CreditedOneIn == 0)
+            {
+                credit.Add((invoice, order));
+            }
+
             db.Add(new OrderPayment
             {
                 OrderId = order.Id,
@@ -670,6 +682,71 @@ public sealed class LargeSeeder(AppDbContext db, IPricingService pricing, IBranc
         }
 
         await db.SaveChangesAsync(ct);
+        await AddCreditNotesAsync(credit, by, now, ct);
+    }
+
+    /// <summary>
+    /// A credit note (M21) of up to 20.00 off each of these invoices' one line, so the reports are
+    /// measured with them. Nine in ten are refunded; the rest are still owed.
+    /// </summary>
+    private async Task AddCreditNotesAsync(List<(Invoice Invoice, Order Order)> invoiced, int by, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (var (invoice, order) in invoiced)
+        {
+            var (regionId, regionCode) = _regions![order.BranchId];
+            if (!_creditCounts.TryGetValue(regionId, out var last))
+            {
+                last = await db.Database.SqlQuery<int>($"SELECT ISNULL(MAX([Last]), 0) AS [Value] FROM [CreditNoteCounters] WHERE [RegionId] = {regionId}").SingleAsync(ct);
+            }
+
+            var number = _creditCounts[regionId] = last + 1;
+            var net = Math.Min(20m, order.Lines[0].Net);
+            var tax = SettlementCalculator.TaxOf(net, order.TaxRate);
+            var issuedAt = Earlier(invoice.IssuedAt.AddDays(2), now.AddMinutes(-8));
+            db.Add(new CreditNote
+            {
+                InvoiceId = invoice.Id,
+                OrderId = order.Id,
+                Number = CreditNoteNumber.For(regionCode, number),
+                IssuedAt = issuedAt,
+                IssuedBy = by,
+                Reason = "A day billed too many",
+                Lines = OrderJson.Write(new List<CreditNoteLine>
+                {
+                    new(CreditLineKind.Hire, 0, _products![order.Lines[0].ProductId].Name, Money.Of(net, order.Currency)),
+                }),
+                HireNet = net,
+                HireTax = tax,
+                Total = net + tax,
+            });
+            if (number % 10 != 0)
+            {
+                db.Add(new OrderPayment
+                {
+                    OrderId = order.Id,
+                    Kind = PaymentKind.Refund,
+                    Method = PaymentMethod.Card,
+                    Amount = net + tax,
+                    At = issuedAt.AddMinutes(1),
+                    TakenBy = by,
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SaveCreditNoteCountersAsync(CancellationToken ct)
+    {
+        foreach (var (regionId, last) in _creditCounts)
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                MERGE [CreditNoteCounters] AS counter
+                USING (SELECT {regionId} AS [RegionId]) AS wanted ON counter.[RegionId] = wanted.[RegionId]
+                WHEN MATCHED THEN UPDATE SET counter.[Last] = {last}
+                WHEN NOT MATCHED THEN INSERT ([RegionId], [Last]) VALUES ({regionId}, {last});
+                """, ct);
+        }
     }
 
     private async Task SaveInvoiceCountersAsync(CancellationToken ct)

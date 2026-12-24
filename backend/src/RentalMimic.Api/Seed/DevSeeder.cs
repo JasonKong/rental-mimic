@@ -118,7 +118,7 @@ public sealed class DevSeeder(
         var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
-        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, new InvoiceIssuer(db), time);
+        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, new InvoiceIssuer(db), new CreditNoteIssuer(db), time);
         var orders = await orderSeeder.AddMissingAsync(adminId, ct);
         orders += await orderSeeder.AddOnlineOrderAsync(ct);
         var transfers = await new TransferSeeder(db, availability, moves, calendar, time).AddMissingAsync(adminId, ct);

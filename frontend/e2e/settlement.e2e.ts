@@ -3,13 +3,13 @@ import { closeNotice, emailText, expect, password, storefrontUrl, test } from '.
 /**
  * Settlement (M16): a unit comes back damaged, staff charge for it, take the payment, close the
  * order and read its invoice; the customer is emailed, and reads the same invoice on the
- * storefront. The seeded account customer with a login is the customer.
+ * storefront. A region manager then credits the charge (M21) and gives the money back. The seeded account customer with a login is the customer.
  */
 const customer = { email: 'accounts@totara-earthworks.example', name: 'Totara Earthworks' };
 const pickup = '2027-03-02T10:00';
 const returnAt = '2027-03-04T16:00';
 
-test('a damaged return is charged, paid, closed and invoiced, and the customer reads the invoice', async ({
+test('a damaged return is charged, paid, closed and invoiced, then credited and refunded', async ({
   page,
   request,
   browser,
@@ -82,6 +82,7 @@ test('a damaged return is charged, paid, closed and invoiced, and the customer r
   await page.getByRole('button', { name: 'Close and invoice' }).click();
   await closeNotice(page, `Order ${number} closed.`);
   await expect(status).toHaveText('Closed');
+  const orderPath = new URL(page.url()).pathname;
   const invoiceLink = money.getByRole('link', { name: /^[A-Z]+-INV-\d{6}$/ });
   const invoiceNumber = (await invoiceLink.innerText()).trim();
   await invoiceLink.click();
@@ -108,5 +109,43 @@ test('a damaged return is charged, paid, closed and invoiced, and the customer r
     site.getByRole('heading', { level: 1, name: `Invoice ${invoiceNumber}` }),
   ).toBeVisible();
   await expect(site.getByText('Bent bucket teeth')).toBeVisible();
+
+  // The region's manager takes the damage charge back with a credit note (M21).
+  await page.getByRole('link', { name: 'Back to the order' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn('north.manager@example.test');
+  await page.goto(`${orderPath}/invoice`);
+  await page.getByRole('button', { name: 'Issue credit note' }).click();
+  const crediting = page.getByRole('dialog');
+  await crediting.getByLabel(/Bent bucket teeth/).fill('100');
+  await crediting.getByLabel('Reason').fill('The damage was fair wear');
+  await crediting.getByRole('button', { name: 'Issue credit note' }).click();
+  await closeNotice(page, 'Credit note issued.');
+  const noteLink = page
+    .getByRole('region', { name: 'Credit notes' })
+    .getByRole('link', { name: /^[A-Z]+-CN-\d{6}$/ });
+  const noteNumber = (await noteLink.innerText()).trim();
+
+  // The branch owes the money, gives it back, and nothing is left either way.
+  await page.getByRole('link', { name: 'Back to the order' }).click();
+  await expect(money.getByText('The branch owes the customer NZD 115.00')).toBeVisible();
+  await money.getByRole('button', { name: 'Give refund' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Record refund' }).click();
+  await closeNotice(page, `Refund recorded on order ${number}.`);
+  await expect(money.getByText('Settled')).toBeVisible();
+
+  // The customer is emailed, and reads the credit note on the storefront.
+  const creditEmail = await emailText(
+    request,
+    customer.email,
+    `Your Mimic Hire credit note ${noteNumber}`,
+  );
+  expect(creditEmail).toContain('We owe you 115.00 NZD.');
+  await site.goto(`/account/orders/${number}`);
+  await site.getByRole('link', { name: `Credit note ${noteNumber}` }).click();
+  await expect(
+    site.getByRole('heading', { level: 1, name: `Credit note ${noteNumber}` }),
+  ).toBeVisible();
+  await expect(site.getByText('The damage was fair wear')).toBeVisible();
   await shop.close();
 });

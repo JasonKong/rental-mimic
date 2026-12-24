@@ -47,7 +47,14 @@ public sealed class LargeSeedTests(ApiFactory api) : ApiTest(api)
         Assert.NotEmpty(closed);
         Assert.Equal(closed.Select(o => o.Id).Order(), invoices.Select(i => i.OrderId).Order());
         Assert.All(invoices, i => Assert.Equal(0m, i.Total - i.DepositApplied - i.PaidAtBranch + i.RefundedAtBranch - i.WrittenOff));
-        Assert.Equal(closed.Sum(o => o.Total), payments.Sum(p => p.Amount));
+        Assert.Equal(closed.Sum(o => o.Total), payments.Where(p => p.Kind == PaymentKind.Payment).Sum(p => p.Amount));
+        // About one invoice in twenty has a credit note (M21); no refund gives back more than one credits.
+        var notes = await Api.QueryAsync(db => db.Set<CreditNote>().Where(n => n.OrderId > lastSeeded).ToListAsync(Ct));
+        Assert.Equal(invoices.Count / 20, notes.Count);
+        var credited = notes.ToDictionary(n => n.OrderId, n => n.Total);
+        Assert.All(payments.Where(p => p.Kind == PaymentKind.Refund), p => Assert.Equal(credited[p.OrderId], p.Amount));
+        var noteCounters = await Api.QueryAsync(db => db.Set<CreditNoteCounter>().ToListAsync(Ct));
+        Assert.Equal(await Api.QueryAsync(db => db.Set<CreditNote>().CountAsync(Ct)), noteCounters.Sum(c => c.Last));
         // Numbers run from 1 in each region with no gap, and the region's counter says where they stop.
         Assert.All(all.GroupBy(n => n[..n.IndexOf('-', StringComparison.Ordinal)]), region =>
             Assert.Equal(Enumerable.Range(1, region.Count()).Select(n => $"{region.Key}-INV-{n:D6}"), region.Order()));
