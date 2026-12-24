@@ -50,7 +50,7 @@ test('a region manager reads the three reports and downloads a CSV that matches 
     'Currency,Section,Name,Invoices,Hire,Charges,Debited,Credited,Revenue,Tax,Written off,Taken,Given back',
   );
   const total = lines.find((line) => line.startsWith('NZD,Total,'));
-  expect(total?.split(',')[7]).toBe(screenRevenue);
+  expect(total?.split(',')[8]).toBe(screenRevenue);
 
   // Receivables: whatever is owed links to its order.
   await page.goto('/reports/receivables');
