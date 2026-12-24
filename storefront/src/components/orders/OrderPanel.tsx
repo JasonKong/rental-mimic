@@ -18,6 +18,7 @@ import {
 } from '@/lib/format';
 import { isOrderNumber, statusText } from '@/lib/orders';
 import { FormMessage } from '../account/Field';
+import { CreditNoteLinks } from './CreditNoteLinks';
 
 type Load =
   | { kind: 'loading' }
@@ -424,6 +425,18 @@ export function OrderPanel({
             <dd className="text-right">{formatMoney(order.total)}</dd>
             <dt>Charges</dt>
             <dd className="text-right">{formatMoney(order.settlement.chargesTotal)}</dd>
+            {Number(order.settlement.credited.amount) > 0 ? (
+              <>
+                <dt>Credited</dt>
+                <dd className="text-right">−{formatMoney(order.settlement.credited)}</dd>
+              </>
+            ) : null}
+            {Number(order.settlement.writtenOff.amount) > 0 ? (
+              <>
+                <dt>Written off</dt>
+                <dd className="text-right">−{formatMoney(order.settlement.writtenOff)}</dd>
+              </>
+            ) : null}
             {Number(order.settlement.depositPaid.amount) > 0 ? (
               <>
                 <dt>Deposit paid online</dt>
@@ -464,6 +477,9 @@ export function OrderPanel({
                 Invoice {order.settlement.invoiceNumber}
               </Link>
             </p>
+          ) : null}
+          {Number(order.settlement.credited.amount) > 0 ? (
+            <CreditNoteLinks number={order.number} />
           ) : null}
         </section>
       ) : null}
