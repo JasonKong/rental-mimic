@@ -118,33 +118,31 @@ test('a visitor searches from the home page, narrows by branch and dates, and se
   await expect(panel.getByText(panelBand, { exact: true })).toBeVisible();
 });
 
-test('a list can hide what is not available, and says how many it hid', async ({
+test('a list can show only what is available, and says how many there are', async ({
   page,
   request,
 }) => {
   await page.clock.install({ time: start });
   const times = await aucklandTimes(request);
-  const list = (await products(request)).slice(0, 24);
-  const query = new URLSearchParams({ branch: 'auckland', from: times.from, to: times.to });
-  for (const product of list) {
-    query.append('product', product.slug);
-  }
-
-  const answers = await request.get(`/api/public/availability/products?${query.toString()}`);
-  expect(answers.status()).toBe(200);
-  const none = ((await answers.json()) as { band: string }[]).filter(
-    (a) => a.band === 'None',
-  ).length;
-  const category = list[0]!.category;
+  const category = (await products(request))[0]!.category;
+  const query = new URLSearchParams({ branch: 'auckland', ...times, category: category.slug });
+  const answer = await request.get(`/api/public/availability/search?${query.toString()}`);
+  expect(answer.status()).toBe(200);
+  const { total } = (await answer.json()) as { total: number };
+  expect(total).toBeGreaterThan(0);
 
   await page.goto(
     `/equipment/${category.slug}?branch=auckland&from=${times.from}&to=${times.to}&hideNone=1`,
   );
 
+  await expect(
+    page.getByText(
+      total === 1
+        ? '1 product is free for these dates.'
+        : `${total} products are free for these dates.`,
+    ),
+  ).toBeVisible();
   await expect(page.getByText(/for these dates\.$|^Only a few left/).first()).toBeVisible();
-  if (none > 0) {
-    await expect(page.getByText(/hidden because/)).toBeVisible();
-  }
   await expectNoSeriousProblem(page, 'a category with its dates');
 });
 
