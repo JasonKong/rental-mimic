@@ -117,7 +117,12 @@ export const listTransfers = async (
 };
 
 export const getListTransfersQueryKey = (params?: ListTransfersParams) => {
-  return [`/api/transfers`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/transfers`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listTransfers>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListTransfersQueryOptions = <
@@ -141,7 +146,7 @@ export const getListTransfersQueryOptions = <
     Awaited<ReturnType<typeof listTransfers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError> };
 };
 
 export type ListTransfersQueryResult = NonNullable<Awaited<ReturnType<typeof listTransfers>>>;
@@ -165,7 +170,9 @@ export function useListTransfers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError>;
+};
 export function useListTransfers<
   TData = Awaited<ReturnType<typeof listTransfers>>,
   TError = ErrorType<ProblemDetails>,
@@ -184,7 +191,9 @@ export function useListTransfers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError>;
+};
 export function useListTransfers<
   TData = Awaited<ReturnType<typeof listTransfers>>,
   TError = ErrorType<ProblemDetails>,
@@ -195,7 +204,9 @@ export function useListTransfers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError>;
+};
 export function useListTransfers<
   TData = Awaited<ReturnType<typeof listTransfers>>,
   TError = ErrorType<ProblemDetails>,
@@ -206,11 +217,13 @@ export function useListTransfers<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError>;
+} {
   const queryOptions = getListTransfersQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransfers>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -328,7 +341,12 @@ export const listTransferCandidates = async (
 };
 
 export const getListTransferCandidatesQueryKey = (params?: ListTransferCandidatesParams) => {
-  return [`/api/transfers/candidates`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/transfers/candidates`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listTransferCandidates>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getListTransferCandidatesQueryOptions = <
@@ -354,7 +372,7 @@ export const getListTransferCandidatesQueryOptions = <
     Awaited<ReturnType<typeof listTransferCandidates>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError> };
 };
 
 export type ListTransferCandidatesQueryResult = NonNullable<
@@ -384,7 +402,9 @@ export function useListTransferCandidates<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError>;
+};
 export function useListTransferCandidates<
   TData = Awaited<ReturnType<typeof listTransferCandidates>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -405,7 +425,9 @@ export function useListTransferCandidates<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError>;
+};
 export function useListTransferCandidates<
   TData = Awaited<ReturnType<typeof listTransferCandidates>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -418,7 +440,9 @@ export function useListTransferCandidates<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError>;
+};
 export function useListTransferCandidates<
   TData = Awaited<ReturnType<typeof listTransferCandidates>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -431,11 +455,13 @@ export function useListTransferCandidates<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError>;
+} {
   const queryOptions = getListTransferCandidatesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTransferCandidates>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -456,7 +482,12 @@ export const getTransfer = async (
 };
 
 export const getGetTransferQueryKey = (id: number) => {
-  return [`/api/transfers/${id}`] as const;
+  const queryKey = [`/api/transfers/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getTransfer>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetTransferQueryOptions = <
@@ -482,7 +513,7 @@ export const getGetTransferQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getTransfer>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
   };
 };
 
@@ -507,7 +538,9 @@ export function useGetTransfer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
+};
 export function useGetTransfer<
   TData = Awaited<ReturnType<typeof getTransfer>>,
   TError = ErrorType<ProblemDetails>,
@@ -526,7 +559,9 @@ export function useGetTransfer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
+};
 export function useGetTransfer<
   TData = Awaited<ReturnType<typeof getTransfer>>,
   TError = ErrorType<ProblemDetails>,
@@ -537,7 +572,9 @@ export function useGetTransfer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
+};
 export function useGetTransfer<
   TData = Awaited<ReturnType<typeof getTransfer>>,
   TError = ErrorType<ProblemDetails>,
@@ -548,11 +585,13 @@ export function useGetTransfer<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
+} {
   const queryOptions = getGetTransferQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTransfer>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

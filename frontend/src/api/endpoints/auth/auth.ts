@@ -310,7 +310,12 @@ export const getMe = async (options?: Parameters<typeof apiFetch>[1]): Promise<M
 };
 
 export const getGetMeQueryKey = () => {
-  return [`/api/auth/me`] as const;
+  const queryKey = [`/api/auth/me`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getMe>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetMeQueryOptions = <
@@ -331,7 +336,7 @@ export const getGetMeQueryOptions = <
     Awaited<ReturnType<typeof getMe>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError> };
 };
 
 export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>;
@@ -354,7 +359,9 @@ export function useGetMe<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError>;
+};
 export function useGetMe<
   TData = Awaited<ReturnType<typeof getMe>>,
   TError = ErrorType<ProblemDetails>,
@@ -372,7 +379,9 @@ export function useGetMe<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError>;
+};
 export function useGetMe<
   TData = Awaited<ReturnType<typeof getMe>>,
   TError = ErrorType<ProblemDetails>,
@@ -382,7 +391,9 @@ export function useGetMe<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError>;
+};
 export function useGetMe<
   TData = Awaited<ReturnType<typeof getMe>>,
   TError = ErrorType<ProblemDetails>,
@@ -392,11 +403,13 @@ export function useGetMe<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError>;
+} {
   const queryOptions = getGetMeQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -497,7 +510,12 @@ export const getTwoFactor = async (
 };
 
 export const getGetTwoFactorQueryKey = () => {
-  return [`/api/auth/two-factor`] as const;
+  const queryKey = [`/api/auth/two-factor`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getTwoFactor>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetTwoFactorQueryOptions = <
@@ -518,7 +536,7 @@ export const getGetTwoFactorQueryOptions = <
     Awaited<ReturnType<typeof getTwoFactor>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError> };
 };
 
 export type GetTwoFactorQueryResult = NonNullable<Awaited<ReturnType<typeof getTwoFactor>>>;
@@ -541,7 +559,9 @@ export function useGetTwoFactor<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError>;
+};
 export function useGetTwoFactor<
   TData = Awaited<ReturnType<typeof getTwoFactor>>,
   TError = ErrorType<ProblemDetails>,
@@ -559,7 +579,9 @@ export function useGetTwoFactor<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError>;
+};
 export function useGetTwoFactor<
   TData = Awaited<ReturnType<typeof getTwoFactor>>,
   TError = ErrorType<ProblemDetails>,
@@ -569,7 +591,9 @@ export function useGetTwoFactor<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError>;
+};
 export function useGetTwoFactor<
   TData = Awaited<ReturnType<typeof getTwoFactor>>,
   TError = ErrorType<ProblemDetails>,
@@ -579,11 +603,13 @@ export function useGetTwoFactor<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError>;
+} {
   const queryOptions = getGetTwoFactorQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTwoFactor>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

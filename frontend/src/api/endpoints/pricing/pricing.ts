@@ -121,7 +121,12 @@ export const listPriceLists = async (
 };
 
 export const getListPriceListsQueryKey = (params?: ListPriceListsParams) => {
-  return [`/api/price-lists`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/price-lists`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listPriceLists>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListPriceListsQueryOptions = <
@@ -145,7 +150,7 @@ export const getListPriceListsQueryOptions = <
     Awaited<ReturnType<typeof listPriceLists>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError> };
 };
 
 export type ListPriceListsQueryResult = NonNullable<Awaited<ReturnType<typeof listPriceLists>>>;
@@ -169,7 +174,9 @@ export function useListPriceLists<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError>;
+};
 export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
@@ -188,7 +195,9 @@ export function useListPriceLists<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError>;
+};
 export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
@@ -199,7 +208,9 @@ export function useListPriceLists<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError>;
+};
 export function useListPriceLists<
   TData = Awaited<ReturnType<typeof listPriceLists>>,
   TError = ErrorType<ProblemDetails>,
@@ -210,11 +221,13 @@ export function useListPriceLists<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError>;
+} {
   const queryOptions = getListPriceListsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPriceLists>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -318,7 +331,12 @@ export const getPriceList = async (
 };
 
 export const getGetPriceListQueryKey = (id: number) => {
-  return [`/api/price-lists/${id}`] as const;
+  const queryKey = [`/api/price-lists/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getPriceList>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetPriceListQueryOptions = <
@@ -344,7 +362,7 @@ export const getGetPriceListQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getPriceList>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
   };
 };
 
@@ -369,7 +387,9 @@ export function useGetPriceList<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
+};
 export function useGetPriceList<
   TData = Awaited<ReturnType<typeof getPriceList>>,
   TError = ErrorType<ProblemDetails>,
@@ -388,7 +408,9 @@ export function useGetPriceList<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
+};
 export function useGetPriceList<
   TData = Awaited<ReturnType<typeof getPriceList>>,
   TError = ErrorType<ProblemDetails>,
@@ -399,7 +421,9 @@ export function useGetPriceList<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
+};
 export function useGetPriceList<
   TData = Awaited<ReturnType<typeof getPriceList>>,
   TError = ErrorType<ProblemDetails>,
@@ -410,11 +434,13 @@ export function useGetPriceList<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
+} {
   const queryOptions = getGetPriceListQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPriceList>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

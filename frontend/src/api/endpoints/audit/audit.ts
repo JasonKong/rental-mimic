@@ -69,7 +69,12 @@ export const listAuditEntries = async (
 };
 
 export const getListAuditEntriesQueryKey = (params?: ListAuditEntriesParams) => {
-  return [`/api/audit`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/audit`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listAuditEntries>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListAuditEntriesQueryOptions = <
@@ -93,7 +98,7 @@ export const getListAuditEntriesQueryOptions = <
     Awaited<ReturnType<typeof listAuditEntries>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError> };
 };
 
 export type ListAuditEntriesQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditEntries>>>;
@@ -117,7 +122,9 @@ export function useListAuditEntries<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError>;
+};
 export function useListAuditEntries<
   TData = Awaited<ReturnType<typeof listAuditEntries>>,
   TError = ErrorType<ProblemDetails>,
@@ -136,7 +143,9 @@ export function useListAuditEntries<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError>;
+};
 export function useListAuditEntries<
   TData = Awaited<ReturnType<typeof listAuditEntries>>,
   TError = ErrorType<ProblemDetails>,
@@ -147,7 +156,9 @@ export function useListAuditEntries<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError>;
+};
 export function useListAuditEntries<
   TData = Awaited<ReturnType<typeof listAuditEntries>>,
   TError = ErrorType<ProblemDetails>,
@@ -158,11 +169,13 @@ export function useListAuditEntries<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError>;
+} {
   const queryOptions = getListAuditEntriesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEntries>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

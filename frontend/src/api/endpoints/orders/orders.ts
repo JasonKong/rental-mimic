@@ -144,7 +144,12 @@ export const getBranchBoard = async (
 };
 
 export const getGetBranchBoardQueryKey = (id: number, params?: GetBranchBoardParams) => {
-  return [`/api/branches/${id}/board`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/branches/${id}/board`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getBranchBoard>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetBranchBoardQueryOptions = <
@@ -171,7 +176,7 @@ export const getGetBranchBoardQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getBranchBoard>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
   };
 };
 
@@ -197,7 +202,9 @@ export function useGetBranchBoard<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
+};
 export function useGetBranchBoard<
   TData = Awaited<ReturnType<typeof getBranchBoard>>,
   TError = ErrorType<ProblemDetails>,
@@ -217,7 +224,9 @@ export function useGetBranchBoard<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
+};
 export function useGetBranchBoard<
   TData = Awaited<ReturnType<typeof getBranchBoard>>,
   TError = ErrorType<ProblemDetails>,
@@ -229,7 +238,9 @@ export function useGetBranchBoard<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
+};
 export function useGetBranchBoard<
   TData = Awaited<ReturnType<typeof getBranchBoard>>,
   TError = ErrorType<ProblemDetails>,
@@ -241,11 +252,13 @@ export function useGetBranchBoard<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
+} {
   const queryOptions = getGetBranchBoardQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBranchBoard>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -266,7 +279,12 @@ export const getOrderDeposit = async (
 };
 
 export const getGetOrderDepositQueryKey = (id: number) => {
-  return [`/api/orders/${id}/deposit`] as const;
+  const queryKey = [`/api/orders/${id}/deposit`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderDeposit>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderDepositQueryOptions = <
@@ -292,7 +310,7 @@ export const getGetOrderDepositQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderDeposit>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
   };
 };
 
@@ -317,7 +335,9 @@ export function useGetOrderDeposit<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
+};
 export function useGetOrderDeposit<
   TData = Awaited<ReturnType<typeof getOrderDeposit>>,
   TError = ErrorType<ProblemDetails>,
@@ -336,7 +356,9 @@ export function useGetOrderDeposit<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
+};
 export function useGetOrderDeposit<
   TData = Awaited<ReturnType<typeof getOrderDeposit>>,
   TError = ErrorType<ProblemDetails>,
@@ -347,7 +369,9 @@ export function useGetOrderDeposit<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
+};
 export function useGetOrderDeposit<
   TData = Awaited<ReturnType<typeof getOrderDeposit>>,
   TError = ErrorType<ProblemDetails>,
@@ -358,11 +382,13 @@ export function useGetOrderDeposit<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
+} {
   const queryOptions = getGetOrderDepositQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderDeposit>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -393,7 +419,12 @@ export const listOrders = async (
 };
 
 export const getListOrdersQueryKey = (params?: ListOrdersParams) => {
-  return [`/api/orders`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/orders`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listOrders>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getListOrdersQueryOptions = <
@@ -417,7 +448,7 @@ export const getListOrdersQueryOptions = <
     Awaited<ReturnType<typeof listOrders>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError> };
 };
 
 export type ListOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof listOrders>>>;
@@ -441,7 +472,9 @@ export function useListOrders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError>;
+};
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -460,7 +493,9 @@ export function useListOrders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError>;
+};
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -471,7 +506,9 @@ export function useListOrders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError>;
+};
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -482,11 +519,13 @@ export function useListOrders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError>;
+} {
   const queryOptions = getListOrdersQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrders>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -592,7 +631,12 @@ export const getOrder = async (
 };
 
 export const getGetOrderQueryKey = (id: number) => {
-  return [`/api/orders/${id}`] as const;
+  const queryKey = [`/api/orders/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrder>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderQueryOptions = <
@@ -618,7 +662,7 @@ export const getGetOrderQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
   };
 };
 
@@ -643,7 +687,9 @@ export function useGetOrder<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
+};
 export function useGetOrder<
   TData = Awaited<ReturnType<typeof getOrder>>,
   TError = ErrorType<ProblemDetails>,
@@ -662,7 +708,9 @@ export function useGetOrder<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
+};
 export function useGetOrder<
   TData = Awaited<ReturnType<typeof getOrder>>,
   TError = ErrorType<ProblemDetails>,
@@ -673,7 +721,9 @@ export function useGetOrder<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
+};
 export function useGetOrder<
   TData = Awaited<ReturnType<typeof getOrder>>,
   TError = ErrorType<ProblemDetails>,
@@ -684,11 +734,13 @@ export function useGetOrder<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
+} {
   const queryOptions = getGetOrderQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrder>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -796,7 +848,12 @@ export const listOrderEvents = async (
 };
 
 export const getListOrderEventsQueryKey = (id: number) => {
-  return [`/api/orders/${id}/events`] as const;
+  const queryKey = [`/api/orders/${id}/events`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listOrderEvents>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListOrderEventsQueryOptions = <
@@ -822,7 +879,7 @@ export const getListOrderEventsQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listOrderEvents>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
   };
 };
 
@@ -847,7 +904,9 @@ export function useListOrderEvents<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
+};
 export function useListOrderEvents<
   TData = Awaited<ReturnType<typeof listOrderEvents>>,
   TError = ErrorType<ProblemDetails>,
@@ -866,7 +925,9 @@ export function useListOrderEvents<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
+};
 export function useListOrderEvents<
   TData = Awaited<ReturnType<typeof listOrderEvents>>,
   TError = ErrorType<ProblemDetails>,
@@ -877,7 +938,9 @@ export function useListOrderEvents<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
+};
 export function useListOrderEvents<
   TData = Awaited<ReturnType<typeof listOrderEvents>>,
   TError = ErrorType<ProblemDetails>,
@@ -888,11 +951,13 @@ export function useListOrderEvents<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
+} {
   const queryOptions = getListOrderEventsQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderEvents>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -929,7 +994,12 @@ export const getGetOrderAvailabilityQueryKey = (
   id: number,
   params?: GetOrderAvailabilityParams,
 ) => {
-  return [`/api/orders/${id}/availability`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/orders/${id}/availability`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderAvailability>>,
+    ErrorType<HttpValidationProblemDetails | ProblemDetails>
+  >;
 };
 
 export const getGetOrderAvailabilityQueryOptions = <
@@ -958,7 +1028,7 @@ export const getGetOrderAvailabilityQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderAvailability>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
   };
 };
 
@@ -990,7 +1060,9 @@ export function useGetOrderAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
+};
 export function useGetOrderAvailability<
   TData = Awaited<ReturnType<typeof getOrderAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1012,7 +1084,9 @@ export function useGetOrderAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
+};
 export function useGetOrderAvailability<
   TData = Awaited<ReturnType<typeof getOrderAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1026,7 +1100,9 @@ export function useGetOrderAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
+};
 export function useGetOrderAvailability<
   TData = Awaited<ReturnType<typeof getOrderAvailability>>,
   TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
@@ -1040,11 +1116,13 @@ export function useGetOrderAvailability<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
+} {
   const queryOptions = getGetOrderAvailabilityQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderAvailability>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -1065,7 +1143,12 @@ export const getOrderReminders = async (
 };
 
 export const getGetOrderRemindersQueryKey = (id: number) => {
-  return [`/api/orders/${id}/reminders`] as const;
+  const queryKey = [`/api/orders/${id}/reminders`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderReminders>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderRemindersQueryOptions = <
@@ -1091,7 +1174,7 @@ export const getGetOrderRemindersQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderReminders>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
   };
 };
 
@@ -1118,7 +1201,9 @@ export function useGetOrderReminders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
+};
 export function useGetOrderReminders<
   TData = Awaited<ReturnType<typeof getOrderReminders>>,
   TError = ErrorType<ProblemDetails>,
@@ -1137,7 +1222,9 @@ export function useGetOrderReminders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
+};
 export function useGetOrderReminders<
   TData = Awaited<ReturnType<typeof getOrderReminders>>,
   TError = ErrorType<ProblemDetails>,
@@ -1148,7 +1235,9 @@ export function useGetOrderReminders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
+};
 export function useGetOrderReminders<
   TData = Awaited<ReturnType<typeof getOrderReminders>>,
   TError = ErrorType<ProblemDetails>,
@@ -1159,11 +1248,13 @@ export function useGetOrderReminders<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
+} {
   const queryOptions = getGetOrderRemindersQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderReminders>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -1184,7 +1275,12 @@ export const listOrderRepairs = async (
 };
 
 export const getListOrderRepairsQueryKey = (id: number) => {
-  return [`/api/orders/${id}/repairs`] as const;
+  const queryKey = [`/api/orders/${id}/repairs`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listOrderRepairs>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getListOrderRepairsQueryOptions = <
@@ -1210,7 +1306,7 @@ export const getListOrderRepairsQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listOrderRepairs>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
   };
 };
 
@@ -1235,7 +1331,9 @@ export function useListOrderRepairs<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
+};
 export function useListOrderRepairs<
   TData = Awaited<ReturnType<typeof listOrderRepairs>>,
   TError = ErrorType<ProblemDetails>,
@@ -1254,7 +1352,9 @@ export function useListOrderRepairs<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
+};
 export function useListOrderRepairs<
   TData = Awaited<ReturnType<typeof listOrderRepairs>>,
   TError = ErrorType<ProblemDetails>,
@@ -1265,7 +1365,9 @@ export function useListOrderRepairs<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
+};
 export function useListOrderRepairs<
   TData = Awaited<ReturnType<typeof listOrderRepairs>>,
   TError = ErrorType<ProblemDetails>,
@@ -1276,11 +1378,13 @@ export function useListOrderRepairs<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
+} {
   const queryOptions = getListOrderRepairsQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOrderRepairs>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -1736,7 +1840,12 @@ export const getOrderSettlement = async (
 };
 
 export const getGetOrderSettlementQueryKey = (id: number) => {
-  return [`/api/orders/${id}/settlement`] as const;
+  const queryKey = [`/api/orders/${id}/settlement`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderSettlement>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderSettlementQueryOptions = <
@@ -1762,7 +1871,7 @@ export const getGetOrderSettlementQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderSettlement>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
   };
 };
 
@@ -1789,7 +1898,9 @@ export function useGetOrderSettlement<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
+};
 export function useGetOrderSettlement<
   TData = Awaited<ReturnType<typeof getOrderSettlement>>,
   TError = ErrorType<ProblemDetails>,
@@ -1810,7 +1921,9 @@ export function useGetOrderSettlement<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
+};
 export function useGetOrderSettlement<
   TData = Awaited<ReturnType<typeof getOrderSettlement>>,
   TError = ErrorType<ProblemDetails>,
@@ -1821,7 +1934,9 @@ export function useGetOrderSettlement<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
+};
 export function useGetOrderSettlement<
   TData = Awaited<ReturnType<typeof getOrderSettlement>>,
   TError = ErrorType<ProblemDetails>,
@@ -1832,11 +1947,13 @@ export function useGetOrderSettlement<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
+} {
   const queryOptions = getGetOrderSettlementQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderSettlement>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -2033,7 +2150,12 @@ export const getOrderInvoice = async (
 };
 
 export const getGetOrderInvoiceQueryKey = (id: number) => {
-  return [`/api/orders/${id}/invoice`] as const;
+  const queryKey = [`/api/orders/${id}/invoice`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderInvoice>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderInvoiceQueryOptions = <
@@ -2059,7 +2181,7 @@ export const getGetOrderInvoiceQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderInvoice>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
   };
 };
 
@@ -2084,7 +2206,9 @@ export function useGetOrderInvoice<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
+};
 export function useGetOrderInvoice<
   TData = Awaited<ReturnType<typeof getOrderInvoice>>,
   TError = ErrorType<ProblemDetails>,
@@ -2103,7 +2227,9 @@ export function useGetOrderInvoice<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
+};
 export function useGetOrderInvoice<
   TData = Awaited<ReturnType<typeof getOrderInvoice>>,
   TError = ErrorType<ProblemDetails>,
@@ -2114,7 +2240,9 @@ export function useGetOrderInvoice<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
+};
 export function useGetOrderInvoice<
   TData = Awaited<ReturnType<typeof getOrderInvoice>>,
   TError = ErrorType<ProblemDetails>,
@@ -2125,11 +2253,13 @@ export function useGetOrderInvoice<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
+} {
   const queryOptions = getGetOrderInvoiceQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderInvoice>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -2240,7 +2370,12 @@ export const getOrderCreditNotes = async (
 };
 
 export const getGetOrderCreditNotesQueryKey = (id: number) => {
-  return [`/api/orders/${id}/credit-notes`] as const;
+  const queryKey = [`/api/orders/${id}/credit-notes`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOrderCreditNotes>>,
+    ErrorType<ProblemDetails>
+  >;
 };
 
 export const getGetOrderCreditNotesQueryOptions = <
@@ -2268,7 +2403,7 @@ export const getGetOrderCreditNotesQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getOrderCreditNotes>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
   };
 };
 
@@ -2297,7 +2432,9 @@ export function useGetOrderCreditNotes<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
+};
 export function useGetOrderCreditNotes<
   TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
   TError = ErrorType<ProblemDetails>,
@@ -2318,7 +2455,9 @@ export function useGetOrderCreditNotes<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
+};
 export function useGetOrderCreditNotes<
   TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
   TError = ErrorType<ProblemDetails>,
@@ -2331,7 +2470,9 @@ export function useGetOrderCreditNotes<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
+};
 export function useGetOrderCreditNotes<
   TData = Awaited<ReturnType<typeof getOrderCreditNotes>>,
   TError = ErrorType<ProblemDetails>,
@@ -2344,11 +2485,13 @@ export function useGetOrderCreditNotes<
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
+} {
   const queryOptions = getGetOrderCreditNotesQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOrderCreditNotes>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
