@@ -21,6 +21,8 @@ export * from './creditNoteLine';
 export * from './creditNoteResponse';
 export * from './currency';
 export * from './dayOfWeek';
+export * from './debitNoteLine';
+export * from './debitNoteResponse';
 export * from './depositResponse';
 export * from './fakeCheckoutResponse';
 export * from './getPublicAvailabilityParams';

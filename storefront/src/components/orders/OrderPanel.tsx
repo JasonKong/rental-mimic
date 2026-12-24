@@ -425,6 +425,12 @@ export function OrderPanel({
             <dd className="text-right">{formatMoney(order.total)}</dd>
             <dt>Charges</dt>
             <dd className="text-right">{formatMoney(order.settlement.chargesTotal)}</dd>
+            {Number(order.settlement.debited.amount) > 0 ? (
+              <>
+                <dt>Added later</dt>
+                <dd className="text-right">{formatMoney(order.settlement.debited)}</dd>
+              </>
+            ) : null}
             {Number(order.settlement.credited.amount) > 0 ? (
               <>
                 <dt>Credited</dt>

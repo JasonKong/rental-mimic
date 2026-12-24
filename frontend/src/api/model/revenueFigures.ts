@@ -10,6 +10,7 @@ export interface RevenueFigures {
   invoices: number;
   hire: string;
   charges: string;
+  debited: string;
   credited: string;
   revenue: string;
   tax: string;

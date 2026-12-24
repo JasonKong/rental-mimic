@@ -77,6 +77,9 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
         items={[
           { key: 'hire', label: 'Hire total', children: formatMoney(data.orderTotal) },
           { key: 'charges', label: 'Charges', children: formatMoney(data.chargesTotal) },
+          ...(Number(data.debited.amount) === 0
+            ? []
+            : [{ key: 'debited', label: 'Added later', children: formatMoney(data.debited) }]),
           ...(Number(data.credited.amount) === 0
             ? []
             : [{ key: 'credited', label: 'Credited', children: formatMoney(data.credited) }]),

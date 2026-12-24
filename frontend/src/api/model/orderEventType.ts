@@ -24,4 +24,6 @@ export const OrderEventType = {
   RefundGiven: 'RefundGiven',
   WrittenOff: 'WrittenOff',
   CreditNoteIssued: 'CreditNoteIssued',
+  DebitNoteIssued: 'DebitNoteIssued',
+  CreditNoteReversed: 'CreditNoteReversed',
 } as const;

@@ -47,7 +47,7 @@ test('a region manager reads the three reports and downloads a CSV that matches 
   const text = (await readFile(file, 'utf8')).replace(/^\u{FEFF}/u, '');
   const lines = text.split('\r\n');
   expect(lines[0]).toBe(
-    'Currency,Section,Name,Invoices,Hire,Charges,Credited,Revenue,Tax,Written off,Taken,Given back',
+    'Currency,Section,Name,Invoices,Hire,Charges,Debited,Credited,Revenue,Tax,Written off,Taken,Given back',
   );
   const total = lines.find((line) => line.startsWith('NZD,Total,'));
   expect(total?.split(',')[7]).toBe(screenRevenue);
