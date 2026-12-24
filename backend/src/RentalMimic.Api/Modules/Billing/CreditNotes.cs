@@ -35,7 +35,10 @@ public sealed class CreditNoteRequestValidator : AbstractValidator<CreditNoteReq
 /// <summary>A line a credit note took back, as it copied it. <c>Net</c> is before tax.</summary>
 public sealed record CreditNoteLine(CreditLineKind Kind, int Index, string Description, Money Net);
 
-/// <summary>A credit note (M21). <c>issuedAt</c> is an instant at the branch's offset.</summary>
+/// <summary>
+/// A credit note (M21). <c>issuedAt</c> is an instant at the branch's offset; <c>reversedByNumber</c>
+/// is the debit note that took it back (M22), if any.
+/// </summary>
 public sealed record CreditNoteResponse(
     int Id,
     string Number,
@@ -54,17 +57,19 @@ public sealed record CreditNoteResponse(
     Money HireTax,
     Money ChargesNet,
     Money ChargesTax,
-    Money Total);
+    Money Total,
+    string? ReversedByNumber);
 
 /// <summary>A line of the invoice and what is left to credit of it, before tax.</summary>
 public sealed record CreditableLine(CreditLineKind Kind, int Index, string Description, Money Net, Money Credited, Money Remaining);
 
 /// <summary>
 /// An order's credit notes, newest first, and what is left to credit. <c>version</c> is the
-/// order's, for the <c>If-Match</c> of the next one.
+/// order's, for the <c>If-Match</c> of the next one; <c>reversibleId</c> is the credit note that can be
+/// taken back now, for those who may.
 /// </summary>
 public sealed record CreditNotesResponse(
-    IReadOnlyList<CreditNoteResponse> Notes, IReadOnlyList<CreditableLine> Lines, bool CanIssue, string Version);
+    IReadOnlyList<CreditNoteResponse> Notes, IReadOnlyList<CreditableLine> Lines, bool CanIssue, int? ReversibleId, string Version);
 
 /// <summary>Reads the credit notes of an order.</summary>
 internal static class CreditNoteViews
@@ -74,8 +79,11 @@ internal static class CreditNoteViews
         AppDbContext db, Invoice invoice, CancellationToken ct)
     {
         var hire = OrderJson.Read<List<InvoiceLine>>(invoice.Lines);
-        var charges = OrderJson.Read<List<InvoiceCharge>>(invoice.ChargeLines);
-        var credited = (await db.CreditNotes().AsNoTracking().Where(n => n.InvoiceId == invoice.Id).Select(n => n.Lines).ToListAsync(ct))
+        var charges = OrderJson.Read<List<InvoiceCharge>>(invoice.ChargeLines)
+            .Select(c => (c.Description, c.AssetTag, c.Net))
+            .Concat((await DebitNoteViews.AddedLinesAsync(db, invoice.Id, ct)).Select(l => (l.Description, l.AssetTag, l.Net)))
+            .ToList();
+        var credited = (await Standing(db, invoice.Id).Select(n => n.Lines).ToListAsync(ct))
             .SelectMany(OrderJson.Read<List<CreditNoteLine>>)
             .GroupBy(l => (l.Kind, l.Index))
             .ToDictionary(g => g.Key, g => g.Sum(l => Amounts.ParseOrNull(l.Net.Amount)!.Value));
@@ -91,6 +99,14 @@ internal static class CreditNoteViews
             .. charges.Select((c, i) => (CreditLineKind.Charge, i, c.AssetTag is null ? c.Description : $"{c.Description} ({c.AssetTag})")),
         ]);
     }
+
+    /// <summary>The invoice's credit notes that have not been taken back: the ones that still count.</summary>
+    public static IQueryable<CreditNote> Standing(AppDbContext db, int invoiceId) =>
+        db.CreditNotes().AsNoTracking().Where(n => n.InvoiceId == invoiceId && !db.DebitNotes().Any(d => d.ReversesCreditNoteId == n.Id));
+
+    /// <summary>The credit note that can be taken back now: the latest that still counts.</summary>
+    public static async Task<int?> ReversibleAsync(AppDbContext db, int invoiceId, CancellationToken ct) =>
+        await Standing(db, invoiceId).OrderByDescending(n => n.Id).Select(n => (int?)n.Id).FirstOrDefaultAsync(ct);
 
     public static async Task<CreditNotesResponse> BuildAsync(
         AppDbContext db, Invoice invoice, Order order, OrderBranchInfo branch, bool canIssue, CancellationToken ct)
@@ -110,10 +126,12 @@ internal static class CreditNoteViews
             var credited = (hire ? input.HireCredited : input.ChargeCredited)[l.Index];
             return new CreditableLine(l.Kind, l.Index, l.Description, M(net), M(credited), M(net - credited));
         }).ToList();
+        var reversals = await ReversalsAsync(db, invoice.Id, ct);
         return new CreditNotesResponse(
-            [.. notes.Select(n => ToResponse(n.Note, invoice, n.DisplayName, branch.TimeZoneId))],
+            [.. notes.Select(n => ToResponse(n.Note, invoice, n.DisplayName, branch.TimeZoneId, reversals.GetValueOrDefault(n.Note.Id)))],
             creditable,
             canIssue && creditable.Any(l => l.Remaining.Amount != Amounts.Format(0m)),
+            canIssue ? await ReversibleAsync(db, invoice.Id, ct) : null,
             Convert.ToBase64String(order.RowVersion));
     }
 
@@ -126,10 +144,17 @@ internal static class CreditNoteViews
         }
 
         var notes = await db.CreditNotes().AsNoTracking().Where(n => n.OrderId == orderId).OrderByDescending(n => n.Id).ToListAsync(ct);
-        return [.. notes.Select(n => ToResponse(n, invoice, null, timeZoneId))];
+        var reversals = await ReversalsAsync(db, invoice.Id, ct);
+        return [.. notes.Select(n => ToResponse(n, invoice, null, timeZoneId, reversals.GetValueOrDefault(n.Id)))];
     }
 
-    public static CreditNoteResponse ToResponse(CreditNote note, Invoice invoice, string? issuedBy, string timeZoneId)
+    /// <summary>The number of the debit note that took back each reversed credit note.</summary>
+    private static Task<Dictionary<int, string>> ReversalsAsync(AppDbContext db, int invoiceId, CancellationToken ct) =>
+        db.DebitNotes().AsNoTracking()
+            .Where(d => d.InvoiceId == invoiceId && d.ReversesCreditNoteId != null)
+            .ToDictionaryAsync(d => d.ReversesCreditNoteId!.Value, d => d.Number, ct);
+
+    public static CreditNoteResponse ToResponse(CreditNote note, Invoice invoice, string? issuedBy, string timeZoneId, string? reversedBy)
     {
         Money M(decimal amount) => Money.Of(amount, invoice.Currency);
         return new CreditNoteResponse(
@@ -150,7 +175,8 @@ internal static class CreditNoteViews
             M(note.HireTax),
             M(note.ChargesNet),
             M(note.ChargesTax),
-            M(note.Total));
+            M(note.Total),
+            reversedBy);
     }
 }
 
@@ -226,7 +252,9 @@ public static class CreditNoteEndpoints
 
             // Read before the note is added: what the branch owes now, and after it.
             var figures = await SettlementViews.FiguresAsync(context.Db, order, context.Ct);
-            var owedBack = SettlementCalculator.MaxRefund(figures.Balance + figures.WrittenOff - note.Total);
+            var owedBack = SettlementCalculator.MaxRefund(
+                figures.Balance + figures.WrittenOff - note.Total
+                - SettlementCalculator.WrittenOff(invoice.WrittenOff, figures.Credited + note.Total));
             context.Db.CreditNotes().Add(note);
             await notices.CreditNoteIssuedAsync(
                 order.CustomerId, order.Number, note.Number, Money.Of(note.Total, order.Currency), note.Reason,

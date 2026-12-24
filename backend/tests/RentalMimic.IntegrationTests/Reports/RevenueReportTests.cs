@@ -35,7 +35,7 @@ public sealed class RevenueReportTests(ApiFactory api) : ReportsTestBase(api)
         var report = await RevenueAsync(admin, AucklandQuery);
 
         var nzd = Assert.Single(report.Currencies, c => c.Currency == Currency.NZD);
-        Assert.Equal(new RevenueFigures(1, "540.00", "100.00", "0.00", "640.00", "96.00", "20.00"), nzd.Totals);
+        Assert.Equal(new RevenueFigures(1, "540.00", "100.00", "0.00", "0.00", "640.00", "96.00", "20.00"), nzd.Totals);
         Assert.Equal(["2027-03"], nzd.Months.Select(m => m.Month));
         Assert.Equal(nzd.Totals, Assert.Single(nzd.Months).Figures);
         Assert.Equal(["AKL01"], nzd.Branches.Select(b => b.BranchCode));
@@ -87,7 +87,7 @@ public sealed class RevenueReportTests(ApiFactory api) : ReportsTestBase(api)
 
         var report = await RevenueAsync(admin, $"from=2027-03-05&to=2027-03-31&branchId={World.Auckland.Id}");
 
-        Assert.Equal(new RevenueFigures(0, "0.00", "0.00", "0.00", "0.00", "0.00", "0.00"), Assert.Single(report.Currencies).Totals);
+        Assert.Equal(new RevenueFigures(0, "0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "0.00"), Assert.Single(report.Currencies).Totals);
     }
 
     [Fact]

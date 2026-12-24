@@ -77,6 +77,7 @@ public sealed record ShopSettlement(
     Money Balance,
     Money Credited,
     Money WrittenOff,
+    Money Debited,
     string? InvoiceNumber);
 
 /// <summary>One of a customer's orders in their list, with its deposit (M14), if it takes one.</summary>
@@ -112,6 +113,9 @@ public static class ShopOrderEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
         orders.MapGet("/{number}/credit-notes", GetCreditNotesAsync)
             .WithName("GetShopOrderCreditNotes")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        orders.MapGet("/{number}/debit-notes", GetDebitNotesAsync)
+            .WithName("GetShopOrderDebitNotes")
             .ProducesProblem(StatusCodes.Status404NotFound);
         orders.MapPost("/{number}/cancel", CancelAsync)
             .WithName("CancelShopOrder")
@@ -372,6 +376,29 @@ public static class ShopOrderEndpoints
         return TypedResults.Ok(notes);
     }
 
+    /// <summary>The debit notes of one of the customer's invoiced orders (M22), newest first; 404 as for the invoice.</summary>
+    private static async Task<Results<Ok<IReadOnlyList<DebitNoteResponse>>, ProblemHttpResult>> GetDebitNotesAsync(
+        string number, HttpContext http, ShopCarts carts, AppDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        var order = await db.Orders().AsNoTracking()
+            .Where(o => o.Number == number && o.CustomerId == booker.CustomerId && o.Status != OrderStatus.Quote)
+            .Join(db.Branches(), o => o.BranchId, b => b.Id, (o, b) => new { o.Id, b.TimeZoneId })
+            .SingleOrDefaultAsync(ct);
+        if (order is null || await db.Invoices().AsNoTracking().SingleOrDefaultAsync(i => i.OrderId == order.Id, ct) is not { } invoice)
+        {
+            return InvoiceViews.NotFound();
+        }
+
+        return TypedResults.Ok(await DebitNoteViews.ListAsync(db, invoice, order.TimeZoneId, withIssuer: false, ct));
+    }
+
     /// <summary>
     /// Cancels a reserved online order with <c>If-Match</c>, while <see cref="OnlineCancelRule"/>
     /// allows it: its units are released, the <c>Cancelled</c> event is written and an email is
@@ -488,6 +515,7 @@ public static class ShopOrderEndpoints
             M(figures.Balance),
             M(figures.Credited),
             M(figures.WrittenOff),
+            M(figures.Debited),
             figures.InvoiceNumber);
     }
 

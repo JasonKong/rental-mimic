@@ -47,8 +47,8 @@ public sealed class CsvExportTests(ApiFactory api) : ReportsTestBase(api)
         var revenue = await CsvAsync(admin, "revenue", Week);
         var receivables = await CsvAsync(admin, "receivables", string.Empty);
 
-        Assert.StartsWith("﻿Currency,Section,Name,Invoices,Hire,Charges,Credited,Revenue,Tax,Written off,Taken,Given back\r\n", revenue.Text, StringComparison.Ordinal);
-        Assert.Contains("NZD,Total,,0,0.00,0.00,0.00,0.00,0.00,0.00,,", revenue.Text, StringComparison.Ordinal);
+        Assert.StartsWith("﻿Currency,Section,Name,Invoices,Hire,Charges,Debited,Credited,Revenue,Tax,Written off,Taken,Given back\r\n", revenue.Text, StringComparison.Ordinal);
+        Assert.Contains("NZD,Total,,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,,", revenue.Text, StringComparison.Ordinal);
         Assert.Equal("receivables.csv", receivables.Response.Content.Headers.ContentDisposition?.FileName);
         Assert.Contains($",Owing,", receivables.Text, StringComparison.Ordinal);
         Assert.Contains(",621.00\r\n", receivables.Text, StringComparison.Ordinal);

@@ -195,39 +195,52 @@ internal static class ReceivablesReport
                 }
             }
 
-            // A written-off amount shrinks by what was credited since; what is credited beyond it
-            // is owed back, until it is refunded at the branch.
+            // A written-off amount shrinks by what was credited since. A debit note can leave money
+            // owing again, and a credit note money to give back, until it is paid or refunded.
             var writtenOff = await (
                 from i in db.Invoices().AsNoTracking()
                 join o in db.Orders().AsNoTracking() on i.OrderId equals o.Id
-                where o.BranchId == branch.Id && i.WrittenOff > 0m && !db.CreditNotes().Any(n => n.InvoiceId == i.Id)
+                where o.BranchId == branch.Id && i.WrittenOff > 0m
+                    && !db.CreditNotes().Any(n => n.InvoiceId == i.Id) && !db.DebitNotes().Any(n => n.InvoiceId == i.Id)
                 select new { o.Id, o.Number, o.Status, o.CustomerId, Since = o.ActualReturnAt ?? o.ReturnAt, i.WrittenOff }).ToListAsync(ct);
             lines.AddRange(writtenOff.Select(w =>
                 new Line(Row(w.Id, w.Number, w.Status, ReceivableKind.WrittenOff, w.CustomerId, w.Since, w.WrittenOff), w.WrittenOff)));
 
-            var credited = await (
+            var noted = await (
                 from i in db.Invoices().AsNoTracking()
                 join o in db.Orders().AsNoTracking() on i.OrderId equals o.Id
-                where o.BranchId == branch.Id && db.CreditNotes().Any(n => n.InvoiceId == i.Id)
+                where o.BranchId == branch.Id
+                    && (db.CreditNotes().Any(n => n.InvoiceId == i.Id) || db.DebitNotes().Any(n => n.InvoiceId == i.Id))
                 select new
                 {
                     o.Id, o.Number, o.Status, o.CustomerId, Since = o.ActualReturnAt ?? o.ReturnAt, i.WrittenOff,
-                    Credited = db.CreditNotes().Where(n => n.InvoiceId == i.Id).Sum(n => n.Total),
-                    CreditedAt = db.CreditNotes().Where(n => n.InvoiceId == i.Id).Max(n => n.IssuedAt),
+                    Credited = db.CreditNotes()
+                        .Where(n => n.InvoiceId == i.Id && !db.DebitNotes().Any(d => d.ReversesCreditNoteId == n.Id))
+                        .Sum(n => n.Total),
+                    CreditedAt = db.CreditNotes().Where(n => n.InvoiceId == i.Id).Max(n => (DateTimeOffset?)n.IssuedAt),
+                    Debited = db.DebitNotes().Where(n => n.InvoiceId == i.Id && n.ReversesCreditNoteId == null).Sum(n => n.Total),
+                    DebitedAt = db.DebitNotes().Where(n => n.InvoiceId == i.Id).Max(n => (DateTimeOffset?)n.IssuedAt),
+                    PaidSince = db.OrderPayments().Where(p => p.OrderId == o.Id && p.Kind == PaymentKind.Payment).Sum(p => p.Amount)
+                        - i.PaidAtBranch,
                     RefundedSince = db.OrderPayments().Where(p => p.OrderId == o.Id && p.Kind == PaymentKind.Refund).Sum(p => p.Amount)
                         - i.RefundedAtBranch,
                 }).ToListAsync(ct);
-            foreach (var order in credited)
+            foreach (var order in noted)
             {
-                var still = order.WrittenOff - order.Credited;
-                var owedBack = order.Credited - order.WrittenOff - order.RefundedSince;
+                var still = SettlementCalculator.WrittenOff(order.WrittenOff, order.Credited);
+                var balance = order.WrittenOff + order.Debited - order.Credited - order.PaidSince + order.RefundedSince - still;
                 if (still > 0m)
                 {
                     lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.WrittenOff, order.CustomerId, order.Since, still), still));
                 }
-                else if (owedBack > 0m)
+
+                if (balance > 0m)
                 {
-                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.RefundDue, order.CustomerId, order.CreditedAt, owedBack), owedBack));
+                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.Owing, order.CustomerId, order.DebitedAt ?? order.Since, balance), balance));
+                }
+                else if (balance < 0m)
+                {
+                    lines.Add(new Line(Row(order.Id, order.Number, order.Status, ReceivableKind.RefundDue, order.CustomerId, order.CreditedAt ?? order.Since, -balance), -balance));
                 }
             }
         }

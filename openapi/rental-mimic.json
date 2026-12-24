@@ -8568,6 +8568,358 @@
         }
       }
     },
+    "/api/orders/{id}/debit-notes": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetOrderDebitNotes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebitNotesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "IssueDebitNote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version that was loaded, as a strong ETag: the version field in double quotes.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. A repeat with the same key and request gets the first response again; the same key with a different request answers 422. Keys are kept for 24 hours.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebitNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/credit-notes/{creditNoteId}/reversal": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "ReverseCreditNote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "creditNoteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version that was loaded, as a strong ETag: the version field in double quotes.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of 1 to 100 visible ASCII characters that makes the request safe to send again. A repeat with the same key and request gets the first response again; the same key with a different request answers 422. Keys are kept for 24 hours.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseCreditNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's version as a strong ETag. Send it back in If-Match to update.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reports/utilisation": {
       "get": {
         "tags": [
@@ -11623,6 +11975,69 @@
         }
       }
     },
+    "/api/shop/orders/{number}/debit-notes": {
+      "get": {
+        "tags": [
+          "Shop"
+        ],
+        "operationId": "GetShopOrderDebitNotes",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DebitNoteResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shop/orders/{number}/cancel": {
       "post": {
         "tags": [
@@ -14096,7 +14511,8 @@
           "hireTax",
           "chargesNet",
           "chargesTax",
-          "total"
+          "total",
+          "reversedByNumber"
         ],
         "type": "object",
         "properties": {
@@ -14162,6 +14578,12 @@
           },
           "total": {
             "$ref": "#/components/schemas/Money"
+          },
+          "reversedByNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14170,6 +14592,7 @@
           "notes",
           "lines",
           "canIssue",
+          "reversibleId",
           "version"
         ],
         "type": "object",
@@ -14188,6 +14611,13 @@
           },
           "canIssue": {
             "type": "boolean"
+          },
+          "reversibleId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "version": {
             "type": "string"
@@ -14369,6 +14799,209 @@
           "Friday",
           "Saturday"
         ]
+      },
+      "DebitNoteLine": {
+        "required": [
+          "type",
+          "description",
+          "assetId",
+          "assetTag",
+          "net"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChargeType"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "assetTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "DebitNoteLineRequest": {
+        "required": [
+          "type",
+          "description",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChargeType"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "assetId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DebitNoteRequest": {
+        "required": [
+          "reason",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebitNoteLineRequest"
+            }
+          }
+        }
+      },
+      "DebitNoteResponse": {
+        "required": [
+          "id",
+          "number",
+          "invoiceNumber",
+          "orderNumber",
+          "issuedAt",
+          "issuedByName",
+          "reason",
+          "reversesNumber",
+          "customerCode",
+          "customerName",
+          "branchCode",
+          "branchName",
+          "taxRate",
+          "lines",
+          "hireNet",
+          "hireTax",
+          "chargesNet",
+          "chargesTax",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reversesNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "taxRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebitNoteLine"
+            }
+          },
+          "hireNet": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "hireTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "chargesNet": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "chargesTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "DebitNotesResponse": {
+        "required": [
+          "notes",
+          "canIssue",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebitNoteResponse"
+            }
+          },
+          "canIssue": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
       },
       "DepositResponse": {
         "required": [
@@ -15192,7 +15825,9 @@
           "PaymentTaken",
           "RefundGiven",
           "WrittenOff",
-          "CreditNoteIssued"
+          "CreditNoteIssued",
+          "DebitNoteIssued",
+          "CreditNoteReversed"
         ]
       },
       "OrderLinePart": {
@@ -18124,6 +18759,7 @@
           "invoices",
           "hire",
           "charges",
+          "debited",
           "credited",
           "revenue",
           "tax",
@@ -18139,6 +18775,9 @@
             "type": "string"
           },
           "charges": {
+            "type": "string"
+          },
+          "debited": {
             "type": "string"
           },
           "credited": {
@@ -18210,6 +18849,17 @@
             "items": {
               "$ref": "#/components/schemas/RevenueCurrencyBlock"
             }
+          }
+        }
+      },
+      "ReverseCreditNoteRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -18457,6 +19107,7 @@
           "balance",
           "credited",
           "writtenOff",
+          "debited",
           "invoiceNumber",
           "canWriteOff",
           "version"
@@ -18514,6 +19165,9 @@
             "$ref": "#/components/schemas/Money"
           },
           "writtenOff": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "debited": {
             "$ref": "#/components/schemas/Money"
           },
           "invoiceNumber": {
@@ -18947,6 +19601,7 @@
           "balance",
           "credited",
           "writtenOff",
+          "debited",
           "invoiceNumber"
         ],
         "type": "object",
@@ -18976,6 +19631,9 @@
             "$ref": "#/components/schemas/Money"
           },
           "writtenOff": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "debited": {
             "$ref": "#/components/schemas/Money"
           },
           "invoiceNumber": {

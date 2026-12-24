@@ -18,6 +18,9 @@ public sealed class BillingAuthorizationTests(ApiFactory api) : BillingTestBase(
         ("GET /orders/akl/invoice",               [200, 200, 404, 200, 401]),
         ("GET /orders/akl/credit-notes",          [200, 200, 404, 200, 401]),
         ("POST /orders/akl/credit-notes",         [200, 200, 404, 403, 401]),
+        ("GET /orders/akl/debit-notes",           [200, 200, 404, 200, 401]),
+        ("POST /orders/akl/debit-notes",          [200, 200, 404, 403, 401]),
+        ("POST /orders/akl/reversal",             [200, 200, 404, 403, 401]),
     ];
 
     public static TheoryData<string, Actor, int> Cases() => MatrixAssert.Cases(Rows);
@@ -35,11 +38,22 @@ public sealed class BillingAuthorizationTests(ApiFactory api) : BillingTestBase(
             current = order with { Version = withCharge.Version };
         }
 
-        if (endpoint is "GET /orders/akl/invoice" or "GET /orders/akl/credit-notes" or "POST /orders/akl/credit-notes")
+        if (endpoint.Contains("invoice", StringComparison.Ordinal) || endpoint.Contains("-notes", StringComparison.Ordinal) || endpoint.EndsWith("reversal", StringComparison.Ordinal))
         {
             var paid = await OkAsync(await PayAsync(staff, order.Id, order.Version, Money(621m)));
             var closed = await (await CloseAsync(staff, order.Id, paid.Version)).ReadOkJsonAsync<RentalMimic.Api.Modules.Orders.OrderResponse>();
             current = closed;
+        }
+
+        var creditNoteId = 0;
+        if (endpoint.EndsWith("reversal", StringComparison.Ordinal))
+        {
+            using var manager = await SignedInClientAsync(TestData.NorthManagerEmail);
+            var credited = await OkAsync(await SendAsync(
+                manager, HttpMethod.Post, $"/api/orders/{order.Id}/credit-notes",
+                new { reason = "Why", lines = new[] { new { kind = "Hire", index = 0, amount = 1m } } }, IfMatch(current)));
+            current = current with { Version = credited.Version };
+            creditNoteId = (await GetAsync<RentalMimic.Api.Modules.Billing.CreditNotesResponse>(manager, $"/api/orders/{order.Id}/credit-notes")).Notes[0].Id;
         }
 
         using var client = await ClientForAsync(actor);
@@ -54,6 +68,12 @@ public sealed class BillingAuthorizationTests(ApiFactory api) : BillingTestBase(
             "POST /orders/akl/credit-notes" => await SendAsync(
                 client, HttpMethod.Post, $"/api/orders/{order.Id}/credit-notes",
                 new { reason = "Why", lines = new[] { new { kind = "Hire", index = 0, amount = 1m } } }, IfMatch(current)),
+            "GET /orders/akl/debit-notes" => await SendAsync(client, HttpMethod.Get, $"/api/orders/{order.Id}/debit-notes"),
+            "POST /orders/akl/debit-notes" => await SendAsync(
+                client, HttpMethod.Post, $"/api/orders/{order.Id}/debit-notes",
+                new { reason = "Why", lines = new[] { new { type = "Other", description = "More", amount = 1m } } }, IfMatch(current)),
+            "POST /orders/akl/reversal" => await SendAsync(
+                client, HttpMethod.Post, $"/api/orders/{order.Id}/credit-notes/{creditNoteId}/reversal", new { reason = "Why" }, IfMatch(current)),
             "DELETE /orders/akl/charges/1" => await SendAsync(
                 client, HttpMethod.Delete, $"/api/orders/{order.Id}/charges/{(await ChargesAsync())[0].Id}", null, IfMatch(current)),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, "Not in the matrix."),

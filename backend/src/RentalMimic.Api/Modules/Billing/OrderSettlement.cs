@@ -25,6 +25,10 @@ public interface IInvoiceNotices
     /// </summary>
     Task CreditNoteIssuedAsync(
         int customerId, string orderNumber, string creditNoteNumber, Money total, string reason, Money owedBack, CancellationToken ct);
+
+    /// <summary>Queues the debit note email (M22). <paramref name="owed"/> is what the customer now owes for the order.</summary>
+    Task DebitNoteIssuedAsync(
+        int customerId, string orderNumber, string debitNoteNumber, Money total, string reason, Money owed, CancellationToken ct);
 }
 
 /// <summary>

@@ -620,6 +620,107 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.DebitNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ChargesNet")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("ChargesTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("HireNet")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("HireTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("IssuedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ReversesCreditNoteId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("IssuedBy");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ReversesCreditNoteId")
+                        .IsUnique()
+                        .HasFilter("[ReversesCreditNoteId] IS NOT NULL");
+
+                    b.ToTable("DebitNotes", null, t =>
+                        {
+                            t.HasTrigger("DebitNotes_InsertOnly");
+
+                            t.HasCheckConstraint("CK_DebitNotes_Amounts", "[HireNet] >= 0 AND [HireTax] >= 0 AND [ChargesNet] >= 0 AND [ChargesTax] >= 0 AND [Total] > 0 AND [Total] = [HireNet] + [HireTax] + [ChargesNet] + [ChargesTax]");
+
+                            t.HasCheckConstraint("CK_DebitNotes_Json", "ISJSON([Lines]) = 1");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.DebitNoteCounter", b =>
+                {
+                    b.Property<int>("RegionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Last")
+                        .HasColumnType("int");
+
+                    b.HasKey("RegionId");
+
+                    b.ToTable("DebitNoteCounters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DebitNoteCounters_Last", "[Last] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("RentalMimic.Api.Modules.Billing.Invoice", b =>
                 {
                     b.Property<int>("Id")
@@ -1760,7 +1861,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_OrderEvents_Data", "[Data] IS NULL OR ISJSON([Data]) = 1");
 
-                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled', 'DepositPaid', 'DepositRefunded', 'ChargeAdded', 'ChargeRemoved', 'PaymentTaken', 'RefundGiven', 'WrittenOff', 'CreditNoteIssued')");
+                            t.HasCheckConstraint("CK_OrderEvents_Type", "[Type] IN ('Created', 'Edited', 'Confirmed', 'CheckedOut', 'CheckedIn', 'Closed', 'Cancelled', 'DepositPaid', 'DepositRefunded', 'ChargeAdded', 'ChargeRemoved', 'PaymentTaken', 'RefundGiven', 'WrittenOff', 'CreditNoteIssued', 'DebitNoteIssued', 'CreditNoteReversed')");
                         });
                 });
 
@@ -2527,6 +2628,41 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                 });
 
             modelBuilder.Entity("RentalMimic.Api.Modules.Billing.CreditNoteCounter", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Branches.Region", null)
+                        .WithMany()
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.DebitNote", b =>
+                {
+                    b.HasOne("RentalMimic.Api.Modules.Billing.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RentalMimic.Api.Modules.Billing.CreditNote", null)
+                        .WithMany()
+                        .HasForeignKey("ReversesCreditNoteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("RentalMimic.Api.Modules.Billing.DebitNoteCounter", b =>
                 {
                     b.HasOne("RentalMimic.Api.Modules.Branches.Region", null)
                         .WithMany()

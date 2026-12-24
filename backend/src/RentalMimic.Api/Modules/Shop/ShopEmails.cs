@@ -31,6 +31,7 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         public const string OrderCancelled = "OrderCancelled";
         public const string InvoiceIssued = "InvoiceIssued";
         public const string CreditNoteIssued = "CreditNoteIssued";
+        public const string DebitNoteIssued = "DebitNoteIssued";
         public const string Reminder = "Reminder";
     }
 
@@ -177,6 +178,18 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
             .Paragraph(owedBack.Amount == "0.00"
                 ? "No money is to be given back."
                 : $"We owe you {owedBack.Amount} {owedBack.Currency}. The branch will give it back.")
+            .Link("See your booking", options.Value.Link($"{OrdersPath}/{orderNumber}", new Dictionary<string, string>()))
+            .Build());
+
+    public void QueueDebitNote(AppUser user, string orderNumber, string debitNoteNumber, Money total, string reason, Money owed) => outbox.Queue(
+        user.Email!,
+        Purposes.DebitNoteIssued,
+        new EmailBuilder($"Your Mimic Hire debit note {debitNoteNumber}")
+            .Paragraph(Greeting(user.DisplayName))
+            .Paragraph($"We have added {total.Amount} {total.Currency}, with tax, to the invoice of your booking {orderNumber}: {reason}")
+            .Paragraph(owed.Amount == "0.00"
+                ? "Nothing more is to be paid."
+                : $"You now owe {owed.Amount} {owed.Currency}. Please pay it at the branch.")
             .Link("See your booking", options.Value.Link($"{OrdersPath}/{orderNumber}", new Dictionary<string, string>()))
             .Build());
 

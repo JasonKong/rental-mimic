@@ -164,7 +164,7 @@ internal static class RepairsReport
             .Select(c => new { c.OrderId, c.Type, c.AssetId, c.Net })
             .ToListAsync(ct);
         var credited = (await db.CreditNotes().AsNoTracking()
-                .Where(n => orderIds.Contains(n.OrderId))
+                .Where(n => orderIds.Contains(n.OrderId) && !db.DebitNotes().Any(d => d.ReversesCreditNoteId == n.Id))
                 .Select(n => new { n.OrderId, n.Lines })
                 .ToListAsync(ct))
             .SelectMany(n => OrderJson.Read<List<CreditNoteLine>>(n.Lines)
@@ -172,7 +172,16 @@ internal static class RepairsReport
                 .Select(l => (n.OrderId, l.Index, Net: decimal.Parse(l.Net.Amount, System.Globalization.CultureInfo.InvariantCulture))))
             .GroupBy(l => (l.OrderId, l.Index))
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Net));
-        return all.GroupBy(c => c.OrderId)
+
+        // Debit notes add charges after the order's own (M22).
+        var added = (await db.DebitNotes().AsNoTracking()
+                .Where(n => orderIds.Contains(n.OrderId) && n.ReversesCreditNoteId == null)
+                .OrderBy(n => n.Id)
+                .Select(n => new { n.OrderId, n.Lines })
+                .ToListAsync(ct))
+            .SelectMany(n => OrderJson.Read<List<DebitNoteLine>>(n.Lines)
+                .Select(l => new { n.OrderId, Type = l.Type!.Value, l.AssetId, Net = decimal.Parse(l.Net.Amount, System.Globalization.CultureInfo.InvariantCulture) }));
+        return all.Concat(added).GroupBy(c => c.OrderId)
             .SelectMany(order => order.Select((c, index) => (Charge: c, Net: c.Net - credited.GetValueOrDefault((c.OrderId, index)))))
             .Where(x => x.Charge.Type == ChargeType.Damage && x.Charge.AssetId != null)
             .ToLookup(x => (x.Charge.OrderId, x.Charge.AssetId!.Value), x => x.Net);
