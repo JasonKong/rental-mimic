@@ -16,6 +16,7 @@ import type {
   FakeCheckoutResponse,
   GetPublicAvailabilityParams,
   GetPublicRatesParams,
+  GetShopRatesParams,
   HttpValidationProblemDetails,
   InvoiceResponse,
   ListPublicAlternativesParams,
@@ -1871,6 +1872,66 @@ export const payShopOrderDeposit = async (
   return apiFetch<payShopOrderDepositResponse>(getPayShopOrderDepositUrl(number), {
     ...options,
     method: 'POST',
+  });
+};
+
+export type getShopRatesResponse200 = {
+  data: PublicProductRates[];
+  status: 200;
+};
+
+export type getShopRatesResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type getShopRatesResponse401 = {
+  data: ProblemDetails;
+  status: 401;
+};
+
+export type getShopRatesResponse403 = {
+  data: ProblemDetails;
+  status: 403;
+};
+
+export type getShopRatesResponseSuccess = getShopRatesResponse200 & {
+  headers: Headers;
+};
+export type getShopRatesResponseError = (
+  getShopRatesResponse400 | getShopRatesResponse401 | getShopRatesResponse403
+) & {
+  headers: Headers;
+};
+
+export type getShopRatesResponse = getShopRatesResponseSuccess | getShopRatesResponseError;
+
+export const getGetShopRatesUrl = (params?: GetShopRatesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['product'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/shop/rates?${stringifiedParams}` : `/api/shop/rates`;
+};
+
+export const getShopRates = async (
+  params?: GetShopRatesParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<getShopRatesResponse> => {
+  return apiFetch<getShopRatesResponse>(getGetShopRatesUrl(params), {
+    ...options,
+    method: 'GET',
   });
 };
 

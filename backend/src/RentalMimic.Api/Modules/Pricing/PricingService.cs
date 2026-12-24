@@ -82,8 +82,14 @@ public interface IPricingService
     /// <paramref name="today"/> at the active branches, for each currency: the list a quote would
     /// use (the region's latest version, else the default list), never a customer's own. Rates
     /// exclude tax. Currencies are never compared with each other.
+    /// <para>
+    /// With a <paramref name="customerId"/> (M22) the answer is that customer's: only the currencies
+    /// their own list is in, and at each branch their own rate, or the base rate less their discount
+    /// for a product their list leaves out, as a quote would charge.
+    /// </para>
     /// </summary>
-    Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct);
+    Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(
+        IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct, int? customerId = null);
 }
 
 /// <summary>The times are the branch's wall clock, in whole minutes. Each product is priced for <paramref name="Quantity"/> units.</summary>
@@ -344,7 +350,7 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
     }
 
     public async Task<IReadOnlyList<ProductDayRate>> LowestDayRatesAsync(
-        IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct)
+        IReadOnlyCollection<int> productIds, DateOnly today, CancellationToken ct, int? customerId = null)
     {
         if (productIds.Count == 0)
         {
@@ -392,6 +398,23 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
             .Select(r => new { r.PriceListId, r.ProductId, r.DayRate })
             .ToListAsync(ct);
 
+        // The newest version of the customer's own list in each currency, and its rates.
+        var ownLists = new Dictionary<Currency, Dictionary<int, decimal>>();
+        var discount = 0m;
+        if (customerId is { } customer)
+        {
+            var lists = await db.PriceLists().AsNoTracking()
+                .Where(l => l.CustomerId == customer && l.ValidFrom <= today)
+                .Select(l => new { l.Id, l.Currency, l.ValidFrom })
+                .ToListAsync(ct);
+            foreach (var latest in lists.GroupBy(l => l.Currency).Select(g => g.MaxBy(l => l.ValidFrom)!))
+            {
+                ownLists[latest.Currency] = (await RatesAsync(latest.Id, ids, ct)).ToDictionary(r => r.Key, r => r.Value.DayRate);
+            }
+
+            discount = await db.Customers().Where(c => c.Id == customer).Select(c => c.DiscountPercent).SingleAsync(ct);
+        }
+
         var best = new Dictionary<(int ProductId, Currency Currency), ProductDayRate>();
         foreach (var branch in branches)
         {
@@ -400,12 +423,27 @@ internal sealed class PricingService(AppDbContext db) : IPricingService
                 continue;
             }
 
-            foreach (var rate in rates.Where(r => r.PriceListId == list.ListId))
+            var offered = rates.Where(r => r.PriceListId == list.ListId).ToDictionary(r => r.ProductId, r => r.DayRate);
+            if (customerId is not null)
             {
-                var key = (rate.ProductId, list.Currency);
-                if (!best.TryGetValue(key, out var current) || rate.DayRate < current.DayRate)
+                if (!ownLists.TryGetValue(list.Currency, out var ownRates))
                 {
-                    best[key] = new ProductDayRate(rate.ProductId, list.Currency, rate.DayRate, branch.Id);
+                    continue;
+                }
+
+                offered = offered.ToDictionary(r => r.Key, r => Math.Round(r.Value * (100 - discount) / 100, 2, MidpointRounding.AwayFromZero));
+                foreach (var (productId, dayRate) in ownRates)
+                {
+                    offered[productId] = dayRate;
+                }
+            }
+
+            foreach (var (productId, dayRate) in offered)
+            {
+                var key = (productId, list.Currency);
+                if (!best.TryGetValue(key, out var current) || dayRate < current.DayRate)
+                {
+                    best[key] = new ProductDayRate(productId, list.Currency, dayRate, branch.Id);
                 }
             }
         }

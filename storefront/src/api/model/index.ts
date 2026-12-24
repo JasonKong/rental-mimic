@@ -27,6 +27,7 @@ export * from './depositResponse';
 export * from './fakeCheckoutResponse';
 export * from './getPublicAvailabilityParams';
 export * from './getPublicRatesParams';
+export * from './getShopRatesParams';
 export * from './httpValidationProblemDetails';
 export * from './httpValidationProblemDetailsErrors';
 export * from './invoiceCharge';

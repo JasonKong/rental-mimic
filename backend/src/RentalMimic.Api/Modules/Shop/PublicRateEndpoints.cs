@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Infrastructure.Data;
 using RentalMimic.Api.Infrastructure.Errors;
+using RentalMimic.Api.Infrastructure.Security;
 using RentalMimic.Api.Modules.Branches;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Pricing;
@@ -28,6 +29,15 @@ public static class PublicRateEndpoints
         return publicApi;
     }
 
+    public static RouteGroupBuilder MapShopRates(this RouteGroupBuilder shop)
+    {
+        shop.MapGet("/rates", GetOwnAsync)
+            .WithName("GetShopRates")
+            .RequireAuthorization(ShopSession.Policy)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        return shop;
+    }
+
     /// <summary>
     /// For each product asked for, the lowest day rate per currency over the active branches, from
     /// the list prices a quote would use today and never a customer's. Products that are unknown or
@@ -42,6 +52,41 @@ public static class PublicRateEndpoints
         CancellationToken ct)
     {
         response.Headers.CacheControl = "no-store";
+        return await AnswerAsync(product, db, pricing, time, null, ct);
+    }
+
+    /// <summary>
+    /// A signed-in customer's own "from" prices (M22), for the currencies their own price list is
+    /// in; no rates for a customer without one. Never cached.
+    /// </summary>
+    private static async Task<Results<Ok<List<PublicProductRates>>, ProblemHttpResult, ValidationProblem>> GetOwnAsync(
+        [Description("Product slugs, repeated: up to 50.")] string[]? product,
+        HttpContext http,
+        ShopCarts carts,
+        AppDbContext db,
+        IPricingService pricing,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (booker, problem) = await carts.BookerAsync(http.User, ct);
+        if (booker is null)
+        {
+            return problem!;
+        }
+
+        var answer = await AnswerAsync(product, db, pricing, time, booker.CustomerId, ct);
+        return answer.Result switch
+        {
+            Ok<List<PublicProductRates>> ok => ok,
+            ValidationProblem invalid => invalid,
+            _ => throw new InvalidOperationException("Unknown rates result."),
+        };
+    }
+
+    private static async Task<Results<Ok<List<PublicProductRates>>, ValidationProblem>> AnswerAsync(
+        string[]? product, AppDbContext db, IPricingService pricing, TimeProvider time, int? customerId, CancellationToken ct)
+    {
         var slugs = (product ?? []).Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         if (slugs.Count > MaxProducts)
         {
@@ -53,7 +98,7 @@ public static class PublicRateEndpoints
             .Select(p => new { p.Id, p.Slug })
             .ToListAsync(ct);
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        var found = await pricing.LowestDayRatesAsync(products.Select(p => p.Id).ToList(), today, ct);
+        var found = await pricing.LowestDayRatesAsync(products.Select(p => p.Id).ToList(), today, ct, customerId);
         var branchIds = found.Select(r => r.BranchId).Distinct().ToList();
         var branches = await db.Branches().AsNoTracking()
             .Where(b => branchIds.Contains(b.Id))
