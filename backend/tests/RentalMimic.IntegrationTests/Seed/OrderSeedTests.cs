@@ -62,8 +62,14 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         Assert.All(invoices, i => Assert.Equal(0m, i.Total - i.DepositApplied - i.PaidAtBranch + i.RefundedAtBranch - i.WrittenOff));
         Assert.All(invoices.GroupBy(i => i.Number[..i.Number.IndexOf('-', StringComparison.Ordinal)]), region =>
             Assert.Equal(Enumerable.Range(1, region.Count()).Select(n => $"{region.Key}-INV-{n:D6}"), region.Select(i => i.Number).Order()));
-        // One a branch in the first batch, and weeks 4 and 8 of the history (every fourth).
-        Assert.Equal(7 * 3, refunds.Count);
+        // A branch: the one overpaid in the first batch, weeks 4 and 8 of the history (every fourth), and one credit note's.
+        Assert.Equal(7 * 4, refunds.Count);
+
+        // Two closed orders a branch have a credit note (M21): one's money is back, the other's is still owed.
+        var notes = await Api.QueryAsync(db => db.Set<CreditNote>().AsNoTracking().ToListAsync(Ct));
+        Assert.All(notes.GroupBy(n => closed.Single(o => o.Id == n.OrderId).BranchId), branch =>
+            Assert.Equal([false, true], branch.Select(n => refunds.Any(r => r.OrderId == n.OrderId && r.Amount == n.Total)).Order()));
+        Assert.Equal(7 * 2, notes.Count);
 
         // One returned order per branch has a charge, still to be paid: for the damage, or for cleaning when no unit could be sent for repair.
         Assert.Equal(7, charges.Count);

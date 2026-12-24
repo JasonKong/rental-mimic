@@ -135,9 +135,6 @@ function CurrencyBlock({ block }: { block: RevenueCurrencyBlock }) {
       <Typography.Title level={4}>{block.currency}</Typography.Title>
       <Descriptions size="small" column={6} style={{ marginBottom: 16 }}>
         <Descriptions.Item label="Invoices">{block.totals.invoices}</Descriptions.Item>
-        <Descriptions.Item label="Credited">
-          {formatAmount(block.currency, block.totals.credited)}
-        </Descriptions.Item>
         <Descriptions.Item label="Revenue">
           {formatAmount(block.currency, block.totals.revenue)}
         </Descriptions.Item>
@@ -149,6 +146,9 @@ function CurrencyBlock({ block }: { block: RevenueCurrencyBlock }) {
         </Descriptions.Item>
         <Descriptions.Item label="Charges">
           {formatAmount(block.currency, block.totals.charges)}
+        </Descriptions.Item>
+        <Descriptions.Item label="Credited">
+          {formatAmount(block.currency, block.totals.credited)}
         </Descriptions.Item>
       </Descriptions>
       {[

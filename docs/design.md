@@ -1686,6 +1686,8 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **4. Seed, measurement and tests.** The seed gives each branch two credit notes on closed orders: one that was refunded and one whose refund is still owed. The reports are measured again on the large seed, to which `seed-large` adds a credit note to about one invoice in twenty (targets as in M17: a median under 300 ms for one branch and 1.5 s for all).
 
+**Measured.** As built, the seed credits up to 40.00 of hire on two closed orders a branch, and `seed-large` up to 20.00 on every twentieth invoice and refunds nine in ten of them. On the large seed (10,000 assets, 100,168 bookings, 51,001 invoices, 2,559 credit notes, 3,091 orders owing or written off and 261 owed a refund), in Release, 10 timed runs after 10 to warm up, at Auckland, a quarter ending today, on a development machine that was also busy with other work: revenue took a median of 230 ms for one branch and 1,272 ms for all seven; receivables 167 ms and 1,058 ms; the repairs report 10 ms and 26 ms. All are inside the targets, and no index was added. The list of refunds due is not paged, as it is expected to stay short.
+
 **Tests**
 
 - Unit: `CreditNoteCalculator` with FsCheck: no line is ever credited beyond its net; crediting everything in any number of parts, in any order, gives exactly the invoice's tax and total; a credit note's figures add up; the balance identity of a closed order.
