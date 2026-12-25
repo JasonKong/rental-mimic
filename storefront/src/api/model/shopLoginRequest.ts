@@ -9,4 +9,8 @@
 export interface ShopLoginRequest {
   email: string;
   password: string;
+  /** @nullable */
+  code?: string | null;
+  /** @nullable */
+  recoveryCode?: string | null;
 }

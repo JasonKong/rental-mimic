@@ -18,6 +18,7 @@ import {
   signInPath,
 } from '@/lib/account';
 import { Field, FormMessage, SubmitButton } from './Field';
+import { TwoFactorSection } from './TwoFactorSection';
 
 interface Account {
   me: ShopMeResponse;
@@ -96,6 +97,12 @@ export function AccountPanel({ confirmed }: { confirmed: boolean }) {
           Password
         </h2>
         <PasswordForm />
+      </section>
+      <section aria-labelledby="two-factor-heading" className="flex flex-col gap-4">
+        <h2 id="two-factor-heading" className="text-xl font-semibold">
+          Two-factor sign-in
+        </h2>
+        <TwoFactorSection />
       </section>
       <section aria-labelledby="close-heading" className="flex flex-col gap-4">
         <h2 id="close-heading" className="text-xl font-semibold">
