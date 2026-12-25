@@ -989,7 +989,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_OrderPayments_Kind", "[Kind] IN ('Payment', 'Refund')");
 
-                            t.HasCheckConstraint("CK_OrderPayments_Method", "[Method] IN ('Cash', 'Card', 'BankTransfer')");
+                            t.HasCheckConstraint("CK_OrderPayments_Method", "[Method] IN ('Cash', 'Card', 'BankTransfer', 'Online')");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -2071,6 +2071,10 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset?>("RefundedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("ReturnedToCard")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()

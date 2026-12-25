@@ -30,6 +30,7 @@ import type {
   BranchBoard,
   CancelOrderHeaders,
   CancelOrderRequest,
+  CardReturnRequest,
   CheckInOrderHeaders,
   CheckInRequest,
   CheckOutOrderHeaders,
@@ -59,6 +60,7 @@ import type {
   ProblemDetails,
   RemoveOrderChargeHeaders,
   RepairResponse,
+  ReturnDepositToCardHeaders,
   ReverseCreditNoteHeaders,
   ReverseCreditNoteRequest,
   SettlementResponse,
@@ -2139,6 +2141,97 @@ export const useAddOrderPayment = <
   TContext
 > => {
   return useMutation(getAddOrderPaymentMutationOptions(options), queryClient);
+};
+export const getReturnDepositToCardUrl = (id: number) => {
+  return `/api/orders/${id}/card-returns`;
+};
+
+export const returnDepositToCard = async (
+  id: number,
+  cardReturnRequest: CardReturnRequest,
+  headers: ReturnDepositToCardHeaders,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<SettlementResponse> => {
+  return apiFetch<SettlementResponse>(getReturnDepositToCardUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(cardReturnRequest),
+  });
+};
+
+export const getReturnDepositToCardMutationKey = () => ['returnDepositToCard'] as const;
+
+export const getReturnDepositToCardMutationOptions = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof returnDepositToCard>>,
+    TError,
+    ReturnDepositToCardMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof returnDepositToCard>>,
+  TError,
+  ReturnDepositToCardMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReturnDepositToCardMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof returnDepositToCard>>,
+    ReturnDepositToCardMutationVariables
+  > = (props) => {
+    const { id, data, headers } = props ?? {};
+
+    return returnDepositToCard(id, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReturnDepositToCardMutationResult = NonNullable<
+  Awaited<ReturnType<typeof returnDepositToCard>>
+>;
+export type ReturnDepositToCardMutationBody = CardReturnRequest;
+export type ReturnDepositToCardMutationError = ErrorType<
+  HttpValidationProblemDetails | ProblemDetails
+>;
+export type ReturnDepositToCardMutationVariables = {
+  id: number;
+  data: CardReturnRequest;
+  headers: ReturnDepositToCardHeaders;
+};
+
+export const useReturnDepositToCard = <
+  TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof returnDepositToCard>>,
+      TError,
+      ReturnDepositToCardMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof returnDepositToCard>>,
+  TError,
+  ReturnDepositToCardMutationVariables,
+  TContext
+> => {
+  return useMutation(getReturnDepositToCardMutationOptions(options), queryClient);
 };
 export const getGetOrderInvoiceUrl = (id: number) => {
   return `/api/orders/${id}/invoice`;

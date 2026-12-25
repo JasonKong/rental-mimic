@@ -58,8 +58,8 @@ public interface IPaymentGateway
     /// <summary>Closes an open session so it can no longer be paid, and answers it as it is then.</summary>
     Task<CheckoutSession?> ExpireSessionAsync(string sessionId, CancellationToken ct);
 
-    /// <summary>Refunds a payment in full; the same key refunds it once.</summary>
-    Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct);
+    /// <summary>Refunds a payment, in full when no amount is given (M22); the same key refunds once.</summary>
+    Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct, decimal? amount = null);
 }
 
 /// <summary>Amounts as providers count them: in cents.</summary>

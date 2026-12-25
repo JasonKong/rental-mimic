@@ -90,7 +90,7 @@ public sealed class FakeGateway(TimeProvider time, IOptions<EmailOptions> email)
         return Task.FromResult<CheckoutSession?>(null);
     }
 
-    public Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct)
+    public Task<RefundResult> RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct, decimal? amount = null)
     {
         if (FailToRefund)
         {

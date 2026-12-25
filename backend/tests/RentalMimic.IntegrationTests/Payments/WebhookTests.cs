@@ -171,6 +171,19 @@ public sealed class WebhookTests(ApiFactory api) : PaymentTestBase(api)
     }
 
     [Fact]
+    public async Task A_deposit_returned_to_the_card_by_hand_stays_paid_when_the_provider_reports_it_refunded()
+    {
+        using var client = await BuyerAsync();
+        _ = await PlaceAsync(client);
+        await PostAsync(Completed("evt_test_paid", await PaymentAsync(), intent: "pi_test_returned"));
+        await Api.QueryAsync(db => db.Payments().ExecuteUpdateAsync(set => set.SetProperty(p => p.ReturnedToCard, p => p.Amount), Ct));
+
+        await PostAsync(Event("evt_test_full", "charge.refunded", new { id = "ch_test_1", payment_intent = "pi_test_returned", refunded = true }));
+
+        Assert.Equal(PaymentStatus.Paid, (await PaymentAsync()).Status);
+    }
+
+    [Fact]
     public async Task Paying_on_the_fake_page_records_the_deposit_paid_through_the_webhooks_own_code()
     {
         using var client = await BuyerAsync();

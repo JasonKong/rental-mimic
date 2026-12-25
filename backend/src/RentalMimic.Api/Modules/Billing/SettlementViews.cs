@@ -16,8 +16,12 @@ public sealed record SettlementCharge(
 public sealed record SettlementPayment(
     int Id, PaymentKind Kind, PaymentMethod Method, Money Amount, string? Reference, DateTimeOffset At, string TakenBy);
 
-/// <summary>An online order's deposit, as far as the balance goes: it counts only while it is <c>Paid</c>.</summary>
-public sealed record SettlementDeposit(Money Amount, PaymentStatus Status);
+/// <summary>
+/// An online order's deposit, as far as the balance goes: it counts only while it is <c>Paid</c>.
+/// <c>returnedToCard</c> is what has gone back to the card since (M22), and <c>returnable</c> what
+/// this user can return now.
+/// </summary>
+public sealed record SettlementDeposit(Money Amount, PaymentStatus Status, Money ReturnedToCard, Money Returnable);
 
 /// <summary>
 /// What an order's money stands at (M16): the hire's total, its charges, the deposit, what was
@@ -109,6 +113,12 @@ internal static class SettlementViews
             invoice?.Number);
     }
 
+    /// <summary>What can go back to the card: what the branch owes, up to what is left of a paid deposit.</summary>
+    public static decimal Returnable(decimal balance, Payment? deposit) =>
+        deposit is { Status: PaymentStatus.Paid, PaymentIntentId: not null }
+            ? Math.Min(SettlementCalculator.MaxRefund(balance), deposit.Amount - deposit.ReturnedToCard)
+            : 0m;
+
     public static async Task<SettlementResponse> BuildAsync(AppDbContext db, Order order, OrderBranchInfo branch, bool canWriteOff, CancellationToken ct)
     {
         var figures = await FiguresAsync(db, order, ct);
@@ -130,7 +140,13 @@ internal static class SettlementViews
                 M(c.Charge.Total),
                 BranchTime.AtBranch(c.Charge.CreatedAt, branch.TimeZoneId)))],
             M(figures.Charges.Sum(c => c.Charge.Total)),
-            figures.Deposit is null ? null : new SettlementDeposit(M(figures.Deposit.Amount), figures.Deposit.Status),
+            figures.Deposit is null
+                ? null
+                : new SettlementDeposit(
+                    M(figures.Deposit.Amount),
+                    figures.Deposit.Status,
+                    M(figures.Deposit.ReturnedToCard),
+                    M(canWriteOff ? Returnable(figures.Balance, figures.Deposit) : 0m)),
             [.. figures.Payments.Select(p => new SettlementPayment(
                 p.Payment.Id,
                 p.Payment.Kind,

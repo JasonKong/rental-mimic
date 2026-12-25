@@ -10,6 +10,7 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   Cash: 'Cash',
   Card: 'Card',
   BankTransfer: 'Bank transfer',
+  Online: 'Card (online deposit)',
 };
 
 export const paymentKindLabels: Record<PaymentKind, string> = {
