@@ -13,6 +13,8 @@ import {
 import { ProductCard } from '@/components/ProductCard';
 import {
   findCategory,
+  filterFrom,
+  getAvailableProducts,
   getProducts,
   maxSearchLength,
   pageFrom,
@@ -24,7 +26,7 @@ import { pageMetadata } from '@/lib/site';
 
 interface CategoryPageProps {
   params: Promise<{ category: string }>;
-  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
@@ -65,7 +67,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const page = pageFrom(query.page);
   const { category, children } = place;
   const path = `/equipment/${category.slug}`;
-  const products = await getProducts(category.slug, page, search);
+  const filter = filterFrom(query);
+  const free = filter ? await getAvailableProducts(filter, category.slug, page, search) : null;
+  const filtered = free !== null;
+  const products = free ?? (await getProducts(category.slug, page, search));
   const branches = await getBranches();
   const pages = Math.max(1, Math.ceil(products.total / products.pageSize));
 
@@ -129,7 +134,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         <h2 id="products" className="sr-only">
           Products
         </h2>
-        <p aria-live="polite">{summaryOf(products.total, search)}</p>
+        <p aria-live="polite">
+          {filtered ? freeSummaryOf(products.total) : summaryOf(products.total, search)}
+        </p>
         {products.items.length === 0 ? (
           products.total > 0 && (
             <p className="mt-4">
@@ -154,7 +161,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             </FromPricesProvider>
           </ListChoiceProvider>
         )}
-        <Pager path={path} page={page} pages={pages} search={search} />
+        <Pager
+          path={path}
+          page={page}
+          pages={pages}
+          search={search}
+          filter={filtered ? filter : null}
+        />
       </section>
     </>
   );
@@ -176,4 +189,14 @@ function summaryOf(total: number, search: string | undefined): string {
   }
 
   return total === 0 ? `No products match "${search}".` : `${count} match "${search}".`;
+}
+
+function freeSummaryOf(total: number): string {
+  if (total === 0) {
+    return 'Nothing here is free for these dates.';
+  }
+
+  return total === 1
+    ? '1 product is free for these dates.'
+    : `${total} products are free for these dates.`;
 }

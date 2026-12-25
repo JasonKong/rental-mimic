@@ -32,6 +32,7 @@ import type {
   PublicProduct,
   PublicProductAvailability,
   PublicProductRates,
+  SearchPublicAvailableProductsParams,
   SetCartRequest,
   ShopConfirmRequest,
   ShopForgotRequest,
@@ -440,6 +441,65 @@ export const listPublicProductAvailability = async (
 ): Promise<listPublicProductAvailabilityResponse> => {
   return apiFetch<listPublicProductAvailabilityResponse>(
     getListPublicProductAvailabilityUrl(params),
+    {
+      ...options,
+      method: 'GET',
+    },
+  );
+};
+
+export type searchPublicAvailableProductsResponse200 = {
+  data: PagedResultOfPublicProductSummary;
+  status: 200;
+};
+
+export type searchPublicAvailableProductsResponse400 = {
+  data: HttpValidationProblemDetails;
+  status: 400;
+};
+
+export type searchPublicAvailableProductsResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
+export type searchPublicAvailableProductsResponseSuccess =
+  searchPublicAvailableProductsResponse200 & {
+    headers: Headers;
+  };
+export type searchPublicAvailableProductsResponseError = (
+  searchPublicAvailableProductsResponse400 | searchPublicAvailableProductsResponse429
+) & {
+  headers: Headers;
+};
+
+export type searchPublicAvailableProductsResponse =
+  searchPublicAvailableProductsResponseSuccess | searchPublicAvailableProductsResponseError;
+
+export const getSearchPublicAvailableProductsUrl = (
+  params: SearchPublicAvailableProductsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/public/availability/search?${stringifiedParams}`
+    : `/api/public/availability/search`;
+};
+
+export const searchPublicAvailableProducts = async (
+  params: SearchPublicAvailableProductsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<searchPublicAvailableProductsResponse> => {
+  return apiFetch<searchPublicAvailableProductsResponse>(
+    getSearchPublicAvailableProductsUrl(params),
     {
       ...options,
       method: 'GET',

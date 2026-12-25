@@ -112,6 +112,13 @@ public static class PublicCatalogueEndpoints
     private static async Task<Ok<PagedResult<PublicProductSummary>>> ListProductsAsync(
         AppDbContext db, string? category, string? q, int? page, int? pageSize, CancellationToken ct)
     {
+        var result = await Summaries(Matching(db, category, q)).ToPagedResultAsync(page, pageSize, ct);
+        return TypedResults.Ok(result);
+    }
+
+    /// <summary>The active products of a category and a search, in the storefront's order.</summary>
+    internal static IQueryable<Product> Matching(AppDbContext db, string? category, string? q)
+    {
         var products = db.Products().AsNoTracking().Where(p => p.IsActive);
         string? text = null;
         if (!string.IsNullOrWhiteSpace(category))
@@ -133,18 +140,19 @@ public static class PublicCatalogueEndpoints
             : products
                 .OrderBy(p => p.Name.StartsWith(text) ? 0 : p.Name.Contains(text) ? 1 : 2)
                 .ThenBy(p => p.Name).ThenBy(p => p.Id);
-        var result = await ranked
-            .Select(p => new PublicProductSummary(
-                p.Slug,
-                p.Name,
-                p.Description,
-                new PublicCategoryLink(p.Category.Slug, p.Category.Name),
-                p.Images.OrderBy(i => i.SortOrder)
-                    .Select(i => new PublicImage(ProductImageEndpoints.ImageUrlPrefix + i.Key, i.Width, i.Height, i.AltText))
-                    .FirstOrDefault()))
-            .ToPagedResultAsync(page, pageSize, ct);
-        return TypedResults.Ok(result);
+
+        return ranked;
     }
+
+    internal static IQueryable<PublicProductSummary> Summaries(IQueryable<Product> products) =>
+        products.Select(p => new PublicProductSummary(
+            p.Slug,
+            p.Name,
+            p.Description,
+            new PublicCategoryLink(p.Category.Slug, p.Category.Name),
+            p.Images.OrderBy(i => i.SortOrder)
+                .Select(i => new PublicImage(ProductImageEndpoints.ImageUrlPrefix + i.Key, i.Width, i.Height, i.AltText))
+                .FirstOrDefault()));
 
     /// <summary>An active product by its slug; a product that is not active is not found.</summary>
     private static async Task<Results<Ok<PublicProduct>, ProblemHttpResult>> GetProductAsync(

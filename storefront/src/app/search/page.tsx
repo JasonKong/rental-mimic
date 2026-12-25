@@ -11,6 +11,8 @@ import { Pager } from '@/components/Pager';
 import { ProductCard } from '@/components/ProductCard';
 import {
   getCategories,
+  filterFrom,
+  getAvailableProducts,
   getProducts,
   maxSearchLength,
   pageFrom,
@@ -21,7 +23,7 @@ import { getBranches } from '@/lib/branches';
 import { pageMetadata } from '@/lib/site';
 
 interface SearchPageProps {
-  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /** A search's results are not for search engines to list (M18). */
@@ -40,7 +42,14 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const query = await searchParams;
   const search = searchFrom(query.q);
   const page = pageFrom(query.page);
-  const products = search === undefined ? null : await getProducts(undefined, page, search);
+  const filter = filterFrom(query);
+  const free =
+    search === undefined || !filter
+      ? null
+      : await getAvailableProducts(filter, undefined, page, search);
+  const filtered = free !== null;
+  const products =
+    search === undefined ? null : (free ?? (await getProducts(undefined, page, search)));
   const branches = products === null ? [] : await getBranches();
   const categories = products === null ? await getCategories() : [];
   const pages = products === null ? 1 : Math.max(1, Math.ceil(products.total / pageSize));
@@ -104,7 +113,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           <h2 id="results" className="sr-only">
             Results
           </h2>
-          <p aria-live="polite">{summaryOf(products.total, search ?? '')}</p>
+          <p aria-live="polite">
+            {filtered
+              ? freeSummaryOf(products.total, search ?? '')
+              : summaryOf(products.total, search ?? '')}
+          </p>
           {products.items.length === 0 ? (
             products.total > 0 && (
               <p className="mt-4">
@@ -129,7 +142,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
               </FromPricesProvider>
             </ListChoiceProvider>
           )}
-          <Pager path="/search" page={page} pages={pages} search={search} />
+          <Pager
+            path="/search"
+            page={page}
+            pages={pages}
+            search={search}
+            filter={filtered ? filter : null}
+          />
         </section>
       )}
     </>
@@ -139,4 +158,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 function summaryOf(total: number, search: string): string {
   const count = total === 1 ? '1 product matches' : `${total} products match`;
   return total === 0 ? `No products match "${search}".` : `${count} "${search}".`;
+}
+
+function freeSummaryOf(total: number, search: string): string {
+  const count = total === 1 ? '1 product matching' : `${total} products matching`;
+  return total === 0
+    ? `Nothing matching "${search}" is free for these dates.`
+    : `${count} "${search}" ${total === 1 ? 'is' : 'are'} free for these dates.`;
 }

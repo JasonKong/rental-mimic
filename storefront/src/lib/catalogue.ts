@@ -1,5 +1,10 @@
 import { connection } from 'next/server';
-import { getPublicProduct, listPublicCategories, listPublicProducts } from '@/api/endpoints';
+import {
+  getPublicProduct,
+  listPublicCategories,
+  listPublicProducts,
+  searchPublicAvailableProducts,
+} from '@/api/endpoints';
 import type {
   PagedResultOfPublicProductSummary,
   PublicCategory,
@@ -8,6 +13,7 @@ import type {
   PublicSubcategory,
 } from '@/api/model';
 import { ApiReadError, cachedRead, isSlug, tags } from './cache';
+import { type ListChoice, readListChoice } from './choice';
 
 /** Products on one page of a category. */
 export const pageSize = 24;
@@ -74,6 +80,50 @@ export async function getProducts(
   }
 
   return response.data;
+}
+
+/**
+ * One page of only the products with a unit free for a visitor's branch and dates (M22), filtered
+ * by the API before it pages. Null when the API cannot answer for them, such as a closed day; the
+ * list then shows everything and the browser says why.
+ */
+export async function getAvailableProducts(
+  choice: ListChoice,
+  category: string | undefined,
+  page: number,
+  search?: string,
+): Promise<PagedResultOfPublicProductSummary | null> {
+  await connection();
+  const response = await searchPublicAvailableProducts(
+    { ...choice, category, q: search?.trim() || undefined, page, pageSize },
+    { cache: 'no-store' },
+  );
+  const status: number = response.status;
+  if (status === 400) {
+    return null;
+  }
+
+  if (response.status !== 200) {
+    throw new ApiReadError('the products free for these dates', status);
+  }
+
+  return response.data;
+}
+
+/** The choice to filter a list by, from its address: only when hiding what is not available. */
+export function filterFrom(
+  query: Record<string, string | string[] | undefined>,
+): ListChoice | null {
+  const params = new URLSearchParams();
+  for (const name of ['branch', 'from', 'to', 'hideNone']) {
+    const value = firstOf(query[name]);
+    if (value !== undefined) {
+      params.set(name, value);
+    }
+  }
+
+  const { choice, hideNone } = readListChoice(params.toString());
+  return hideNone ? choice : null;
 }
 
 /** The most products the sitemap lists, 50,000 being the most one sitemap may hold. */

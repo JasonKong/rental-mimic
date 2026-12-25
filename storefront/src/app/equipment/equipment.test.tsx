@@ -1,7 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPublicAvailability, getPublicBranch, getShopCart } from '@/api/endpoints';
+import {
+  getPublicAvailability,
+  getPublicBranch,
+  getShopCart,
+  searchPublicAvailableProducts,
+} from '@/api/endpoints';
 import type {
   PublicBranchSummary,
   PublicCategory,
@@ -27,7 +32,10 @@ vi.mock('@/api/endpoints', async (importOriginal) => ({
   getShopCart: vi.fn(async () => ({ status: 401, headers: new Headers(), data: {} })),
   getPublicBranch: vi.fn(async () => ({ status: 404, headers: new Headers(), data: {} })),
   getPublicAvailability: vi.fn(),
+  listPublicProductAvailability: vi.fn(async () => ({ status: 200, data: [] })),
+  searchPublicAvailableProducts: vi.fn(),
 }));
+vi.mock('next/server', () => ({ connection: vi.fn() }));
 vi.mock('@/lib/site', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/site')>()),
   siteUrl: vi.fn(async () => new URL('https://hire.example.nz')),
@@ -357,5 +365,42 @@ describe('product page', () => {
     await expect(productPage('excavators', 'old-excavator')).rejects.toMatchObject({
       digest: expect.stringContaining('404'),
     });
+  });
+});
+
+describe('a list of only what is free', () => {
+  const dates = { branch: 'auckland', from: '2027-03-09T08:00', to: '2027-03-10T17:00' };
+
+  it('asks for the free products with the dates and says how many there are', async () => {
+    vi.mocked(findCategory).mockResolvedValue({
+      category: earthmoving,
+      parent: null,
+      children: earthmoving.children,
+    });
+    vi.mocked(getBranches).mockResolvedValue([]);
+    vi.mocked(searchPublicAvailableProducts).mockResolvedValue({
+      status: 200,
+      headers: new Headers(),
+      data: { items: [miniSummary], page: 1, pageSize: 24, total: 30 },
+    });
+
+    render(
+      await CategoryPage({
+        params: Promise.resolve({ category: 'earthmoving' }),
+        searchParams: Promise.resolve({ ...dates, hideNone: '1' }),
+      }),
+    );
+
+    expect(screen.getByText('30 products are free for these dates.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute(
+      'href',
+      '/equipment/earthmoving?branch=auckland&from=2027-03-09T08%3A00&to=2027-03-10T17%3A00&hideNone=1&page=2',
+    );
+    expect(vi.mocked(searchPublicAvailableProducts).mock.calls[0]?.[0]).toMatchObject({
+      ...dates,
+      category: 'earthmoving',
+      page: 1,
+    });
+    expect(getProducts).not.toHaveBeenCalled();
   });
 });

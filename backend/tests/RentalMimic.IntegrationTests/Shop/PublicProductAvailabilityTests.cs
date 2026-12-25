@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Shop;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -67,6 +68,29 @@ public sealed class PublicProductAvailabilityTests(ApiFactory api) : OrderTestBa
                 (breaker.Slug, PublicAvailabilityBand.Few, false),
             ],
             list.Select(i => (i.Product, i.Band, i.Price is not null)));
+    }
+
+    [Fact]
+    public async Task The_search_lists_only_products_with_a_unit_free_and_pages_after_filtering()
+    {
+        var breakers = await Api.CreateCategoryAsync("Breakers");
+        var breaker = await Api.CreateProductAsync(breakers, "BRK-01", "Rock breaker");
+        var drill = await Api.CreateProductAsync(breakers, "DRL-01", "Rock drill");
+        await Api.CreateAssetAsync(drill, World.Auckland, "DRL-0001");
+        using var client = CreateClient();
+        var search = $"/api/public/availability/search?branch=auckland&from={Tomorrow8}&to={Thursday17}&pageSize=1";
+
+        // The breaker has no unit in Auckland, so it takes no place on a page.
+        var first = await GetAsync<PagedResult<PublicProductSummary>>(client, $"{search}&q=Rock");
+        var beyond = await GetAsync<PagedResult<PublicProductSummary>>(client, $"{search}&q=Rock&page=2");
+        var inCategory = await GetAsync<PagedResult<PublicProductSummary>>(client, $"{search}&category={breakers.Slug}");
+
+        Assert.Equal((1, drill.Slug), (first.Total, Assert.Single(first.Items).Slug));
+        Assert.Empty(beyond.Items);
+        Assert.Equal(drill.Slug, Assert.Single(inCategory.Items).Slug);
+        Assert.DoesNotContain(first.Items, item => item.Slug == breaker.Slug);
+        using var unknown = await client.GetAsync($"/api/public/availability/search?branch=nowhere&from={Tomorrow8}&to={Thursday17}", Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
     }
 
     [Fact]
