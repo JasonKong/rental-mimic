@@ -145,6 +145,10 @@ internal sealed class RepairConfiguration : IEntityTypeConfiguration<Repair>
     public const int MaxTextLength = 500;
     public const decimal MaxCost = 1_000_000m;
 
+    public const int MaxRepairerLength = 100;
+
+    public const int MaxLines = 50;
+
     public void Configure(EntityTypeBuilder<Repair> repair)
     {
         repair.ToTable("Repairs", table =>
@@ -154,6 +158,9 @@ internal sealed class RepairConfiguration : IEntityTypeConfiguration<Repair>
         });
         repair.Property(r => r.Description).HasMaxLength(MaxTextLength);
         repair.Property(r => r.ClosingNote).HasMaxLength(MaxTextLength);
+        repair.Property(r => r.Lines).HasColumnType("nvarchar(max)").HasDefaultValue("[]");
+        repair.Property(r => r.Repairer).HasMaxLength(MaxRepairerLength);
+        repair.Property(r => r.RepairerReference).HasMaxLength(MaxRepairerLength);
         repair.Property(r => r.Status).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
         repair.Property(r => r.Outcome).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
         repair.Property(r => r.Cost).HasPrecision(19, 2);

@@ -8,4 +8,8 @@
 
 export interface UpdateRepairRequest {
   description: string;
+  /** @nullable */
+  repairer?: string | null;
+  /** @nullable */
+  repairerReference?: string | null;
 }

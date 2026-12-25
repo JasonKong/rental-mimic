@@ -195,5 +195,13 @@ public sealed class Repair
 
     public string? ClosingNote { get; set; }
 
+    /// <summary>JSON: the parts and labour the cost is made of (M22); empty when it was given as one amount.</summary>
+    public string Lines { get; set; } = "[]";
+
+    /// <summary>Who outside the company does the work (M22), and their reference for it.</summary>
+    public string? Repairer { get; set; }
+
+    public string? RepairerReference { get; set; }
+
     public byte[] RowVersion { get; set; } = [];
 }

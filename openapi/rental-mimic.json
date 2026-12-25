@@ -14046,6 +14046,15 @@
               "null",
               "string"
             ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RepairLine"
+            }
           }
         }
       },
@@ -18593,6 +18602,41 @@
           }
         }
       },
+      "RepairLine": {
+        "required": [
+          "kind",
+          "description",
+          "quantity",
+          "unitCost"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RepairLineKind"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitCost": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "RepairLineKind": {
+        "enum": [
+          "Part",
+          "Labour"
+        ]
+      },
       "RepairOutcome": {
         "enum": [
           "Repaired",
@@ -18619,6 +18663,9 @@
           "closedAt",
           "closedByName",
           "closingNote",
+          "lines",
+          "repairer",
+          "repairerReference",
           "daysOpen",
           "version"
         ],
@@ -18700,6 +18747,24 @@
             ]
           },
           "closingNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairLine"
+            }
+          },
+          "repairer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repairerReference": {
             "type": [
               "null",
               "string"
@@ -20616,6 +20681,18 @@
         "properties": {
           "description": {
             "type": "string"
+          },
+          "repairer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repairerReference": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

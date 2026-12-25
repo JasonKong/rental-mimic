@@ -34,14 +34,18 @@ public sealed record RepairResponse(
     DateTimeOffset? ClosedAt,
     string? ClosedByName,
     string? ClosingNote,
+    IReadOnlyList<RepairLine> Lines,
+    string? Repairer,
+    string? RepairerReference,
     int DaysOpen,
     string Version);
 
 public sealed record OpenRepairRequest(string Description);
 
-public sealed record UpdateRepairRequest(string Description);
+public sealed record UpdateRepairRequest(string Description, string? Repairer = null, string? RepairerReference = null);
 
-public sealed record CloseRepairRequest(RepairOutcome Outcome, decimal? Cost = null, string? Note = null);
+/// <summary>How a repair ends. Give the cost as one amount, or as <c>lines</c> it is the sum of.</summary>
+public sealed record CloseRepairRequest(RepairOutcome Outcome, decimal? Cost = null, string? Note = null, IReadOnlyList<RepairLine>? Lines = null);
 
 public sealed class OpenRepairRequestValidator : AbstractValidator<OpenRepairRequest>
 {
@@ -50,7 +54,14 @@ public sealed class OpenRepairRequestValidator : AbstractValidator<OpenRepairReq
 
 public sealed class UpdateRepairRequestValidator : AbstractValidator<UpdateRepairRequest>
 {
-    public UpdateRepairRequestValidator() => RuleFor(r => r.Description).ValidRepairText();
+    public UpdateRepairRequestValidator()
+    {
+        RuleFor(r => r.Description).ValidRepairText();
+        RuleFor(r => r.Repairer).MaximumLength(RepairConfiguration.MaxRepairerLength)
+            .WithMessage($"Use at most {RepairConfiguration.MaxRepairerLength} characters.");
+        RuleFor(r => r.RepairerReference).MaximumLength(RepairConfiguration.MaxRepairerLength)
+            .WithMessage($"Use at most {RepairConfiguration.MaxRepairerLength} characters.");
+    }
 }
 
 public sealed class CloseRepairRequestValidator : AbstractValidator<CloseRepairRequest>
@@ -61,6 +72,13 @@ public sealed class CloseRepairRequestValidator : AbstractValidator<CloseRepairR
         RuleFor(r => r.Cost).InclusiveBetween(0m, RepairConfiguration.MaxCost)
             .WithMessage($"Use an amount from 0 to {RepairConfiguration.MaxCost:0}.")
             .Must(c => c is null || decimal.Round(c.Value, 2) == c.Value).WithMessage("Use at most two decimals.");
+        RuleFor(r => r.Lines).Must(l => l is null || l.Count <= RepairConfiguration.MaxLines)
+            .WithMessage($"Use at most {RepairConfiguration.MaxLines} lines.");
+        RuleForEach(r => r.Lines).NotNull().SetValidator(new RepairLineValidator());
+        RuleFor(r => r.Cost).Null().When(r => r.Lines is { Count: > 0 }).WithMessage("Give the cost or the lines, not both.");
+        RuleFor(r => r.Lines).Must(l => l!.Sum(x => x.Amount) <= RepairConfiguration.MaxCost)
+            .When(r => r.Lines is { Count: > 0 } && r.Lines.All(x => x is { Quantity: > 0 and <= RepairLineValidator.MaxQuantity, UnitCost: >= 0 and <= RepairConfiguration.MaxCost }))
+            .WithMessage($"The lines add up to more than {RepairConfiguration.MaxCost:0}.");
         RuleFor(r => r.Note).MaximumLength(RepairConfiguration.MaxTextLength)
             .WithMessage($"Use at most {RepairConfiguration.MaxTextLength} characters.");
     }
@@ -146,6 +164,9 @@ internal static class RepairViews
             repair.ClosedAt is { } closed ? BranchTime.AtBranch(closed, row.TimeZoneId) : null,
             row.ClosedByName,
             repair.ClosingNote,
+            RepairLine.Read(repair.Lines),
+            repair.Repairer,
+            repair.RepairerReference,
             Math.Max(0, until.DayNumber - opened.DayNumber),
             ETags.ToVersion(repair.RowVersion));
     }
@@ -329,7 +350,7 @@ public static class RepairEndpoints
         return TypedResults.Created($"/api/repairs/{repair.Id}", RepairViews.ToResponse(row, now));
     }
 
-    /// <summary>Corrects the description of an open repair; needs <c>If-Match</c>.</summary>
+    /// <summary>Corrects the description of an open repair and names its outside repairer; needs <c>If-Match</c>.</summary>
     private static async Task<Results<Ok<RepairResponse>, ProblemHttpResult, ValidationProblem>> UpdateAsync(
         int id,
         UpdateRepairRequest request,
@@ -358,6 +379,8 @@ public static class RepairEndpoints
         }
 
         repair.Description = request.Description.Trim();
+        repair.Repairer = string.IsNullOrWhiteSpace(request.Repairer) ? null : request.Repairer.Trim();
+        repair.RepairerReference = string.IsNullOrWhiteSpace(request.RepairerReference) ? null : request.RepairerReference.Trim();
         if (await TrySaveAsync(db, ct) is { } problem)
         {
             return problem;
@@ -412,7 +435,9 @@ public static class RepairEndpoints
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         repair.Status = RepairStatus.Closed;
         repair.Outcome = request.Outcome;
-        repair.Cost = request.Cost;
+        var lines = (request.Lines ?? []).Select(l => l with { Description = l.Description.Trim() }).ToList();
+        repair.Lines = RepairLine.Write(lines);
+        repair.Cost = lines.Count > 0 ? lines.Sum(l => l.Amount) : request.Cost;
         repair.ClosedAt = now;
         repair.ClosedBy = userId;
         repair.ClosingNote = note;
