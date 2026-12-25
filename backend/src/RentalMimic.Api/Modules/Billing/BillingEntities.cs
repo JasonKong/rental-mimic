@@ -195,8 +195,57 @@ public sealed class CreditNoteCounter
     public int Last { get; set; }
 }
 
+/// <summary>
+/// A debit note (M22): charges added to an invoice that billed too little, or a credit note taken
+/// back. Insert only. <c>Total</c> is the four figures added up.
+/// </summary>
+public sealed class DebitNote : IInsertOnly
+{
+    public int Id { get; init; }
+
+    public int InvoiceId { get; init; }
+
+    public int OrderId { get; init; }
+
+    /// <summary><c>&lt;RegionCode&gt;-DN-&lt;000000&gt;</c>, with no gaps within a region.</summary>
+    public string Number { get; init; } = string.Empty;
+
+    public DateTimeOffset IssuedAt { get; init; }
+
+    public int IssuedBy { get; init; }
+
+    public string Reason { get; init; } = string.Empty;
+
+    /// <summary>The credit note this takes back; null for more charges.</summary>
+    public int? ReversesCreditNoteId { get; init; }
+
+    /// <summary>JSON: the lines charged.</summary>
+    public string Lines { get; init; } = "[]";
+
+    public decimal HireNet { get; init; }
+
+    public decimal HireTax { get; init; }
+
+    public decimal ChargesNet { get; init; }
+
+    public decimal ChargesTax { get; init; }
+
+    public decimal Total { get; init; }
+}
+
+/// <summary>The last debit note number a region has used (M22).</summary>
+public sealed class DebitNoteCounter
+{
+    public int RegionId { get; set; }
+
+    public int Last { get; set; }
+}
+
 public static class BillingDb
 {
+    public const string DebitNotesTrigger = "DebitNotes_InsertOnly";
+
+    public static DbSet<DebitNote> DebitNotes(this AppDbContext db) => db.Set<DebitNote>();
     public const string CreditNotesTrigger = "CreditNotes_InsertOnly";
 
     public static DbSet<CreditNote> CreditNotes(this AppDbContext db) => db.Set<CreditNote>();
@@ -341,6 +390,51 @@ internal sealed class CreditNoteConfiguration : IEntityTypeConfiguration<CreditN
         note.HasOne<Invoice>().WithMany().HasForeignKey(n => n.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         note.HasOne<Order>().WithMany().HasForeignKey(n => n.OrderId).OnDelete(DeleteBehavior.Restrict);
         note.HasOne<AppUser>().WithMany().HasForeignKey(n => n.IssuedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class DebitNoteConfiguration : IEntityTypeConfiguration<DebitNote>
+{
+    public void Configure(EntityTypeBuilder<DebitNote> note)
+    {
+        note.ToTable("DebitNotes", table =>
+        {
+            table.HasTrigger(BillingDb.DebitNotesTrigger);
+            table.HasCheckConstraint("CK_DebitNotes_Json", "ISJSON([Lines]) = 1");
+            table.HasCheckConstraint(
+                "CK_DebitNotes_Amounts",
+                "[HireNet] >= 0 AND [HireTax] >= 0 AND [ChargesNet] >= 0 AND [ChargesTax] >= 0 AND [Total] > 0"
+                + " AND [Total] = [HireNet] + [HireTax] + [ChargesNet] + [ChargesTax]");
+        });
+        note.HasIndex(n => n.InvoiceId);
+        note.HasIndex(n => n.OrderId);
+        note.HasIndex(n => n.Number).IsUnique();
+        // A credit note is taken back at most once.
+        note.HasIndex(n => n.ReversesCreditNoteId).IsUnique();
+        note.Property(n => n.Number).HasMaxLength(30).IsUnicode(false);
+        note.Property(n => n.Reason).HasMaxLength(CreditNoteConfiguration.MaxReasonLength);
+        note.Property(n => n.Lines).HasColumnType("nvarchar(max)");
+        foreach (var amount in new[] { nameof(DebitNote.HireNet), nameof(DebitNote.HireTax), nameof(DebitNote.ChargesNet),
+            nameof(DebitNote.ChargesTax), nameof(DebitNote.Total) })
+        {
+            note.Property(amount).HasPrecision(19, 2);
+        }
+
+        note.HasOne<Invoice>().WithMany().HasForeignKey(n => n.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        note.HasOne<Order>().WithMany().HasForeignKey(n => n.OrderId).OnDelete(DeleteBehavior.Restrict);
+        note.HasOne<CreditNote>().WithMany().HasForeignKey(n => n.ReversesCreditNoteId).OnDelete(DeleteBehavior.Restrict);
+        note.HasOne<AppUser>().WithMany().HasForeignKey(n => n.IssuedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class DebitNoteCounterConfiguration : IEntityTypeConfiguration<DebitNoteCounter>
+{
+    public void Configure(EntityTypeBuilder<DebitNoteCounter> counter)
+    {
+        counter.ToTable("DebitNoteCounters", table => table.HasCheckConstraint("CK_DebitNoteCounters_Last", "[Last] >= 1"));
+        counter.HasKey(c => c.RegionId);
+        counter.Property(c => c.RegionId).ValueGeneratedNever();
+        counter.HasOne<Region>().WithMany().HasForeignKey(c => c.RegionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

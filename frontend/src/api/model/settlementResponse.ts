@@ -25,6 +25,7 @@ export interface SettlementResponse {
   balance: Money;
   credited: Money;
   writtenOff: Money;
+  debited: Money;
   /** @nullable */
   invoiceNumber: string | null;
   canWriteOff: boolean;

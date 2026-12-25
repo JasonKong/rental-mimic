@@ -58,6 +58,7 @@ const figures = (revenue: string, invoices = 1) => ({
   revenue,
   tax: '10.00',
   writtenOff: '0.00',
+  debited: '0.00',
   credited: '0.00',
 });
 

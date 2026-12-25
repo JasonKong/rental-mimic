@@ -181,6 +181,7 @@ describe('OrderPanel', () => {
           balance: nzd('0.00'),
           credited: nzd('0.00'),
           writtenOff: nzd('0.00'),
+          debited: nzd('0.00'),
           invoiceNumber: 'AKL-INV-000007',
         },
       }),
@@ -215,6 +216,7 @@ describe('OrderPanel', () => {
     chargesNet: nzd('100.00'),
     chargesTax: nzd('15.00'),
     total: nzd('115.00'),
+    reversedByNumber: null,
   };
 
   it('lists the credit notes of a closed order, and what we owe', async () => {
@@ -231,6 +233,7 @@ describe('OrderPanel', () => {
           balance: nzd('-115.00'),
           credited: nzd('115.00'),
           writtenOff: nzd('0.00'),
+          debited: nzd('0.00'),
           invoiceNumber: 'AKL-INV-000007',
         },
       }),

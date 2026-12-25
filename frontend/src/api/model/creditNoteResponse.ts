@@ -28,4 +28,6 @@ export interface CreditNoteResponse {
   chargesNet: Money;
   chargesTax: Money;
   total: Money;
+  /** @nullable */
+  reversedByNumber: string | null;
 }

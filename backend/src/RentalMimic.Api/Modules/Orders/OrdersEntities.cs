@@ -49,6 +49,8 @@ public enum OrderEventType
 
     /// <summary>A credit note was issued for a closed order (M21); the status does not change.</summary>
     CreditNoteIssued,
+    DebitNoteIssued,
+    CreditNoteReversed,
 }
 
 /// <summary>

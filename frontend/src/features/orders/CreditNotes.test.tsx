@@ -52,6 +52,7 @@ const note: CreditNoteResponse = {
   chargesNet: nzd('100.00'),
   chargesTax: nzd('15.00'),
   total: nzd('115.00'),
+  reversedByNumber: null,
 };
 
 const notes: CreditNotesResponse = {
@@ -75,6 +76,7 @@ const notes: CreditNotesResponse = {
     },
   ],
   canIssue: true,
+  reversibleId: null,
   version: 'v1',
 };
 

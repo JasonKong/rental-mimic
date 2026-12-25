@@ -184,8 +184,8 @@ public static class SettlementEndpoints
         });
 
     /// <summary>
-    /// Takes a payment or gives a refund, while the order is on rent or returned, or gives a
-    /// refund on a closed one that a credit note left owing money (M21). A payment is at
+    /// Takes a payment or gives a refund, while the order is on rent or returned, or on a closed
+    /// one that a credit note (M21) or a debit note (M22) left unsettled. A payment is at
     /// most the balance, and only while the customer owes money; a refund is at most what the
     /// branch owes, and only while it owes. So an order is never overpaid and money is never given
     /// back that was not paid.
@@ -196,12 +196,13 @@ public static class SettlementEndpoints
         {
             var figures = await SettlementViews.FiguresAsync(context.Db, order, context.Ct);
             var balance = figures.Balance;
-            var refundOfClosed = order.Status == OrderStatus.Closed && request.Kind == PaymentKind.Refund && balance < 0m;
-            if (order.Status is not (OrderStatus.OnRent or OrderStatus.Returned) && !refundOfClosed)
+            var closedAndUnsettled = order.Status == OrderStatus.Closed
+                && (request.Kind == PaymentKind.Refund ? balance < 0m : balance > 0m);
+            if (order.Status is not (OrderStatus.OnRent or OrderStatus.Returned) && !closedAndUnsettled)
             {
                 return ApiProblem.Conflict(
                     ErrorCodes.InvalidTransition, "The order's status does not allow this.",
-                    "Money is taken or given back while an order is on rent or returned, or given back on a closed order that owes it.");
+                    "Money is taken or given back while an order is on rent or returned, or on a closed order that a credit or debit note left unsettled.");
             }
 
             var amount = decimal.Round(request.Amount, 2);

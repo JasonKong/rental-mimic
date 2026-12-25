@@ -45,6 +45,7 @@ function Revenue() {
     (block) =>
       block.totals.invoices === 0 &&
       block.payments.length === 0 &&
+      block.totals.debited === '0.00' &&
       block.totals.credited === '0.00',
   );
 
@@ -92,6 +93,12 @@ function figuresColumns(block: RevenueCurrencyBlock) {
     { key: 'hire', title: 'Hire', align: 'right' as const, render: money((f) => f.hire) },
     { key: 'charges', title: 'Charges', align: 'right' as const, render: money((f) => f.charges) },
     {
+      key: 'debited',
+      title: 'Debited',
+      align: 'right' as const,
+      render: money((f) => f.debited),
+    },
+    {
       key: 'credited',
       title: 'Credited',
       align: 'right' as const,
@@ -133,7 +140,7 @@ function CurrencyBlock({ block }: { block: RevenueCurrencyBlock }) {
   return (
     <section aria-label={`${block.currency} revenue`} style={{ marginBottom: 32 }}>
       <Typography.Title level={4}>{block.currency}</Typography.Title>
-      <Descriptions size="small" column={6} style={{ marginBottom: 16 }}>
+      <Descriptions size="small" column={7} style={{ marginBottom: 16 }}>
         <Descriptions.Item label="Invoices">{block.totals.invoices}</Descriptions.Item>
         <Descriptions.Item label="Revenue">
           {formatAmount(block.currency, block.totals.revenue)}
@@ -146,6 +153,9 @@ function CurrencyBlock({ block }: { block: RevenueCurrencyBlock }) {
         </Descriptions.Item>
         <Descriptions.Item label="Charges">
           {formatAmount(block.currency, block.totals.charges)}
+        </Descriptions.Item>
+        <Descriptions.Item label="Debited">
+          {formatAmount(block.currency, block.totals.debited)}
         </Descriptions.Item>
         <Descriptions.Item label="Credited">
           {formatAmount(block.currency, block.totals.credited)}

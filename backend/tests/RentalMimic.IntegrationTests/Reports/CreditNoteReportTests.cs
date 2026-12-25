@@ -30,7 +30,7 @@ public sealed class CreditNoteReportTests(ApiFactory api) : CreditNoteTestBase(a
         var report = await RevenueAsync(manager, Query);
 
         var nzd = report.Currencies.Single(c => c.Currency == Currency.NZD);
-        Assert.Equal(new RevenueFigures(1, "540.00", "100.00", "140.00", "500.00", "75.00", "0.00"), nzd.Totals);
+        Assert.Equal(new RevenueFigures(1, "540.00", "100.00", "0.00", "140.00", "500.00", "75.00", "0.00"), nzd.Totals);
         Assert.Equal([("Excavators", "500.00")], nzd.Categories.Select(c => (c.Category, c.Hire)));
         Assert.Equal([("Cleaning", "0.00")], nzd.Charges.Select(c => (c.Type, c.Net)));
     }

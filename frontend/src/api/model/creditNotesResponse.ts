@@ -12,5 +12,7 @@ export interface CreditNotesResponse {
   notes: CreditNoteResponse[];
   lines: CreditableLine[];
   canIssue: boolean;
+  /** @nullable */
+  reversibleId: number | null;
   version: string;
 }
