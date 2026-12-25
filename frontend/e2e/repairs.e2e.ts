@@ -65,3 +65,43 @@ test('a repair takes a unit out of the free count until it is closed, and its co
   await page.goto('/reports/repairs?from=2027-03-01&to=2027-03-31');
   await expect(page.getByText('NZD 123.45').first()).toBeVisible();
 });
+
+test('a repair booked for later is started from the branch and closed', async ({
+  page,
+  signIn,
+}) => {
+  await signIn('admin@example.test');
+
+  const branches = (await (await page.request.get('/api/branches?pageSize=100')).json()) as {
+    items: { id: number; code: string }[];
+  };
+  const branch = branches.items.find((b) => b.code === 'AKL01')?.id ?? 0;
+  const due = (await (
+    await page.request.get(`/api/branches/${branch}/service-due`)
+  ).json()) as Due[];
+  const unit = due.at(-2);
+  if (!unit) {
+    throw new Error('The seed has too few units due for service at Auckland.');
+  }
+
+  await page.goto(`/assets/${unit.assetId}`);
+  await page.getByRole('button', { name: 'Send for repair' }).click();
+  const booking = page.getByRole('dialog');
+  await booking.getByText('Book for later').click();
+  await booking.getByLabel('What is wrong').fill('Annual refit in the e2e test');
+  await booking.getByLabel('Starts (branch time)').fill('2027-07-06T08:00');
+  await booking.getByLabel('Days').fill('2');
+  await booking.getByRole('button', { name: 'Book the repair' }).click();
+  await closeNotice(page, `A repair of ${unit.assetTag} is booked.`);
+
+  await page.goto(`/branches/${branch}?tab=repairs`);
+  await page.getByText('Booked', { exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: unit.assetTag });
+  await row.getByRole('button', { name: 'Start' }).click();
+  await closeNotice(page, `${unit.assetTag} is under repair.`);
+
+  await page.getByText('Open', { exact: true }).click();
+  await row.getByRole('button', { name: 'Close repair' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close repair' }).click();
+  await closeNotice(page, `${unit.assetTag} is back in service.`);
+});

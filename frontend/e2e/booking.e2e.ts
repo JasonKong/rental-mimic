@@ -365,3 +365,111 @@ test('a customer pays the deposit from the order page, cancels online, and has i
   await expect(depositStatus).toHaveText('Refunded');
   await expectNoSeriousProblem(page, 'an order cancelled with its deposit refunded');
 });
+
+test('money goes back to the card an online deposit was paid with, and a debit note charges more', async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await page.clock.install({ time: start });
+  const from = '2027-03-02T14:00';
+  const to = '2027-03-03T16:00';
+  const product = await bookableProduct(request, from, to);
+
+  // Booked through the API and the deposit paid on the fake provider's page, as above.
+  const shop = page.request;
+  const login = await shop.post(`${storefrontUrl}/api/shop/auth/login`, {
+    data: { email: customer.email, password: password() },
+  });
+  expect(login.status()).toBe(200);
+  const added = await shop.post(`${storefrontUrl}/api/shop/cart/lines`, {
+    data: { product: product.slug, quantity: 1, branch: 'auckland', pickupAt: from, returnAt: to },
+  });
+  expect(added.status()).toBe(200);
+  const cart = (await added.json()) as { version: string; price: { total: { amount: string } } };
+  const placed = await shop.post(`${storefrontUrl}/api/shop/orders`, {
+    data: { expectedTotal: cart.price.total.amount },
+    headers: { 'If-Match': `"${cart.version}"`, 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const { number } = (await placed.json()) as { number: string };
+  await page.goto(`/account/orders/${number}`);
+  await page.getByRole('button', { name: 'Pay the deposit' }).click();
+  await page.getByRole('button', { name: /^Pay \$[\d,]+\.\d{2}$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/account/orders/${number}\\?paid=1$`));
+
+  // The region's manager hires it out, takes it back, is paid the rest and closes the order.
+  const staff = await browser.newContext({ baseURL: backOffice });
+  const office = await staff.newPage();
+  await office.clock.install({ time: start });
+  await office.goto('/sign-in');
+  await office.getByLabel('Email', { exact: true }).fill('north.manager@example.test');
+  await office.getByLabel('Password', { exact: true }).fill(password());
+  await office.getByRole('button', { name: 'Sign in' }).click();
+  await expect(office.getByRole('heading', { name: /^Welcome, / })).toBeVisible();
+  await office.goto('/orders?source=Online');
+  await office.getByRole('link', { name: number, exact: true }).click();
+  await expect(office).toHaveURL(/\/orders\/\d+$/);
+  const orderPath = new URL(office.url()).pathname;
+
+  const actions = office.getByRole('group', { name: 'Order actions' });
+  await actions.getByRole('button', { name: 'Check out' }).click();
+  const checkOut = office.getByRole('dialog');
+  const unit = checkOut.getByRole('group', { name: /, allocated [A-Z]{3}-\d{4}$/ });
+  const tag = (await unit.getAttribute('aria-label'))?.match(/[A-Z]{3}-\d{4}$/)?.[0] ?? '';
+  await unit.getByLabel('Tag', { exact: true }).fill(tag);
+  await checkOut.getByRole('button', { name: 'Check out' }).click();
+  await closeNotice(office, `Order ${number} checked out.`);
+  await actions.getByRole('button', { name: 'Check in' }).click();
+  await office.getByRole('dialog').getByRole('button', { name: 'Check in' }).click();
+  await closeNotice(office, `Order ${number} checked in.`);
+
+  const money = office.getByRole('region', { name: 'Settlement' });
+  await money.getByRole('button', { name: 'Take payment' }).click();
+  await office.getByRole('dialog').getByRole('button', { name: 'Record payment' }).click();
+  await closeNotice(office, `Payment recorded on order ${number}.`);
+  await actions.getByRole('button', { name: 'Close' }).click();
+  await office.getByRole('button', { name: 'Close and invoice' }).click();
+  await closeNotice(office, `Order ${number} closed.`);
+
+  // A credit note leaves the branch owing, and the money goes back to the card.
+  const orderId = orderPath.split('/').pop();
+  const notes = (await (
+    await office.request.get(`/api/orders/${orderId}/credit-notes`)
+  ).json()) as { version: string };
+  const credited = await office.request.post(`/api/orders/${orderId}/credit-notes`, {
+    data: { reason: 'A scratch was there before', lines: [{ kind: 'Hire', index: 0, amount: 10 }] },
+    headers: { 'If-Match': `"${notes.version}"`, 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(credited.status()).toBe(200);
+  await office.reload();
+  await money.getByRole('button', { name: 'Return to card' }).click();
+  await office.getByRole('dialog').getByRole('button', { name: 'Return to card' }).click();
+  await closeNotice(office, `Money returned to the card for order ${number}.`);
+  await expect(money.getByText('Settled')).toBeVisible();
+
+  // A debit note charges for something found later; the customer reads it on the storefront.
+  await office.goto(`${orderPath}/invoice`);
+  await office.getByRole('button', { name: 'Issue debit note' }).click();
+  const debiting = office.getByRole('dialog');
+  await debiting.getByLabel('What it is for').fill('A missing fuel cap');
+  await debiting.getByLabel('Amount before tax').fill('20');
+  await debiting.getByLabel('Reason').fill('Found after the return');
+  await debiting.getByRole('button', { name: 'Issue debit note' }).click();
+  await closeNotice(office, 'Debit note issued.');
+  const noteNumber = (
+    await office
+      .getByRole('region', { name: 'Debit notes' })
+      .getByRole('link', { name: /^[A-Z]+-DN-\d{6}$/ })
+      .innerText()
+  ).trim();
+  await staff.close();
+
+  await page.goto(`/account/orders/${number}`);
+  await page.getByRole('link', { name: `Debit note ${noteNumber}` }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Debit note ${noteNumber}` }),
+  ).toBeVisible();
+  await expect(page.getByText('A missing fuel cap')).toBeVisible();
+});
