@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RentalMimic.Api.Infrastructure.Data;
+using RentalMimic.Api.Infrastructure.Sms;
 using RentalMimic.Api.Infrastructure.Telemetry;
 using RentalMimic.Api.Modules.Branches;
 
@@ -17,11 +18,23 @@ public enum ReminderKind
 
     /// <summary>An order on rent more than 2 hours past its planned return.</summary>
     ReturnOverdue,
+
+    /// <summary>A quote whose validity ends today or tomorrow, by the branch's date (M22).</summary>
+    QuoteLapsing,
 }
 
-/// <summary>An order as the planner sees it: its status, planned times and the reminders already sent.</summary>
+/// <summary>
+/// An order as the planner sees it: its status, planned times and the reminders already sent. The
+/// two dates matter only to a quote: the last day it can be confirmed, and today at its branch.
+/// </summary>
 public sealed record ReminderCandidate(
-    int OrderId, OrderStatus Status, DateTimeOffset PickupAt, DateTimeOffset ReturnAt, IReadOnlySet<ReminderKind> Sent);
+    int OrderId,
+    OrderStatus Status,
+    DateTimeOffset PickupAt,
+    DateTimeOffset ReturnAt,
+    IReadOnlySet<ReminderKind> Sent,
+    DateOnly QuoteValidUntil = default,
+    DateOnly Today = default);
 
 /// <summary>
 /// Which reminders an order is due for (M19). Pure: no <c>DbContext</c> and no clock; the time is
@@ -40,6 +53,10 @@ public static class ReminderPlanner
         var due = new List<ReminderKind>(2);
         switch (order.Status)
         {
+            case OrderStatus.Quote when now < order.PickupAt
+                && order.QuoteValidUntil >= order.Today && order.QuoteValidUntil <= order.Today.AddDays(1):
+                due.Add(ReminderKind.QuoteLapsing);
+                break;
             case OrderStatus.Reserved when now >= order.PickupAt - Ahead && now < order.PickupAt:
                 due.Add(ReminderKind.PickupTomorrow);
                 break;
@@ -91,8 +108,8 @@ internal sealed class OrderReminderConfiguration : IEntityTypeConfiguration<Orde
 public interface IReminderNotices
 {
     /// <summary>
-    /// Queues the email for the order's customer, inside the job's transaction. False when the
-    /// customer has no email address, so nothing was queued.
+    /// Queues the email, and a text when the customer has a phone number (M22), inside the job's
+    /// transaction. False when the customer has neither, so nothing was queued.
     /// </summary>
     Task<bool> SendAsync(Order order, ReminderKind kind, DateTimeOffset now, CancellationToken ct);
 }
@@ -149,6 +166,8 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
             }
         }
 
+        await using var texts = scopes.CreateAsyncScope();
+        await texts.ServiceProvider.GetRequiredService<SmsDelivery>().SendPendingAsync(ct);
         return new ReminderJobRun(sent, noEmail);
     }
 
@@ -166,12 +185,16 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
         var soon = now + ReminderPlanner.Ahead;
         var enabled = db.Set<Branch>().Where(b => b.RemindersEnabled).Select(b => b.Id);
         var skip = seen.ToList();
+        // A day either side of the quotes' two days, whatever a branch's time zone makes of today.
+        var from = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-1);
+        var to = from.AddDays(4);
         var orders = await db.Orders().AsNoTracking()
             .Where(o => enabled.Contains(o.BranchId) && !skip.Contains(o.Id))
             .Where(o => (o.Status == OrderStatus.Reserved && o.PickupAt <= soon && o.PickupAt > now)
-                || (o.Status == OrderStatus.OnRent && o.ReturnAt <= soon))
+                || (o.Status == OrderStatus.OnRent && o.ReturnAt <= soon)
+                || (o.Status == OrderStatus.Quote && o.QuoteValidUntil >= from && o.QuoteValidUntil <= to && o.PickupAt > now))
             .OrderBy(o => o.PickupAt)
-            .Select(o => new { o.Id, o.Status, o.PickupAt, o.ReturnAt })
+            .Join(db.Set<Branch>(), o => o.BranchId, b => b.Id, (o, b) => new { o.Id, o.Status, o.PickupAt, o.ReturnAt, o.QuoteValidUntil, b.TimeZoneId })
             .Take(DefaultBatchSize * 10)
             .ToListAsync(ct);
         var ids = orders.Select(o => o.Id).ToList();
@@ -180,7 +203,9 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
             .ToDictionary(g => g.Key, g => (IReadOnlySet<ReminderKind>)g.Select(r => r.Kind).ToHashSet());
         return orders
             .Where(o => ReminderPlanner.Due(
-                new ReminderCandidate(o.Id, o.Status, o.PickupAt, o.ReturnAt, sent.GetValueOrDefault(o.Id) ?? new HashSet<ReminderKind>()), now).Count > 0)
+                new ReminderCandidate(
+                    o.Id, o.Status, o.PickupAt, o.ReturnAt, sent.GetValueOrDefault(o.Id) ?? new HashSet<ReminderKind>(),
+                    o.QuoteValidUntil, BranchRules.LocalDate(now, o.TimeZoneId)), now).Count > 0)
             .Select(o => o.Id)
             .Take(BatchSize)
             .ToList();
@@ -197,7 +222,9 @@ public sealed partial class ReminderJob(IServiceScopeFactory scopes, TimeProvide
         }
 
         var already = (await db.Set<OrderReminder>().Where(r => r.OrderId == orderId).Select(r => r.Kind).ToListAsync(ct)).ToHashSet();
-        var due = ReminderPlanner.Due(new ReminderCandidate(order.Id, order.Status, order.PickupAt, order.ReturnAt, already), now);
+        var zone = await db.Set<Branch>().Where(b => b.Id == order.BranchId).Select(b => b.TimeZoneId).SingleAsync(ct);
+        var due = ReminderPlanner.Due(
+            new ReminderCandidate(order.Id, order.Status, order.PickupAt, order.ReturnAt, already, order.QuoteValidUntil, BranchRules.LocalDate(now, zone)), now);
         var notices = scope.ServiceProvider.GetRequiredService<IReminderNotices>();
         var outcome = Outcome.None;
         foreach (var kind in due)

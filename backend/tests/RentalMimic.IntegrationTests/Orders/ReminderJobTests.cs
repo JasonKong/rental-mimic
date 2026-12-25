@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using RentalMimic.Api.Infrastructure.Email;
+using RentalMimic.Api.Infrastructure.Sms;
+using RentalMimic.Api.Modules.Customers;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.Api.Modules.Shop;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -21,6 +23,10 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
 
     private async Task<List<EmailMessage>> ReminderEmailsAsync() =>
         (await Api.EmailsAsync()).Where(m => m.Purpose == ShopEmails.Purposes.Reminder).ToList();
+
+    /// <summary>Leaves the walk-in customer with neither an email address nor a phone to text.</summary>
+    private Task ForgetPhonesAsync() => Api.QueryAsync(db => db.Set<Customer>().Where(c => c.Email == null)
+        .ExecuteUpdateAsync(set => set.SetProperty(c => c.Phone, (string?)null), Ct));
 
     private async Task<OrderResponse> ReservedForAccountAsync(string pickup = Tomorrow8, string back = Thursday17)
     {
@@ -63,6 +69,26 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task A_quote_gets_one_reminder_the_day_before_it_lapses_by_email_and_text()
+    {
+        await Api.QueryAsync(db => db.Set<Customer>().Where(c => c.Id == Account.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(c => c.Phone, "021 555 0100"), Ct));
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var quote = await CreateOrderAsync(staff, NewOrder(customerId: Account.Id, pickupAt: "2027-05-04T08:00", returnAt: "2027-05-06T17:00"));
+        Assert.Equal(new ReminderJobRun(0, 0), await Job.RunAsync(Ct));
+
+        Api.Time.Advance(TimeSpan.FromDays(OrderStateMachine.QuoteValidDays - 1));
+
+        Assert.Equal(new ReminderJobRun(1, 0), await Job.RunAsync(Ct));
+        Assert.Equal(new ReminderJobRun(0, 0), await Job.RunAsync(Ct));
+        Assert.Equal((quote.Id, ReminderKind.QuoteLapsing), (await RemindersAsync()).Select(r => (r.OrderId, r.Kind)).Single());
+        Assert.Contains(quote.Number, Assert.Single(await ReminderEmailsAsync()).TextBody, StringComparison.Ordinal);
+        var text = Assert.Single(await Api.QueryAsync(db => db.Set<SmsMessage>().AsNoTracking().ToListAsync(Ct)));
+        Assert.Equal(("021 555 0100", Api.Time.GetUtcNow()), (text.To, text.SentAt!.Value));
+        Assert.Contains(quote.Number, text.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_cancelled_order_gets_nothing()
     {
         var order = await ReservedForAccountAsync();
@@ -77,6 +103,7 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
     [Fact]
     public async Task A_customer_with_no_email_is_skipped_and_nothing_is_recorded()
     {
+        await ForgetPhonesAsync();
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
         await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder()));
 
@@ -89,6 +116,7 @@ public sealed class ReminderJobTests(ApiFactory api) : OrderTestBase(api)
     [Fact]
     public async Task Orders_with_no_email_do_not_starve_the_orders_behind_them_when_a_batch_is_small()
     {
+        await ForgetPhonesAsync();
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
         await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder(pickupAt: "2027-03-02T08:00", returnAt: "2027-03-02T09:00")));
         await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder(pickupAt: "2027-03-02T10:00", returnAt: "2027-03-02T11:00")));

@@ -225,6 +225,16 @@ public sealed class ShopEmails(EmailOutbox outbox, IOptions<EmailOptions> option
         outbox.Queue(to, Purposes.Reminder, email.Build());
     }
 
+    /// <summary>A quote that can be confirmed for only a day or so more (M22).</summary>
+    public void QueueQuoteLapsing(string to, string? name, string orderNumber, Branch branch, DateOnly validUntil) => outbox.Queue(
+        to,
+        Purposes.Reminder,
+        new EmailBuilder($"Your quote {orderNumber} from Mimic Hire ends soon")
+            .Paragraph(Greeting(name))
+            .Paragraph($"Your quote {orderNumber} from {branch.Name} is good until {validUntil.ToString("ddd d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}.")
+            .Paragraph($"To book it, call the branch on {branch.Phone}.")
+            .Build());
+
     private static string Clock(TimeOnly time) => time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A time as the branch's clock shows it, such as "Tue 2 Mar 2027, 8:00 AM".</summary>

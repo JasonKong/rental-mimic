@@ -19017,7 +19017,8 @@
         "enum": [
           "PickupTomorrow",
           "ReturnTomorrow",
-          "ReturnOverdue"
+          "ReturnOverdue",
+          "QuoteLapsing"
         ]
       },
       "RepairFigures": {
