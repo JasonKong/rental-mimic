@@ -1720,7 +1720,7 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 - A repair can list **parts and labour**: lines of kind, description, quantity and unit cost. With lines, the cost is their sum; without them it is one amount, as before.
 - A repair can name an **outside repairer** and their reference.
-- A repair can be **scheduled** to start later, with a number of days. It books a maintenance block for them and leaves the unit in service. Staff start it, which opens it and moves the unit to `UnderRepair`, or cancel it, which releases the block. A unit has at most one repair that is open or scheduled.
+- A repair can be **scheduled** to start later, with a number of days. It books a maintenance block for them and leaves the unit in service. Staff start it, which opens it and moves the unit to `UnderRepair`, or cancel it, which releases the block. A unit has at most one repair that is open or scheduled. The block of a scheduled repair cannot be released on its own, and checking the unit in damaged starts the booked repair.
 
 **4. Finding equipment and reminders.**
 
@@ -1731,10 +1731,12 @@ Once the owner has chosen and agreed to the cost, the rest is written for option
 
 **5. Accounts.**
 
-- A customer can turn on **two-factor sign-in** on the storefront, with an authenticator app and recovery codes, as staff can since M10.
-- A daily job deletes **customer logins whose email was never confirmed** seven days after they were made.
+- A customer can turn on **two-factor sign-in** on the storefront, with an authenticator app and recovery codes, as staff can since M10. The sign-in request carries the code, or a recovery code, together with the password, so the API keeps no half-signed-in state; a wrong code counts towards the lockout. Staff cannot turn it off for a customer: one who loses both the app and the recovery codes cannot sign in.
+- A daily job deletes **customer logins whose email was never confirmed** seven days after they registered, unless the login has a cart or is linked to a customer. The audit log keeps what it says about them, so `AuditEntries` no longer has foreign keys to the users, and the deletion adds an entry without the email address.
 
 **6. Seed, measurement and tests.** The seed gives each branch a debit note, a reversed credit note, a repair with lines and a repairer, and a scheduled repair. The reports and the new searches are measured on the large seed (targets as in M17 and M18). Unit tests cover the calculators and planners, integration tests every endpoint with the role matrix, Vitest the screens, and the end-to-end tests a debit note, a deposit returned to the card, a scheduled repair and a customer with two-factor sign-in.
+
+**Measured.** On the large seed (10,000 assets, 99,747 bookings), in Release, 10 timed runs after 10 to warm up, at Auckland, a quarter ending today, on a development machine busy with other work: revenue took a median of 208 ms for one branch and 1,149 ms for all seven; receivables 208 ms and 1,359 ms; utilisation 262 ms and 1,495 ms; the public search that lists only what is free 28 ms, and 18 ms with a word to find. All are inside the targets, and no index was added. Two earlier runs on the same machine under a heavier load went over the targets for receivables or revenue; the M22 report has them.
 
 **Open questions.** Real text messages and a real card refund need outside services and keys, and are not part of M22. A debit note has no due date and no interest.
 
