@@ -27,7 +27,7 @@ import { ApiError } from '../../app/http';
 import { formatMoney } from '../quotes/quoteFormat';
 import { refreshSettlement } from './orderCache';
 import { formatOrderTime } from './orderFormat';
-import { ChargeDialog, PaymentDialog } from './settlementDialogs';
+import { CardReturnDialog, ChargeDialog, PaymentDialog } from './settlementDialogs';
 import {
   balanceSide,
   chargeTypeLabels,
@@ -45,13 +45,14 @@ const depositStatusNames = {
   RefundFailed: 'refund failed',
 } as const;
 
-type Dialog = 'charge' | 'payment' | 'refund' | null;
+type Dialog = 'charge' | 'payment' | 'refund' | 'card' | null;
 
 /**
  * An order's money (M16): the hire's total, its charges, the deposit, what was taken and given
  * back at the branch, and the balance. Staff add charges to a returned order, take payments and
  * give refunds; the API calculates every amount and refuses what is not allowed. A closed order
- * links to its invoice, and offers a refund when a credit note left the branch owing money.
+ * links to its invoice, and takes or gives back money a credit or debit note left unsettled. What
+ * the branch owes can also go back to the card an online deposit was paid with (M22).
  */
 export function OrderSettlement({ order }: { order: OrderResponse }) {
   const settlement = useGetOrderSettlement(order.id, { query: { meta: { handlesErrors: true } } });
@@ -68,6 +69,8 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
   const data = settlement.data;
   const side = balanceSide(data);
   const open = order.status === 'OnRent' || order.status === 'Returned';
+  const owedAfterClosing = order.status === 'Closed' && data.invoiceNumber !== null;
+  const returnable = Number(data.deposit?.returnable.amount ?? 0) > 0;
   const close = () => setDialog(null);
   return (
     <>
@@ -96,7 +99,11 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
                   label: 'Deposit',
                   children:
                     data.deposit.status === 'Paid'
-                      ? `${formatMoney(data.deposit.amount)}, paid`
+                      ? `${formatMoney(data.deposit.amount)}, paid${
+                          Number(data.deposit.returnedToCard.amount) === 0
+                            ? ''
+                            : `, ${formatMoney(data.deposit.returnedToCard)} returned to the card`
+                        }`
                       : `${formatMoney(data.deposit.amount)}, ${depositStatusNames[data.deposit.status]}: it does not count`,
                 },
               ]),
@@ -139,17 +146,18 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
           This order was closed before invoices began, so it has none.
         </Typography.Paragraph>
       )}
-      {(open || side === 'refundable') && (
+      {(open || side === 'refundable' || (owedAfterClosing && side === 'owed')) && (
         <Space wrap style={{ marginTop: 12 }}>
           {order.status === 'Returned' && (
             <Button onClick={() => setDialog('charge')}>Add charge</Button>
           )}
-          {open && side === 'owed' && (
+          {(open || owedAfterClosing) && side === 'owed' && (
             <Button onClick={() => setDialog('payment')}>Take payment</Button>
           )}
           {side === 'refundable' && (
             <Button onClick={() => setDialog('refund')}>Give refund</Button>
           )}
+          {returnable && <Button onClick={() => setDialog('card')}>Return to card</Button>}
         </Space>
       )}
       {data.charges.length > 0 && <ChargesTable order={order} settlement={data} />}
@@ -158,6 +166,7 @@ export function OrderSettlement({ order }: { order: OrderResponse }) {
       {dialog === 'payment' && (
         <PaymentDialog order={order} settlement={data} kind="Payment" onClose={close} />
       )}
+      {dialog === 'card' && <CardReturnDialog order={order} settlement={data} onClose={close} />}
       {dialog === 'refund' && (
         <PaymentDialog order={order} settlement={data} kind="Refund" onClose={close} />
       )}

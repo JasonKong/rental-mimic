@@ -56,6 +56,13 @@ export const routes: RouteObject[] = [
                   })),
               },
               {
+                path: 'orders/:id/debit-notes/:debitNoteId',
+                lazy: () =>
+                  import('../features/orders/DebitNotePage').then((m) => ({
+                    Component: m.DebitNotePage,
+                  })),
+              },
+              {
                 path: 'orders/:id/edit',
                 lazy: () =>
                   import('../features/orders/EditOrderPage').then((m) => ({

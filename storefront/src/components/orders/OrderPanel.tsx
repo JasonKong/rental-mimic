@@ -19,6 +19,7 @@ import {
 import { isOrderNumber, statusText } from '@/lib/orders';
 import { FormMessage } from '../account/Field';
 import { CreditNoteLinks } from './CreditNoteLinks';
+import { DebitNoteLinks } from './DebitNoteLinks';
 
 type Load =
   | { kind: 'loading' }
@@ -484,8 +485,11 @@ export function OrderPanel({
               </Link>
             </p>
           ) : null}
-          {Number(order.settlement.credited.amount) > 0 ? (
-            <CreditNoteLinks number={order.number} />
+          {order.settlement.invoiceNumber ? (
+            <>
+              <CreditNoteLinks number={order.number} />
+              <DebitNoteLinks number={order.number} />
+            </>
           ) : null}
         </section>
       ) : null}
