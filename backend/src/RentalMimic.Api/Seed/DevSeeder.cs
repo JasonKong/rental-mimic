@@ -118,10 +118,12 @@ public sealed class DevSeeder(
         var (customerLists, customerRates) = await AddMissingCustomerPriceListsAsync(ct);
         var adminId = (await users.FindByEmailAsync(SeedData.AdminEmail)
             ?? throw new InvalidOperationException($"The seeded admin {SeedData.AdminEmail} is missing.")).Id;
-        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, new InvoiceIssuer(db), new CreditNoteIssuer(db), time);
+        var orderSeeder = new OrderSeeder(db, pricing, availability, calendar, new InvoiceIssuer(db), new CreditNoteIssuer(db), new DebitNoteIssuer(db), time);
         var orders = await orderSeeder.AddMissingAsync(adminId, ct);
         orders += await orderSeeder.AddOnlineOrderAsync(ct);
         var transfers = await new TransferSeeder(db, availability, moves, calendar, time).AddMissingAsync(adminId, ct);
+        // Last, so the booked repair takes a unit no order or transfer wants.
+        var outsideRepairs = await new RepairSeeder(db, time).AddMissingAsync(adminId, ct);
 
         return new SeedResult(
             newRegions.Count,
@@ -141,7 +143,7 @@ public sealed class DevSeeder(
             orders,
             transfers,
             pictures,
-            catalogue.Repairs,
+            catalogue.Repairs + outsideRepairs,
             services);
     }
 

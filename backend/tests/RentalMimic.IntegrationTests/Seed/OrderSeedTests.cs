@@ -66,7 +66,11 @@ public sealed class OrderSeedTests(ApiFactory api) : ApiTest(api)
         Assert.Equal(7 * 4, refunds.Count);
 
         // Two closed orders a branch have a credit note (M21): one's money is back, the other's is still owed.
-        var notes = await Api.QueryAsync(db => db.Set<CreditNote>().AsNoTracking().ToListAsync(Ct));
+        // A third has one that a debit note took back, and another order a debit note of its own (M22).
+        var debits = await Api.QueryAsync(db => db.Set<DebitNote>().AsNoTracking().ToListAsync(Ct));
+        Assert.Equal((7, 7), (debits.Count(d => d.ReversesCreditNoteId is not null), debits.Count(d => d.ReversesCreditNoteId is null)));
+        var reversed = debits.Select(d => d.ReversesCreditNoteId).ToHashSet();
+        var notes = (await Api.QueryAsync(db => db.Set<CreditNote>().AsNoTracking().ToListAsync(Ct))).Where(n => !reversed.Contains(n.Id)).ToList();
         Assert.All(notes.GroupBy(n => closed.Single(o => o.Id == n.OrderId).BranchId), branch =>
             Assert.Equal([false, true], branch.Select(n => refunds.Any(r => r.OrderId == n.OrderId && r.Amount == n.Total)).Order()));
         Assert.Equal(7 * 2, notes.Count);

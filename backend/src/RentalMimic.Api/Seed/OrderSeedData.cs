@@ -22,6 +22,9 @@ public enum SeedCredit
     None,
     Refunded,
     RefundOwed,
+
+    /// <summary>A credit note that was a mistake and was taken back by a debit note (M22).</summary>
+    Reversed,
 }
 
 /// <summary>What a seeded order's money looks like (M16).</summary>
@@ -61,7 +64,8 @@ public sealed record OrderSeed(
     string? Notes = null,
     int UnitsBack = 0,
     SeedMoney Money = SeedMoney.None,
-    SeedCredit Credit = SeedCredit.None);
+    SeedCredit Credit = SeedCredit.None,
+    bool DebitNote = false);
 
 /// <summary>
 /// Orders in every status at every branch, so the order list, the order page and the branch board
@@ -106,5 +110,7 @@ public static class OrderSeedData
             -(21 + (7 * week)),
             -(20 + (7 * week)),
             Lines: week % 3 == 2 ? 2 : 1,
-            Money: week % 4 == 3 ? SeedMoney.PaidWithRefund : SeedMoney.Paid));
+            Money: week % 4 == 3 ? SeedMoney.PaidWithRefund : SeedMoney.Paid,
+            Credit: week == 1 ? SeedCredit.Reversed : SeedCredit.None,
+            DebitNote: week == 2));
 }

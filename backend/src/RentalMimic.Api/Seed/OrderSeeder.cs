@@ -27,6 +27,7 @@ internal sealed class OrderSeeder(
     IBranchCalendar calendar,
     InvoiceIssuer invoices,
     CreditNoteIssuer creditNotes,
+    DebitNoteIssuer debitNotes,
     TimeProvider time)
 {
     private sealed record BranchInfo(int Id, string Code, string TimeZoneId);
@@ -357,6 +358,11 @@ internal sealed class OrderSeeder(
             {
                 await CreditAsync(order, branch, seed.Credit, Earlier(at.AddHours(3), now.AddMinutes(-5)), by, ct);
             }
+
+            if (seed.DebitNote)
+            {
+                await DebitAsync(order, branch, Earlier(at.AddHours(3), now.AddMinutes(-5)), by, ct);
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -455,6 +461,16 @@ internal sealed class OrderSeeder(
         order.Events.Add(OrderEndpoints.Event(
             OrderEventType.CreditNoteIssued, OrderStatus.Closed, OrderStatus.Closed, at, by,
             new(Amount: Money.Of(note.Total, order.Currency), Reason: note.Reason, Detail: note.Number)));
+        if (credit == SeedCredit.Reversed)
+        {
+            await db.SaveChangesAsync(ct);
+            var reversal = await debitNotes.ReverseAsync(invoice, note, regionId, "Credited the wrong order", by, at.AddMinutes(1), ct);
+            db.DebitNotes().Add(reversal);
+            order.Events.Add(OrderEndpoints.Event(
+                OrderEventType.CreditNoteReversed, OrderStatus.Closed, OrderStatus.Closed, at.AddMinutes(1), by,
+                new(Amount: Money.Of(reversal.Total, order.Currency), Reason: reversal.Reason, Detail: reversal.Number)));
+        }
+
         if (credit == SeedCredit.Refunded)
         {
             db.OrderPayments().Add(new OrderPayment
@@ -465,6 +481,27 @@ internal sealed class OrderSeeder(
                 OrderEventType.RefundGiven, OrderStatus.Closed, OrderStatus.Closed, at.AddMinutes(1), by,
                 new(Amount: Money.Of(note.Total, order.Currency), Detail: nameof(PaymentMethod.Card))));
         }
+    }
+
+    /// <summary>A debit note (M22) for cleaning found after the order closed, paid by card.</summary>
+    private async Task DebitAsync(Order order, BranchInfo branch, DateTimeOffset at, int by, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        var invoice = await db.Invoices().SingleAsync(i => i.OrderId == order.Id, ct);
+        var regionId = await db.Branches().Where(b => b.Id == branch.Id).Select(b => b.RegionId).SingleAsync(ct);
+        var note = await debitNotes.IssueAsync(
+            invoice, regionId, new DebitNoteRequest("Cleaning found after the return", [new(ChargeType.Cleaning, "Cleaning of the bucket", 25m)]), by, at, ct);
+        db.DebitNotes().Add(note);
+        db.OrderPayments().Add(new OrderPayment
+        {
+            OrderId = order.Id, Kind = PaymentKind.Payment, Method = PaymentMethod.Card, Amount = note.Total, At = at.AddMinutes(1), TakenBy = by,
+        });
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.DebitNoteIssued, OrderStatus.Closed, OrderStatus.Closed, at, by,
+            new(Amount: Money.Of(note.Total, order.Currency), Reason: note.Reason, Detail: note.Number)));
+        order.Events.Add(OrderEndpoints.Event(
+            OrderEventType.PaymentTaken, OrderStatus.Closed, OrderStatus.Closed, at.AddMinutes(1), by,
+            new(Amount: Money.Of(note.Total, order.Currency), Detail: nameof(PaymentMethod.Card))));
     }
 
     /// <summary>

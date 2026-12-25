@@ -2,7 +2,8 @@
 # Times the main read endpoints of a running API at Auckland (AKL01): the availability search,
 # count, calendar and timeline for its largest product, the order list and its text search, the
 # asset search, an order, the branch board, (M19) the units due for service, (M17) the three reports over a quarter and (M18) the public
-# reads of the catalogue: rates, product bands and alternatives for a page of 24 products, and a search. It is meant for the database that
+# reads of the catalogue: rates, product bands and alternatives for a page of 24 products, a search, and
+# (M22) the search that lists only what is free. It is meant for the database that
 # `dotnet run -- seed-large` builds; the design's M6 section has the numbers and how to start the
 # API on that database.
 #
@@ -104,6 +105,8 @@ requests=(
   "Public alternatives|/api/public/availability/alternatives?branch=$branch_slug&product=$product_slug&quantity=1&from=$public_from&to=$public_to"
   "Public search, 'excavator'|/api/public/products?q=excavator&pageSize=24"
   "Public search, nothing found|/api/public/products?q=no-such-product&pageSize=24"
+  "Public search, free only|/api/public/availability/search?branch=$branch_slug&from=$public_from&to=$public_to&pageSize=24"
+  "Public search, free, 'excavator'|/api/public/availability/search?branch=$branch_slug&from=$public_from&to=$public_to&q=excavator&pageSize=24"
 )
 
 echo "Branch $branch (AKL01), product $product, order $order, '$customer', $runs runs each after as many to warm up"

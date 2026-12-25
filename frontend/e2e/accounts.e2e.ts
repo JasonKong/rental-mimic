@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { emailText, expect, password, storefrontTest as test, storefrontUrl } from './fixtures';
+import { totp } from './totp';
 
 /**
  * Customer accounts on the storefront (M12), with the emails read from Mailpit's API: compose
@@ -109,4 +110,31 @@ test("a customer's cookie opens nothing of the back office, and a staff cookie n
     await customer.dispose();
     await staff.dispose();
   }
+});
+
+test('a customer turns on two-factor sign-in and then signs in with a code', async ({ page }) => {
+  const email = `two-factor-${Date.now()}@example.test`;
+  const secret = 'First-password-2027';
+
+  // An account need not be confirmed to protect its sign-in.
+  await page.goto('/account/register');
+  await page.getByLabel('Name', { exact: true }).fill('Tui Careful');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(secret);
+  await page.getByRole('button', { name: 'Open an account' }).click();
+  await expect(page.getByText('Check your email.')).toBeVisible();
+  await signIn(page, email, secret);
+  await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
+  const key = await page.locator('code').innerText();
+  await page.getByLabel('Code from your authenticator app').fill(totp(key));
+  await page.getByRole('button', { name: 'Turn it on' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'),
+  ).toHaveCount(10);
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, email, secret);
+  await page.getByLabel('Code from your authenticator app').fill(totp(key));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
 });
