@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using RentalMimic.Api.Modules.Branches;
@@ -52,6 +53,36 @@ public sealed class PublicRateTests(ApiFactory api) : OrderTestBase(api)
         var answer = await GetAsync<List<PublicProductRates>>(client, Query(Mini.Slug));
 
         Assert.Equal(Nzd("180.00"), answer.Single().Rates.Single(r => r.DayRate.Currency == Currency.NZD).DayRate);
+    }
+
+    [Fact]
+    public async Task A_signed_in_customer_with_their_own_list_gets_their_own_from_prices()
+    {
+        await Api.CreateCustomerPriceListAsync("Harbour's own", Account, new DateOnly(2027, 1, 1), rates: [PricingTestData.Rate(Mini, 90)]);
+        await Api.CreateCustomerLoginAsync("buyer@harbour.example", Account.Id);
+        using var buyer = await Api.SignedInShopClientAsync("buyer@harbour.example");
+        using var visitor = CreateClient();
+
+        var own = await GetAsync<List<PublicProductRates>>(buyer, $"/api/shop/rates?product={Mini.Slug}&product={Loader.Slug}");
+        using var signedOut = await visitor.GetAsync($"/api/shop/rates?product={Mini.Slug}", Ct);
+
+        // Their list is in New Zealand dollars only; the loader is not on it, so the base rate less their discount.
+        Assert.Equal(Nzd("90.00"), Assert.Single(own.Single(r => r.Product == Mini.Slug).Rates).DayRate);
+        var loader = Assert.Single(own.Single(r => r.Product == Loader.Slug).Rates).DayRate;
+        var discounted = Math.Round(150m * (100 - Account.DiscountPercent) / 100, 2, MidpointRounding.AwayFromZero);
+        Assert.Equal(Nzd(discounted.ToString("0.00", CultureInfo.InvariantCulture)), loader);
+        Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_customer_without_their_own_list_gets_no_rates_of_their_own()
+    {
+        await Api.CreateCustomerLoginAsync("buyer@harbour.example", Account.Id);
+        using var buyer = await Api.SignedInShopClientAsync("buyer@harbour.example");
+
+        var own = await GetAsync<List<PublicProductRates>>(buyer, $"/api/shop/rates?product={Mini.Slug}");
+
+        Assert.Empty(own.Single().Rates);
     }
 
     [Fact]

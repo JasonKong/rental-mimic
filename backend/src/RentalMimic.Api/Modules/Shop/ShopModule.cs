@@ -65,7 +65,7 @@ public static class ShopModule
         publicApi.MapPublicAlternatives();
 
         var shop = api.MapGroup("/shop").WithTags(ShopTag);
-        shop.MapShopAccount().MapShopCart().MapShopOrders();
+        shop.MapShopAccount().MapShopCart().MapShopOrders().MapShopRates();
 
         // The fake payment provider's checkout (M14), for its test page on the storefront.
         shop.MapGroup("/fake-checkout")
