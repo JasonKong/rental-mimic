@@ -43,6 +43,7 @@ public static class ShopModule
         services.AddSingleton<ISmsSender, FakeSmsSender>();
         services.AddScoped<IInvoiceNotices, ShopInvoiceNotices>();
         services.AddScoped<ShopCarts>();
+        services.AddHostedService<UnconfirmedLoginService>();
         services.AddOptions<CartLimitOptions>().BindConfiguration(CartLimitOptions.SectionName);
         services.AddSingleton<CartLimiter>();
         services.AddHostedService<CartCleanupService>();

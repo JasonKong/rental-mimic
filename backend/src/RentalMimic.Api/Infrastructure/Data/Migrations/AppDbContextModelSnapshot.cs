@@ -2650,19 +2650,6 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("RentalMimic.Api.Modules.Auth.AuditEntry", b =>
-                {
-                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("RentalMimic.Api.Infrastructure.Security.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("SubjectUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
             modelBuilder.Entity("RentalMimic.Api.Modules.Availability.Booking", b =>
                 {
                     b.HasOne("RentalMimic.Api.Modules.Catalogue.Asset", null)

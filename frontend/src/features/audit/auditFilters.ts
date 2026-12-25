@@ -34,6 +34,7 @@ export const auditKindLabels: Record<AuditKind, string> = {
   CustomerClosed: 'Customer closed their account',
   CustomerLocked: 'Customer login locked',
   CustomerUnlocked: 'Customer login unlocked',
+  UnconfirmedLoginDeleted: 'Unconfirmed login deleted',
 };
 
 export const auditKindOptions = Object.values(AuditKind).map((kind) => ({

@@ -13563,7 +13563,8 @@
           "CustomerPasswordReset",
           "CustomerClosed",
           "CustomerLocked",
-          "CustomerUnlocked"
+          "CustomerUnlocked",
+          "UnconfirmedLoginDeleted"
         ]
       },
       "AuthenticatorKeyResponse": {
