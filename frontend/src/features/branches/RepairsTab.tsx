@@ -6,6 +6,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Radio,
   Segmented,
   Select,
@@ -20,8 +21,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
+  useCancelRepair,
   useCloseRepair,
   useListBranchRepairs,
+  useStartRepair,
   useUpdateRepair,
 } from '../../api/endpoints/catalogue/catalogue';
 import type {
@@ -43,6 +46,13 @@ const pageSize = 20;
 
 /** The API's outcome is nullable only while a repair is open. */
 type Outcome = NonNullable<RepairOutcome>;
+
+const nothing: Record<RepairStatus, string> = {
+  Open: 'No units are under repair.',
+  Scheduled: 'No repairs are booked.',
+  Closed: 'No repairs have been closed.',
+  Cancelled: 'No repairs have been cancelled.',
+};
 
 const lineKinds: { value: RepairLine['kind']; label: string }[] = [
   { value: 'Part', label: 'Part' },
@@ -100,51 +110,79 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
     },
   ];
   const columns: ColumnsType<RepairResponse> =
-    status === 'Open'
+    status === 'Scheduled'
       ? [
           ...common,
-          { title: 'Opened', key: 'opened', render: (_, r) => formatOrderTime(r.openedAt) },
-          { title: 'Open for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
+          {
+            title: 'Starts',
+            key: 'starts',
+            render: (_, r) => r.scheduledStartAt && formatOrderTime(r.scheduledStartAt),
+          },
+          { title: 'Days', dataIndex: 'scheduledDays', key: 'scheduledDays' },
           ...(canClose
             ? [
                 {
                   title: '',
-                  key: 'close',
-                  render: (_: unknown, repair: RepairResponse) => (
-                    <Space>
-                      <Button size="small" onClick={() => setNaming(repair)}>
-                        Repairer
-                      </Button>
-                      <Button size="small" onClick={() => setClosing(repair)}>
-                        Close repair
-                      </Button>
-                    </Space>
-                  ),
+                  key: 'act',
+                  render: (_: unknown, repair: RepairResponse) => <BookedActions repair={repair} />,
                 },
               ]
             : []),
         ]
-      : [
-          ...common,
-          {
-            title: 'Outcome',
-            key: 'outcome',
-            render: (_, r) =>
-              r.outcome && (
-                <Tag color={r.outcome === 'Retired' ? 'default' : 'green'}>
-                  {outcomeLabels[r.outcome]}
-                </Tag>
-              ),
-          },
-          { title: 'Cost', key: 'cost', render: (_, r) => formatCost(r) },
-          {
-            title: 'Closed',
-            key: 'closed',
-            render: (_, r) => r.closedAt && formatOrderTime(r.closedAt),
-          },
-          { title: 'Out for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
-          { title: 'Note', dataIndex: 'closingNote', key: 'note' },
-        ];
+      : status === 'Cancelled'
+        ? [
+            ...common,
+            {
+              title: 'Cancelled',
+              key: 'cancelled',
+              render: (_, r) => r.closedAt && formatOrderTime(r.closedAt),
+            },
+          ]
+        : status === 'Open'
+          ? [
+              ...common,
+              { title: 'Opened', key: 'opened', render: (_, r) => formatOrderTime(r.openedAt) },
+              { title: 'Open for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
+              ...(canClose
+                ? [
+                    {
+                      title: '',
+                      key: 'close',
+                      render: (_: unknown, repair: RepairResponse) => (
+                        <Space>
+                          <Button size="small" onClick={() => setNaming(repair)}>
+                            Repairer
+                          </Button>
+                          <Button size="small" onClick={() => setClosing(repair)}>
+                            Close repair
+                          </Button>
+                        </Space>
+                      ),
+                    },
+                  ]
+                : []),
+            ]
+          : [
+              ...common,
+              {
+                title: 'Outcome',
+                key: 'outcome',
+                render: (_, r) =>
+                  r.outcome && (
+                    <Tag color={r.outcome === 'Retired' ? 'default' : 'green'}>
+                      {outcomeLabels[r.outcome]}
+                    </Tag>
+                  ),
+              },
+              { title: 'Cost', key: 'cost', render: (_, r) => formatCost(r) },
+              {
+                title: 'Closed',
+                key: 'closed',
+                render: (_, r) => r.closedAt && formatOrderTime(r.closedAt),
+              },
+              { title: 'Out for', key: 'days', render: (_, r) => describeDays(r.daysOpen) },
+              { title: 'Note', dataIndex: 'closingNote', key: 'note' },
+            ];
 
   return (
     <>
@@ -153,7 +191,9 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
         value={status}
         options={[
           { value: 'Open', label: 'Open' },
+          { value: 'Scheduled', label: 'Booked' },
           { value: 'Closed', label: 'Closed' },
+          { value: 'Cancelled', label: 'Cancelled' },
         ]}
         onChange={(next) => {
           setStatus(next);
@@ -166,9 +206,7 @@ export function RepairsTab({ branch }: { branch: BranchResponse }) {
       ) : repairs.isError ? (
         <Alert type="error" showIcon title={describeError(repairs.error).title} />
       ) : repairs.data.total === 0 ? (
-        <Typography.Paragraph>
-          {status === 'Open' ? 'No units are under repair.' : 'No repairs have been closed.'}
-        </Typography.Paragraph>
+        <Typography.Paragraph>{nothing[status]}</Typography.Paragraph>
       ) : (
         <Table<RepairResponse>
           rowKey="id"
@@ -428,5 +466,48 @@ function RepairerModal({ repair, onClose }: { repair: RepairResponse; onClose: (
         </Form.Item>
       </Form>
     </Modal>
+  );
+}
+
+/** Starts a booked repair, which puts the unit under repair, or cancels it (M22). */
+function BookedActions({ repair }: { repair: RepairResponse }) {
+  const queryClient = useQueryClient();
+  const { notification } = App.useApp();
+  const options = (title: string) => ({
+    mutation: {
+      meta: { handlesErrors: true },
+      onSuccess: () => {
+        void refreshAfterRepair(queryClient);
+        notification.success({ title });
+      },
+      onError: (error: ApiError) => {
+        void refreshAfterRepair(queryClient);
+        notification.warning({
+          title: error.message,
+          description: error.problem.detail ?? undefined,
+        });
+      },
+    },
+  });
+  const start = useStartRepair(options(`${repair.assetTag} is under repair.`));
+  const cancel = useCancelRepair(options(`The repair of ${repair.assetTag} is cancelled.`));
+  const request = { id: repair.id, headers: { 'If-Match': `"${repair.version}"` } };
+
+  return (
+    <Space>
+      <Button size="small" loading={start.isPending} onClick={() => start.mutate(request)}>
+        Start
+      </Button>
+      <Popconfirm
+        title="Cancel this booked repair?"
+        okText="Cancel the repair"
+        cancelText="Keep it"
+        onConfirm={() => cancel.mutate(request)}
+      >
+        <Button size="small" danger loading={cancel.isPending}>
+          Cancel
+        </Button>
+      </Popconfirm>
+    </Space>
   );
 }

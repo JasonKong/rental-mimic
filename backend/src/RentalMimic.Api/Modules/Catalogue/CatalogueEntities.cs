@@ -154,6 +154,12 @@ public enum RepairStatus
 {
     Open,
     Closed,
+
+    /// <summary>Booked to start later (M22): the unit stays in service until then.</summary>
+    Scheduled,
+
+    /// <summary>Scheduled and then not wanted (M22).</summary>
+    Cancelled,
 }
 
 public enum RepairOutcome
@@ -202,6 +208,14 @@ public sealed class Repair
     public string? Repairer { get; set; }
 
     public string? RepairerReference { get; set; }
+
+    /// <summary>When a scheduled repair is meant to start and for how many days (M22); null for one opened at once.</summary>
+    public DateTimeOffset? ScheduledStartAt { get; set; }
+
+    public int? ScheduledDays { get; set; }
+
+    /// <summary>The maintenance block that holds those days.</summary>
+    public Guid? BlockGroupId { get; set; }
 
     public byte[] RowVersion { get; set; } = [];
 }

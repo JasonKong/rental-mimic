@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using RentalMimic.Api.Infrastructure.Http;
 using RentalMimic.Api.Modules.Branches;
+using RentalMimic.Api.Modules.Availability;
 using RentalMimic.Api.Modules.Catalogue;
 using RentalMimic.Api.Modules.Orders;
 using RentalMimic.IntegrationTests.Infrastructure;
@@ -85,6 +86,29 @@ public sealed class RepairTests(ApiFactory api) : OrderTestBase(api)
     }
 
     [Fact]
+    public async Task A_damaged_check_in_starts_the_repair_already_booked_for_the_unit()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var reserved = await ConfirmedAsync(staff, await CreateOrderAsync(staff, NewOrder()));
+        using var tuesday = await LaterAsync(ToPickup);
+        var onRent = await CheckedOutAsync(tuesday, reserved);
+        using var thursday = await LaterAsync(ToReturn);
+        var assetId = onRent.Lines.Single().Assets.Single().AssetId;
+        var unit = AucklandMinis.Single(a => a.Id == assetId);
+        _ = await (await ScheduleAsync(thursday, unit, "2027-03-20T08:00")).ReadOkJsonAsync<RepairResponse>(HttpStatusCode.Created);
+
+        _ = await (await SendAsync(
+            thursday, HttpMethod.Post, $"/api/orders/{onRent.Id}/check-in",
+            new { units = new[] { new { assetId, condition = ReturnCondition.Damaged, note = "Bent teeth" } } },
+            IfMatch(onRent))).ReadOkJsonAsync<OrderResponse>();
+
+        var repair = Assert.Single(await RepairsAsync());
+        Assert.Equal((RepairStatus.Open, (int?)onRent.Id), (repair.Status, repair.OrderId));
+        Assert.Contains("Annual refit", repair.Description, StringComparison.Ordinal);
+        Assert.Equal(BookingStatus.Released, Assert.Single(await BlocksAsync()).Status);
+    }
+
+    [Fact]
     public async Task A_second_repair_cannot_be_opened_and_a_unit_that_is_retired_or_on_rent_cannot_be_sent_for_repair()
     {
         using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
@@ -150,6 +174,74 @@ public sealed class RepairTests(ApiFactory api) : OrderTestBase(api)
         Assert.Equal("New seal", (await ChangesAsync())[1].Reason);
         var again = await OpenedAsync(later, AucklandMinis[0], "Leaks again");
         Assert.NotEqual(repair.Id, again.Id);
+    }
+
+    private const string NextWeek = "2027-03-09T08:00";
+
+    private static Task<HttpResponseMessage> ScheduleAsync(HttpClient client, Asset unit, string startAt = NextWeek, int days = 2) =>
+        SendAsync(client, HttpMethod.Post, $"/api/assets/{unit.Id}/repairs/scheduled", new { description = "Annual refit", startAt, days });
+
+    private static Task<HttpResponseMessage> ActAsync(HttpClient client, RepairResponse repair, string action) =>
+        SendAsync(client, HttpMethod.Post, $"/api/repairs/{repair.Id}/{action}", null, $"\"{repair.Version}\"");
+
+    private Task<List<Booking>> BlocksAsync() =>
+        Api.QueryAsync(db => db.Set<Booking>().AsNoTracking().Where(b => b.Purpose == BookingPurpose.Repair).ToListAsync(Ct));
+
+    [Fact]
+    public async Task A_booked_repair_holds_its_days_and_leaves_the_unit_in_service_until_it_is_started()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        var unit = AucklandMinis[0];
+
+        var booked = await (await ScheduleAsync(staff, unit)).ReadOkJsonAsync<RepairResponse>(HttpStatusCode.Created);
+        var statusWhileBooked = await StatusAsync(unit);
+        var blockWhileBooked = Assert.Single(await BlocksAsync()).Status;
+        var second = await ScheduleAsync(staff, unit, "2027-03-20T08:00");
+        var byHand = await OpenAsync(staff, unit);
+        var started = await (await ActAsync(staff, booked, "start")).ReadOkJsonAsync<RepairResponse>();
+        var again = await ActAsync(staff, started, "start");
+
+        Assert.Equal((RepairStatus.Scheduled, 2, 0), (booked.Status, booked.ScheduledDays, booked.DaysOpen));
+        Assert.Equal((AssetStatus.InService, BookingStatus.Active), (statusWhileBooked, blockWhileBooked));
+        await AssertProblem(second, HttpStatusCode.Conflict, "INVALID_TRANSITION");
+        await AssertProblem(byHand, HttpStatusCode.Conflict, "INVALID_TRANSITION");
+        Assert.Equal(RepairStatus.Open, started.Status);
+        Assert.Equal(AssetStatus.UnderRepair, await StatusAsync(unit));
+        Assert.Equal(BookingStatus.Released, Assert.Single(await BlocksAsync()).Status);
+        await AssertProblem(again, HttpStatusCode.Conflict, "INVALID_TRANSITION");
+    }
+
+    [Fact]
+    public async Task A_booked_repair_can_be_cancelled_which_frees_its_days_and_its_block_cannot_be_released_by_itself()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        using var manager = await SignedInClientAsync(TestData.NorthManagerEmail);
+        var unit = AucklandMinis[0];
+        var booked = await (await ScheduleAsync(staff, unit)).ReadOkJsonAsync<RepairResponse>(HttpStatusCode.Created);
+
+        var released = await SendAsync(manager, HttpMethod.Delete, $"/api/availability/maintenance/{Assert.Single(await BlocksAsync()).GroupId}");
+        var cancelled = await (await ActAsync(staff, booked, "cancel")).ReadOkJsonAsync<RepairResponse>();
+        var rebooked = await ScheduleAsync(staff, unit);
+
+        await AssertProblem(released, HttpStatusCode.Conflict, "CONFLICT");
+        Assert.Equal(RepairStatus.Cancelled, cancelled.Status);
+        Assert.Equal(HttpStatusCode.Created, rebooked.StatusCode);
+        Assert.Equal(AssetStatus.InService, await StatusAsync(unit));
+    }
+
+    [Fact]
+    public async Task A_repair_is_booked_only_in_the_future_and_only_by_those_at_the_branch()
+    {
+        using var staff = await SignedInClientAsync(TestData.AucklandStaffEmail);
+        using var other = await SignedInClientAsync(TestData.AustraliaManagerEmail);
+        var unit = AucklandMinis[0];
+
+        await AssertFieldError(await ScheduleAsync(staff, unit, "2027-02-01T08:00"), "startAt");
+        await AssertFieldError(await ScheduleAsync(staff, unit, days: 0), "days");
+        Assert.Equal(HttpStatusCode.NotFound, (await ScheduleAsync(other, unit)).StatusCode);
+        var booked = await (await ScheduleAsync(staff, unit)).ReadOkJsonAsync<RepairResponse>(HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.NotFound, (await ActAsync(other, booked, "start")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ActAsync(other, booked, "cancel")).StatusCode);
     }
 
     [Fact]

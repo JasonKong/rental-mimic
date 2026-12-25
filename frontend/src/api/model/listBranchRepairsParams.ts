@@ -8,7 +8,7 @@
 import type { RepairStatus } from './repairStatus';
 
 export type ListBranchRepairsParams = {
-  /** Open (the default) or closed. */
+  /** Open (the default), Scheduled, Closed or Cancelled. */
   status?: RepairStatus;
   /** Page number, from 1. Values out of range are clamped. */
   page?: number;

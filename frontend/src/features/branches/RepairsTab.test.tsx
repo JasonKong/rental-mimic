@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { RepairResponse } from '../../api/model';
+import type { RepairResponse, RepairStatus } from '../../api/model';
 import { admin, auckland, aucklandStaff, north, northManager } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 import { problem, server, signedInAs } from '../../test/server';
@@ -28,6 +28,8 @@ const open: RepairResponse = {
   lines: [],
   repairer: null,
   repairerReference: null,
+  scheduledStartAt: null,
+  scheduledDays: null,
   version: 'AAAAAAAAB9E=',
 };
 const closed: RepairResponse = {
@@ -47,16 +49,16 @@ const closed: RepairResponse = {
 };
 
 function serve(
-  items: Record<'Open' | 'Closed', RepairResponse[]> = { Open: [open], Closed: [closed] },
+  items: Partial<Record<RepairStatus, RepairResponse[]>> = { Open: [open], Closed: [closed] },
 ) {
   const asked: string[] = [];
   server.use(
     http.get(`/api/branches/${auckland.id}`, () => HttpResponse.json(auckland)),
     http.get('/api/regions', () => HttpResponse.json([north])),
     http.get(`/api/branches/${auckland.id}/repairs`, ({ request }) => {
-      const status = new URL(request.url).searchParams.get('status') as 'Open' | 'Closed';
+      const status = new URL(request.url).searchParams.get('status') as RepairStatus;
       asked.push(status);
-      const list = items[status];
+      const list = items[status] ?? [];
       return HttpResponse.json({ items: list, page: 1, pageSize: 20, total: list.length });
     }),
   );
@@ -145,6 +147,34 @@ describe('repairs', () => {
       note: null,
       lines: [{ kind: 'Part', description: 'Seal kit', quantity: 1, unitCost: 45.5 }],
     });
+  });
+
+  it('starts a booked repair', async () => {
+    serve({
+      Scheduled: [
+        {
+          ...open,
+          status: 'Scheduled',
+          scheduledStartAt: '2027-03-09T08:00:00+13:00',
+          scheduledDays: 2,
+        },
+      ],
+    });
+    let ifMatch: string | null = null;
+    server.use(
+      signedInAs(aucklandStaff),
+      http.post('/api/repairs/7/start', ({ request }) => {
+        ifMatch = request.headers.get('If-Match');
+        return HttpResponse.json(open);
+      }),
+    );
+    const { user } = renderApp(path);
+
+    await user.click(await screen.findByText('Booked'));
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+
+    expect(await screen.findByText('EXC-0001 is under repair.')).toBeInTheDocument();
+    expect(ifMatch).toBe(`"${open.version}"`);
   });
 
   it('names an outside repairer', async () => {

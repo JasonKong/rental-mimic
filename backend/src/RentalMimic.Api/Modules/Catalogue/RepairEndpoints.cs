@@ -38,9 +38,31 @@ public sealed record RepairResponse(
     string? Repairer,
     string? RepairerReference,
     int DaysOpen,
+    DateTimeOffset? ScheduledStartAt,
+    int? ScheduledDays,
     string Version);
 
 public sealed record OpenRepairRequest(string Description);
+
+/// <summary>A repair to start later (M22): from a branch-local time without an offset, for a number of days.</summary>
+public sealed record ScheduleRepairRequest(
+    string Description, DateTime StartAt, int Days, string? Repairer = null, string? RepairerReference = null);
+
+public sealed class ScheduleRepairRequestValidator : AbstractValidator<ScheduleRepairRequest>
+{
+    public const int MaxDays = 60;
+
+    public ScheduleRepairRequestValidator()
+    {
+        RuleFor(r => r.Description).ValidRepairText();
+        RuleFor(r => r.StartAt).Must(BranchTime.IsLocalMinute).WithMessage(HoldRules.LocalTimeMessage);
+        RuleFor(r => r.Days).InclusiveBetween(1, MaxDays).WithMessage($"Choose 1 to {MaxDays} days.");
+        RuleFor(r => r.Repairer).MaximumLength(RepairConfiguration.MaxRepairerLength)
+            .WithMessage($"Use at most {RepairConfiguration.MaxRepairerLength} characters.");
+        RuleFor(r => r.RepairerReference).MaximumLength(RepairConfiguration.MaxRepairerLength)
+            .WithMessage($"Use at most {RepairConfiguration.MaxRepairerLength} characters.");
+    }
+}
 
 public sealed record UpdateRepairRequest(string Description, string? Repairer = null, string? RepairerReference = null);
 
@@ -167,7 +189,9 @@ internal static class RepairViews
             RepairLine.Read(repair.Lines),
             repair.Repairer,
             repair.RepairerReference,
-            Math.Max(0, until.DayNumber - opened.DayNumber),
+            repair.Status is RepairStatus.Open or RepairStatus.Closed ? Math.Max(0, until.DayNumber - opened.DayNumber) : 0,
+            repair.ScheduledStartAt is { } starts ? BranchTime.AtBranch(starts, row.TimeZoneId) : null,
+            repair.ScheduledDays,
             ETags.ToVersion(repair.RowVersion));
     }
 }
@@ -193,7 +217,27 @@ public static class RepairEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        api.MapPost("/assets/{id:int}/repairs/scheduled", ScheduleAsync)
+            .WithTags("Catalogue")
+            .WithName("ScheduleRepair")
+            .WithValidation<ScheduleRepairRequest>()
+            .WritesETag()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         var repairs = api.MapGroup("/repairs").WithTags("Catalogue");
+        repairs.MapPost("/{id:int}/start", StartAsync)
+            .WithName("StartRepair")
+            .WritesETag()
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        repairs.MapPost("/{id:int}/cancel", CancelAsync)
+            .WithName("CancelRepair")
+            .WritesETag()
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         repairs.MapGet("/{id:int}", GetAsync).WithName("GetRepair").WritesETag().ProducesProblem(StatusCodes.Status404NotFound);
         repairs.MapPut("/{id:int}", UpdateAsync)
             .WithName("UpdateRepair")
@@ -220,12 +264,12 @@ public static class RepairEndpoints
         authorization.IsAllowedAsync(user, new BranchRef(branchId, regionId), Policies.WorkAtBranch);
 
     /// <summary>
-    /// A branch's repairs. Open ones come oldest first, closed ones newest first. Whoever may work
+    /// A branch's repairs. Open ones come oldest first, scheduled ones soonest first, closed and cancelled ones newest first. Whoever may work
     /// at the branch can read them; for anyone else the branch is not found.
     /// </summary>
     private static async Task<Results<Ok<PagedResult<RepairResponse>>, ProblemHttpResult, ValidationProblem>> ListForBranchAsync(
         int id,
-        [Description("Open (the default) or closed.")] RepairStatus? status,
+        [Description("Open (the default), Scheduled, Closed or Cancelled.")] RepairStatus? status,
         [Description("Page number, from 1. Values out of range are clamped.")] int? page,
         [Description("Items per page, 1 to 100, default 20. Values out of range are clamped.")] int? pageSize,
         AppDbContext db,
@@ -242,9 +286,12 @@ public static class RepairEndpoints
 
         var wanted = status ?? RepairStatus.Open;
         var query = RepairViews.Query(db).Where(r => r.BranchId == id && r.Repair.Status == wanted);
-        var ordered = wanted == RepairStatus.Open
-            ? query.OrderBy(r => r.Repair.OpenedAt).ThenBy(r => r.Repair.Id)
-            : query.OrderByDescending(r => r.Repair.ClosedAt).ThenByDescending(r => r.Repair.Id);
+        var ordered = wanted switch
+        {
+            RepairStatus.Open => query.OrderBy(r => r.Repair.OpenedAt).ThenBy(r => r.Repair.Id),
+            RepairStatus.Scheduled => query.OrderBy(r => r.Repair.ScheduledStartAt).ThenBy(r => r.Repair.Id),
+            _ => query.OrderByDescending(r => r.Repair.ClosedAt).ThenByDescending(r => r.Repair.Id),
+        };
         var (p, size) = Paging.Normalize(page, pageSize);
         var total = await ordered.CountAsync(ct);
         var rows = await ordered.Skip((p - 1) * size).Take(size).ToListAsync(ct);
@@ -313,6 +360,11 @@ public static class RepairEndpoints
                 asset.Status == AssetStatus.Retired ? "A retired asset stays retired." : "The asset is already under repair.");
         }
 
+        if (await db.Repairs().AnyAsync(r => r.AssetId == asset.Id && r.Status == RepairStatus.Scheduled, ct))
+        {
+            return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "A repair of this unit is already booked.", "Start it, or cancel it.");
+        }
+
         var now = time.GetUtcNow();
         if (await IsOnRentAsync(db, asset.Id, now, ct))
         {
@@ -373,7 +425,7 @@ public static class RepairEndpoints
             return versionProblem;
         }
 
-        if (repair.Status != RepairStatus.Open)
+        if (repair.Status is not (RepairStatus.Open or RepairStatus.Scheduled))
         {
             return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "A closed repair cannot be changed.");
         }
@@ -426,7 +478,7 @@ public static class RepairEndpoints
 
         if (repair.Status != RepairStatus.Open)
         {
-            return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "The repair is already closed.");
+            return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "Only an open repair can be closed.");
         }
 
         var asset = await db.Assets().SingleAsync(a => a.Id == repair.AssetId, ct);
@@ -457,6 +509,191 @@ public static class RepairEndpoints
             return problem;
         }
 
+        var row = await RepairViews.Query(db).SingleAsync(r => r.Repair.Id == id, ct);
+        ETags.Write(http.Response, row.Repair.RowVersion);
+        return TypedResults.Ok(RepairViews.ToResponse(row, now));
+    }
+
+    /// <summary>
+    /// Books a repair to start later (M22): a maintenance block holds its days and the unit stays
+    /// in service. A unit has at most one repair that is open or booked.
+    /// </summary>
+    private static async Task<Results<Created<RepairResponse>, ProblemHttpResult, ValidationProblem>> ScheduleAsync(
+        int id,
+        ScheduleRepairRequest request,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IAuthorizationService authorization,
+        ClaimsPrincipal user,
+        ICurrentUser currentUser,
+        TimeProvider time,
+        HttpResponse response,
+        CancellationToken ct)
+    {
+        var asset = await db.Assets().AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+        var branch = asset is null ? null : await db.Set<Branch>().AsNoTracking().SingleAsync(b => b.Id == asset.BranchId, ct);
+        if (asset is null || branch is null || !await CanWorkAsync(authorization, user, branch.Id, branch.RegionId))
+        {
+            return ApiProblem.NotFound("The asset");
+        }
+
+        if (asset.Status != AssetStatus.InService
+            || await db.Repairs().AnyAsync(r => r.AssetId == id && (r.Status == RepairStatus.Open || r.Status == RepairStatus.Scheduled), ct))
+        {
+            return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "Only a unit in service with no repair open or booked can have one booked.");
+        }
+
+        var now = time.GetUtcNow();
+        var (period, errors) = await BookingPeriod.CheckAsync(
+            branch.Id, branch.TimeZoneId, request.StartAt, request.StartAt.AddDays(request.Days), PeriodFields.Booking, now, calendar: null, ct);
+        if (period is null)
+        {
+            return ApiProblem.Validation(errors);
+        }
+
+        var description = request.Description.Trim();
+        var blocked = await availability.BlockAsync(
+            new BlockRequest(
+                [id], period.Value.StartAt, period.Value.EndAt,
+                AssetRepairService.Shorten($"Repair: {description}", BookingConfiguration.MaxNoteLength), BookingPurpose.Repair),
+            ct);
+        if (blocked is not BlockResult.Blocked booking)
+        {
+            return ApiProblem.Conflict(ErrorCodes.Conflict, "The unit is booked in those days.");
+        }
+
+        var repair = new Repair
+        {
+            AssetId = id,
+            Description = description,
+            OpenedAt = now,
+            OpenedBy = currentUser.UserId ?? throw new InvalidOperationException("A repair needs a signed-in user."),
+            Status = RepairStatus.Scheduled,
+            ScheduledStartAt = period.Value.StartAt,
+            ScheduledDays = request.Days,
+            BlockGroupId = booking.GroupId,
+            Repairer = string.IsNullOrWhiteSpace(request.Repairer) ? null : request.Repairer.Trim(),
+            RepairerReference = string.IsNullOrWhiteSpace(request.RepairerReference) ? null : request.RepairerReference.Trim(),
+        };
+        db.Repairs().Add(repair);
+        if (await TrySaveAsync(db, ct) is { } problem)
+        {
+            await availability.ReleaseAsync(booking.GroupId, ct);
+            return problem;
+        }
+
+        var row = await RepairViews.Query(db).SingleAsync(r => r.Repair.Id == repair.Id, ct);
+        ETags.Write(response, row.Repair.RowVersion);
+        return TypedResults.Created($"/api/repairs/{repair.Id}", RepairViews.ToResponse(row, now));
+    }
+
+    /// <summary>Starts a booked repair (M22): it opens, the unit goes under repair and the block is released. Needs <c>If-Match</c>.</summary>
+    private static async Task<Results<Ok<RepairResponse>, ProblemHttpResult>> StartAsync(
+        int id,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IAuthorizationService authorization,
+        ClaimsPrincipal user,
+        ICurrentUser currentUser,
+        TimeProvider time,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var (repair, problem) = await ScheduledAsync(db, id, authorization, user, http, ct);
+        if (repair is null)
+        {
+            return problem!;
+        }
+
+        var asset = await db.Assets().SingleAsync(a => a.Id == repair.AssetId, ct);
+        var now = time.GetUtcNow();
+        if (asset.Status != AssetStatus.InService)
+        {
+            return ApiProblem.Conflict(ErrorCodes.InvalidTransition, "The unit is not in service.", "Cancel this repair.");
+        }
+
+        if (await IsOnRentAsync(db, asset.Id, now, ct))
+        {
+            return ApiProblem.Conflict(ErrorCodes.Conflict, "The unit is out on rent.", "Check it in first.");
+        }
+
+        var userId = currentUser.UserId ?? throw new InvalidOperationException("A repair needs a signed-in user.");
+        repair.Status = RepairStatus.Open;
+        repair.OpenedAt = now;
+        repair.OpenedBy = userId;
+        db.AssetStatusChanges().Add(new AssetStatusChange
+        {
+            AssetId = asset.Id,
+            FromStatus = AssetStatus.InService,
+            ToStatus = AssetStatus.UnderRepair,
+            Reason = AssetRepairService.Shorten(repair.Description, AssetStatusChangeConfiguration.MaxReasonLength),
+            At = now,
+            By = userId,
+        });
+        asset.Status = AssetStatus.UnderRepair;
+        if (await TrySaveAsync(db, ct) is { } saveProblem)
+        {
+            return saveProblem;
+        }
+
+        await availability.ReleaseAsync(repair.BlockGroupId!.Value, ct);
+        return await AnswerAsync(db, id, now, http, ct);
+    }
+
+    /// <summary>Cancels a booked repair and frees its days (M22). Needs <c>If-Match</c>.</summary>
+    private static async Task<Results<Ok<RepairResponse>, ProblemHttpResult>> CancelAsync(
+        int id,
+        AppDbContext db,
+        IAvailabilityService availability,
+        IAuthorizationService authorization,
+        ClaimsPrincipal user,
+        ICurrentUser currentUser,
+        TimeProvider time,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var (repair, problem) = await ScheduledAsync(db, id, authorization, user, http, ct);
+        if (repair is null)
+        {
+            return problem!;
+        }
+
+        var now = time.GetUtcNow();
+        repair.Status = RepairStatus.Cancelled;
+        repair.ClosedAt = now;
+        repair.ClosedBy = currentUser.UserId ?? throw new InvalidOperationException("A repair needs a signed-in user.");
+        if (await TrySaveAsync(db, ct) is { } saveProblem)
+        {
+            return saveProblem;
+        }
+
+        await availability.ReleaseAsync(repair.BlockGroupId!.Value, ct);
+        return await AnswerAsync(db, id, now, http, ct);
+    }
+
+    /// <summary>A booked repair in the user's scope whose version the request sent.</summary>
+    private static async Task<(Repair? Repair, ProblemHttpResult? Problem)> ScheduledAsync(
+        AppDbContext db, int id, IAuthorizationService authorization, ClaimsPrincipal user, HttpContext http, CancellationToken ct)
+    {
+        var repair = await db.Repairs().SingleOrDefaultAsync(r => r.Id == id, ct);
+        var scope = repair is null ? null : await ScopeOfAsync(db, repair.AssetId, ct);
+        if (repair is null || scope is null || !await CanWorkAsync(authorization, user, scope.BranchId, scope.RegionId))
+        {
+            return (null, NotFound());
+        }
+
+        if (ETags.CheckIfMatch(http.Request, repair.RowVersion) is { } versionProblem)
+        {
+            return (null, versionProblem);
+        }
+
+        return repair.Status == RepairStatus.Scheduled
+            ? (repair, null)
+            : (null, ApiProblem.Conflict(ErrorCodes.InvalidTransition, "Only a booked repair can be started or cancelled."));
+    }
+
+    private static async Task<Ok<RepairResponse>> AnswerAsync(AppDbContext db, int id, DateTimeOffset now, HttpContext http, CancellationToken ct)
+    {
         var row = await RepairViews.Query(db).SingleAsync(r => r.Repair.Id == id, ct);
         ETags.Write(http.Response, row.Repair.RowVersion);
         return TypedResults.Ok(RepairViews.ToResponse(row, now));

@@ -28,7 +28,15 @@ export function AssetRepairs({ asset }: { asset: AssetResponse }) {
           key: 'state',
           title: 'State',
           render: (_, r) =>
-            r.status === 'Open' ? (
+            r.status === 'Scheduled' ? (
+              <Link to={`/branches/${r.branchId}?tab=repairs`}>
+                <Tag color="blue">
+                  Booked for {r.scheduledStartAt && formatOrderTime(r.scheduledStartAt)}
+                </Tag>
+              </Link>
+            ) : r.status === 'Cancelled' ? (
+              <Tag>Cancelled</Tag>
+            ) : r.status === 'Open' ? (
               <Link to={`/branches/${r.branchId}?tab=repairs`}>
                 <Tag color="orange">
                   Open for {r.daysOpen} {r.daysOpen === 1 ? 'day' : 'days'}

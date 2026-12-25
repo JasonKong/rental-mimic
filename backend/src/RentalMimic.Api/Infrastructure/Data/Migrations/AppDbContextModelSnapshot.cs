@@ -522,7 +522,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_Bookings_Period", "[EndAt] > [StartAt] AND [BlockedUntil] >= [EndAt]");
 
-                            t.HasCheckConstraint("CK_Bookings_Purpose", "[Purpose] IS NULL OR ([Kind] = 'Maintenance' AND [Purpose] = 'Service')");
+                            t.HasCheckConstraint("CK_Bookings_Purpose", "[Purpose] IS NULL OR ([Kind] = 'Maintenance' AND [Purpose] IN ('Service', 'Repair'))");
                         });
                 });
 
@@ -1518,6 +1518,9 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.Property<int>("AssetId")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("BlockGroupId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1571,6 +1574,12 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("ScheduledDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ScheduledStartAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1582,7 +1591,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
                     b.HasIndex("AssetId")
                         .IsUnique()
                         .HasDatabaseName("UX_Repairs_OpenPerAsset")
-                        .HasFilter("[Status] = 'Open'");
+                        .HasFilter("[Status] IN ('Open', 'Scheduled')");
 
                     b.HasIndex("ClosedBy");
 
@@ -1595,7 +1604,7 @@ namespace RentalMimic.Api.Infrastructure.Data.Migrations
 
                     b.ToTable("Repairs", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Repairs_Closed", "([Status] = 'Open' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL) OR ([Status] = 'Closed' AND [Outcome] IS NOT NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Repairs_Closed", "([Status] = 'Open' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL) OR ([Status] = 'Closed' AND [Outcome] IS NOT NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL) OR ([Status] = 'Scheduled' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL AND [ScheduledStartAt] IS NOT NULL) OR ([Status] = 'Cancelled' AND [Outcome] IS NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL AND [Cost] IS NULL)");
 
                             t.HasCheckConstraint("CK_Repairs_Cost", "[Cost] IS NULL OR [Cost] BETWEEN 0 AND 1000000");
                         });

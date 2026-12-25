@@ -153,7 +153,9 @@ internal sealed class RepairConfiguration : IEntityTypeConfiguration<Repair>
     {
         repair.ToTable("Repairs", table =>
         {
-            table.HasCheckConstraint("CK_Repairs_Closed", "([Status] = 'Open' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL) OR ([Status] = 'Closed' AND [Outcome] IS NOT NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL)");
+            table.HasCheckConstraint("CK_Repairs_Closed", "([Status] = 'Open' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL) OR ([Status] = 'Closed' AND [Outcome] IS NOT NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL)"
+                + " OR ([Status] = 'Scheduled' AND [Outcome] IS NULL AND [ClosedAt] IS NULL AND [ClosedBy] IS NULL AND [Cost] IS NULL AND [ScheduledStartAt] IS NOT NULL)"
+                + " OR ([Status] = 'Cancelled' AND [Outcome] IS NULL AND [ClosedAt] IS NOT NULL AND [ClosedBy] IS NOT NULL AND [Cost] IS NULL)");
             table.HasCheckConstraint("CK_Repairs_Cost", $"[Cost] IS NULL OR [Cost] BETWEEN 0 AND {MaxCost.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         });
         repair.Property(r => r.Description).HasMaxLength(MaxTextLength);
@@ -166,8 +168,8 @@ internal sealed class RepairConfiguration : IEntityTypeConfiguration<Repair>
         repair.Property(r => r.Cost).HasPrecision(19, 2);
         repair.Property(r => r.RowVersion).IsRowVersion();
 
-        // One open repair per unit, whoever asks and however many at once.
-        repair.HasIndex(r => r.AssetId).IsUnique().HasFilter("[Status] = 'Open'").HasDatabaseName("UX_Repairs_OpenPerAsset");
+        // One repair that is open or scheduled per unit, whoever asks and however many at once.
+        repair.HasIndex(r => r.AssetId).IsUnique().HasFilter("[Status] IN ('Open', 'Scheduled')").HasDatabaseName("UX_Repairs_OpenPerAsset");
         repair.HasIndex(r => new { r.AssetId, r.OpenedAt });
         repair.HasIndex(r => r.OrderId).HasFilter("[OrderId] IS NOT NULL");
 
